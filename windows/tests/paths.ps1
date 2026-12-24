@@ -3,7 +3,7 @@
 # pwsh windows/tests/paths.ps1 -Package <распакованный архив> -Work <папка> [-Full]
 # По умолчанию доходит до вопроса «Можно начинать» и отменяет тест. С -Full проходит его целиком
 # в одной папке и на вопросы для глаз честно отвечает «Не знаю».
-param([string]$Package, [string]$Work, [switch]$Full)
+param([string]$Package, [string]$Work, [string[]]$Folders, [switch]$Full)
 $ErrorActionPreference = 'Stop'
 [void](New-Item -ItemType Directory -Force -Path $Work)
 $Package = (Resolve-Path -LiteralPath $Package).ProviderPath
@@ -43,12 +43,12 @@ public static class Press {
 }
 '@
 
-$folders = if ($Full) { , 'полный прогон (1)' } else { 'plain', 'with space', 'Загрузки', 'copy [1]', 'copy (1)', 'Мои файлы/тест [1] (2)' }
+if (-not $Folders) { $Folders = if ($Full) { , 'Полный прогон [1]' } else { 'plain', 'with space', 'copy [1]', 'copy (1)', 'Загрузки', 'Мои файлы/тест [1] (2)', '日本語' } }
 $bad = 0
-foreach ($name in $folders) {
-    $dir = Join-Path $Work $name
+foreach ($name in $Folders) {
+    $dir = [IO.Path]::GetFullPath((Join-Path $Work $name))
     [void][IO.Directory]::CreateDirectory($dir)
-    foreach ($item in Get-ChildItem -LiteralPath $Package) { Copy-Item -LiteralPath $item.FullName -Destination ([WildcardPattern]::Escape($dir)) -Recurse -Force }
+    foreach ($item in Get-ChildItem -LiteralPath $Package) { Copy-Item -LiteralPath $item.FullName -Destination $dir -Recurse -Force }
     $i = New-Object Diagnostics.ProcessStartInfo 'cmd.exe'
     $i.Arguments = '/d /c ""' + (Join-Path $dir 'Start-Test.cmd') + '" agent"'
     $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true

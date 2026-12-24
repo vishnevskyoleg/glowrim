@@ -1,6 +1,6 @@
 import hashlib,sys
 from pathlib import Path
-pkg=Path(sys.argv[1]); f=pkg/'test/Test.ps1'; s=f.read_bytes().decode('utf-8-sig').replace('\r\n','\n')
+pkg=Path(sys.argv[1]); f=pkg/'test/Test.ps1'; s=Path(sys.argv[2]).read_bytes().decode('utf-8-sig').replace('\r\n','\n')
 for a,b in ((', $server = $false'.replace(', ','; ',1),''),("        $server = $os.ProductType -ne 1 # у Windows Server 2025 тот же номер сборки, что у Windows 11\n",''),("    if ($server) { Set-Check 'system' $NONE \"Сборка $build, Windows Server. Это не Windows 11, результат справочный\" }\n    elseif",'    if')):
     assert s.count(a)==1,a; s=s.replace(a,b)
 d=b'\xef\xbb\xbf'+s.replace('\n','\r\n').encode()

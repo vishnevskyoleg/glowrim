@@ -68,6 +68,11 @@ jobs:
         timeout-minutes: 10
         run: ./windows/tests/script.ps1 -Frames windows/build/direct2d.bin -Work windows/build -Shell powershell.exe
 
+      # Starts the real package the way a person does and presses Cancel in its window.
+      - name: Test package starts from folders with spaces, brackets and non-Latin names
+        timeout-minutes: 10
+        run: ./windows/tests/paths.ps1 -Package windows/build/package -Work windows/build/paths
+
       # For information only: the server desktop, its Explorer and focus rules differ from a PC.
       - name: Window, clicks and exit on the runner desktop
         id: desktop

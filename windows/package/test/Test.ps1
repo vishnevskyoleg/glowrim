@@ -542,6 +542,16 @@ function Test-Exit {
     else { Test-Check 'exit' ($code -eq 0 -and $left -eq 0) "Код $code, процессов Glowrim осталось $left" }
 }
 
+# Папку для сборки передаем явно. Свою временную папку .NET создает через кодовую страницу Windows
+# и падает, если в пути к TEMP есть буквы не из нее, например кириллица в английской Windows.
+function Add-Harness([string[]]$code) {
+    $how = New-Object System.CodeDom.Compiler.CompilerParameters
+    $how.GenerateInMemory = $true
+    $how.TempFiles = New-Object System.CodeDom.Compiler.TempFileCollection $tmp
+    $how.ReferencedAssemblies.AddRange([string[]]@('System.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll'))
+    Add-Type -LiteralPath $code -CompilerParameters $how -IgnoreWarnings
+}
+
 # ---------- порядок ----------
 
 if ($CheckFiles) {
@@ -563,22 +573,22 @@ try {
 }
 
 try {
+    # Первым: в таком режиме не работает и подсчет SHA-256.
+    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+        Stop-Test 'Политика компьютера ограничивает PowerShell. Glowrim не запускался, нужен ручной путь из README.html'
+    }
     $files = Get-Files
     if ($files.bad.Count) { Set-Check 'files' $FAIL ($files.bad -join '; ') } else { Test-Check 'files' ($files.count -gt 5) "SHA-256 совпал у $($files.count) файлов" }
     Write-Progress2 'Читаю сведения о системе'
     Read-System
     if ($files.bad.Count -or $files.count -le 5) { Stop-Test 'Файлы архива не совпали с контрольными суммами. Glowrim не запускался' }
 
-    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
-        Stop-Test 'Политика компьютера ограничивает PowerShell. Glowrim не запускался, нужен ручной путь из README.html'
-    }
     $run.oldTemp = $env:TEMP, $env:TMP
     [void](New-Item -ItemType Directory -Path $tmp -Force)
     $code = @((Join-Path $PSScriptRoot 'Pixels.cs'), (Join-Path $PSScriptRoot 'Harness.cs'))
-    $refs = 'System', 'System.Drawing', 'System.Windows.Forms'
     Write-Progress2 'Собираю тестовое окно'
     try {
-        try { $env:TEMP = $tmp; $env:TMP = $tmp; Add-Type -LiteralPath $code -ReferencedAssemblies $refs -IgnoreWarnings }
+        try { $env:TEMP = $tmp; $env:TMP = $tmp; Add-Harness $code }
         finally { $env:TEMP, $env:TMP = $run.oldTemp }
     } catch {
         Stop-Test ('Windows не дала собрать тестовое окно. ' + (Get-Failure $_).text)

@@ -47,7 +47,9 @@ $jobs = foreach ($name in $cases.Keys) {
         [void][IO.Directory]::CreateDirectory("$dir/test")
         [IO.File]::WriteAllText("$dir/test/Pixels.cs", [IO.File]::ReadAllText("$package/test/Pixels.cs"), $bom)
         [IO.File]::WriteAllText("$dir/test/Harness.cs", [IO.File]::ReadAllText("$tests/FakeHarness.cs"), $bom)
-        $t = [IO.File]::ReadAllText("$package/test/Test.ps1").Replace('-ReferencedAssemblies $refs ', '').Replace('Start-Sleep -Seconds 2', '').Replace("Get-Process -Name 'Glowrim' -ErrorAction SilentlyContinue", '[GlowrimTest.Harness]::Processes()').Replace("`r`n", "`n")
+        $t = [IO.File]::ReadAllText("$package/test/Test.ps1").Replace('Start-Sleep -Seconds 2', '').Replace("Get-Process -Name 'Glowrim' -ErrorAction SilentlyContinue", '[GlowrimTest.Harness]::Processes()').Replace("`r`n", "`n")
+        # Компилятор .NET Framework есть только у 5.1, у PowerShell 7 свой.
+        if (-not $old) { $t = [regex]::Replace($t, '(?s)function Add-Harness.*?\n}', 'function Add-Harness($code) { Add-Type -LiteralPath $code -IgnoreWarnings }') }
         if ($name -eq 'limited') { $t = $t.Replace('try { [Console]', '$ExecutionContext.SessionState.LanguageMode = "ConstrainedLanguage"; try { [Console]') }
         [IO.File]::WriteAllText("$dir/test/Test.ps1", $t, $bom)
         foreach ($f in 'Glowrim.exe', 'README.html', 'CLAUDE.md') { [IO.File]::WriteAllText("$dir/$f", $f) }
