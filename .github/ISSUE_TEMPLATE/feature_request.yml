@@ -1,0 +1,16 @@
+name: Idea
+description: A new garland, blink mode or setting
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like
+      description: Describe it, and attach a photo or reference if it is about how a garland should look.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: When would you use it?

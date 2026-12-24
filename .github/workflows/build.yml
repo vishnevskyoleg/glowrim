@@ -1,0 +1,20 @@
+# Builds the app on every pull request and push to main. Signing, notarization and release uploads on v* tags
+# come after a Developer ID (secrets: p12 certificate and an App Store Connect API key).
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.sh
+      - name: Check bundle
+        run: |
+          test -x build/Glowrim.app/Contents/MacOS/Glowrim
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/Glowrim.app/Contents/Info.plist

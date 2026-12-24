@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Can't open the app (Apple could not verify)"
+    url: https://github.com/vishnevskyoleg/glowrim#first-launch
+    about: The app is not notarized. Follow the 4 steps in the README, it takes a minute.
+  - name: Website
+    url: https://lovelyfriendly.com/garland
+    about: Downloads, video and news.

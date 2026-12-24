@@ -1,0 +1,26 @@
+{
+ "marquee-en": {
+  "width": 1080,
+  "height": 304,
+  "pad": 40,
+  "signWidth": 1000
+ },
+ "neon-en": {
+  "width": 1080,
+  "height": 273,
+  "pad": 40,
+  "signWidth": 1000
+ },
+ "wire-en": {
+  "width": 1080,
+  "height": 389,
+  "pad": 40,
+  "signWidth": 1000
+ },
+ "wire-ru": {
+  "width": 1080,
+  "height": 277,
+  "pad": 40,
+  "signWidth": 1000
+ }
+}

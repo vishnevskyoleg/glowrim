@@ -1,0 +1,50 @@
+name: Bug report
+description: Something looks wrong or does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If the app does not open at all, see [First launch](https://github.com/vishnevskyoleg/glowrim#first-launch) first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw. A screenshot or a short screen recording helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Glowrim version
+      description: Settings window, bottom line, or Finder > Get Info on the app.
+      placeholder: "1.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "macOS 26.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon (M1 or newer)
+        - Intel
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Displays and garland
+      description: Number of displays, notch or not, which garland model, blink mode and size.
+      placeholder: "MacBook Pro 14 with notch + external 4K, Spruce in Copper Dew, Festive, Medium"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Dock position, full-screen apps, energy saver, other apps that draw on screen.

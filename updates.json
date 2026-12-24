@@ -1,0 +1,14 @@
+{
+  "app": "Glowrim",
+  "bundleId": "com.glowrim.app",
+  "latest": {
+    "version": "1.0",
+    "build": "10",
+    "date": "2026-12-25",
+    "minimumSystemVersion": "13.0",
+    "dmg": { "url": "https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0/Glowrim.dmg", "size": 9633157, "sha256": "3774802f34e7e994b21fe578f6279ebd251f2a9e506afe6ea05cc54e7b43b4bd" },
+    "zip": { "url": "https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0/Glowrim.zip", "sha256": "85a3a34559bf6171789877d85cb2d0ce1a0794b6fe76b1cab29ae8cc5a9289dc" },
+    "notes": "https://github.com/vishnevskyoleg/glowrim/releases/tag/v1.0",
+    "page": "https://lovelyfriendly.com/garland"
+  }
+}
