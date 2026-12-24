@@ -1,0 +1,100 @@
+name: Windows
+
+# Builds Glowrim for Windows with MSVC and runs the tests that need no person.
+# Nothing is released or signed here: the result is an artifact of this run.
+on:
+  push:
+    branches: [main, windows-beta]
+    paths: ['windows/**', 'Sources/Warmwire/Resources/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', 'Sources/Warmwire/Resources/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Windows Server with a virtual display. It is not a replacement for a Windows 11 PC.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python packages for the tests
+        run: python -m pip install --quiet --disable-pip-version-check numpy==2.0.2 pillow==11.3.0
+
+      # No fixed generator: CMake takes the newest Visual Studio on the machine.
+      - name: Build with MSVC, x64
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S windows -B windows/build/msvc -A x64
+          cmake --build windows/build/msvc --config Release --parallel
+          New-Item -ItemType Directory -Force out | Out-Null
+
+      - name: Unit test and offscreen Direct2D self-test
+        run: ctest --test-dir windows/build/msvc -C Release --output-on-failure --timeout 60
+
+      - name: Icon, layers and manifest inside the EXE
+        run: python windows/tests/assets.py windows/build/msvc windows/build/msvc/Release/Glowrim.exe
+
+      - name: Branch picture, compared with an independent calculation
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python windows/tests/frames.py windows/build/msvc windows/build/expected.bin
+          windows/build/msvc/Release/snapshot.exe windows/build/direct2d.bin
+          python windows/tests/compare.py windows/build/expected.bin windows/build/direct2d.bin out/branch
+
+      - name: Test package, checksums and harness in Windows PowerShell 5.1
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python windows/package/build.py windows/build/msvc/Release/Glowrim.exe windows/build/package.zip
+          Expand-Archive windows/build/package.zip windows/build/package
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/build/package/test/Test.ps1 -CheckFiles
+          powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/desktop.ps1 -Package windows/build/package -Out out/desktop -CompileOnly
+
+      - name: Test script logic in Windows PowerShell 5.1, 29 scenarios with a fake harness
+        timeout-minutes: 10
+        run: ./windows/tests/script.ps1 -Frames windows/build/direct2d.bin -Work windows/build -Shell powershell.exe
+
+      # For information only: the server desktop, its Explorer and focus rules differ from a PC.
+      - name: Window, clicks and exit on the runner desktop
+        id: desktop
+        continue-on-error: true
+        timeout-minutes: 5
+        run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/desktop.ps1 -Package windows/build/package -Out out/desktop
+
+      - name: Collect the build
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force out/app | Out-Null
+          Copy-Item windows/build/msvc/Release/Glowrim.exe out/app
+          Copy-Item windows/package/license out/app/license -Recurse
+          $exe = Get-Item out/app/Glowrim.exe
+          $hash = (Get-FileHash $exe).Hash.ToLower()
+          "$hash  Glowrim.exe" | Set-Content out/app/SHA256SUMS.txt
+          "### Glowrim.exe`n`n$($exe.Length) bytes, SHA-256 ``$hash``. Unsigned.`n`nDesktop step: ${{ steps.desktop.outcome }}, for information only.`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Desktop results in the summary
+        if: always()
+        run: if (Test-Path out/desktop/desktop.md) { Get-Content out/desktop/desktop.md >> $env:GITHUB_STEP_SUMMARY }
+
+      - name: Upload the build and pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: glowrim-windows-x64
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
