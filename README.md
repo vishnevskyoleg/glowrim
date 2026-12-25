@@ -166,7 +166,7 @@ No installation wanted? Unpack **[Glowrim-Portable.zip](https://github.com/vishn
 
 If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
 
-Lights around the camera notch and recording mode exist only on Mac. Updating, removing and building are in [windows/README.md](windows/README.md).
+Lights around the camera notch exist only on Mac. Updating, removing and building are in [windows/README.md](windows/README.md).
 
 ## Why no permissions
 
@@ -194,7 +194,7 @@ Most "decorate your Mac" apps ask for Accessibility or Screen Recording access. 
 
 <sub>Festivitas facts from festivitas.app, checked on 25 December 2026.</sub>
 
-Festivitas is the pick if you want lights on the Dock and menu bar and falling snow. Glowrim is for a real garland framing the whole display.
+Festivitas is the pick if you want lights on the Dock and menu bar and falling snow. Glowrim is for a photoreal garland framing the whole display.
 
 ## FAQ
 
@@ -261,7 +261,7 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 ## По-русски
 
-**Glowrim** вешает фотореалистичную гирлянду по краям экрана. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов мигания, на всех мониторах одна и та же гирлянда. Исходный код открыт для просмотра, некоммерческое использование бесплатно, для коммерческого нужно [письменное разрешение](COMMERCIAL.md).
+**Glowrim** вешает фотореалистичную гирлянду по краям экрана. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов света, на всех мониторах одна и та же гирлянда. Исходный код открыт для просмотра, менять и распространять код можно в некоммерческих целях, для коммерческих нужно [письменное разрешение](COMMERCIAL.md).
 
 **Скачать:** [для Mac](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg) (macOS 13+, Apple silicon и Intel) или [для Windows 11, бета](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe) (64-битный Intel или AMD). По этим ссылкам всегда последняя версия.
 
@@ -273,6 +273,8 @@ Glowrim is source available: you can read, change and share it for noncommercial
 2. Откройте «Системные настройки › Конфиденциальность и безопасность» и пролистайте до раздела «Безопасность».
 3. Нажмите «Все равно открыть» рядом с Glowrim. Кнопка появляется примерно на час после шага 1.
 4. Еще раз «Все равно открыть» и пароль Mac. Дальше эта версия открывается как обычно.
+
+Кнопки нет? Откройте Glowrim из «Программ» еще раз и вернитесь в этот раздел. На рабочем Mac ее мог отключить администратор.
 
 **Обновление.** «Настройки › О программе › Проверить обновления», скачайте новый DMG, выйдите из Glowrim, перетащите новую версию в «Программы» и выберите «Заменить». Настройки сохранятся. Первый запуск macOS попросит разрешить снова.
 

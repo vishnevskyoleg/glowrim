@@ -7,6 +7,7 @@ body:
       value: |
         Thanks for trying the beta. If Windows does not let the app start, see [Windows](https://github.com/vishnevskyoleg/glowrim#windows) first.
         Please don't paste keys, passwords or private windows into a public issue.
+        Можно писать по-русски.
   - type: textarea
     id: what
     attributes:

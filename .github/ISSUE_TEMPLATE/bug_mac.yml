@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Thanks for reporting. If the app does not open at all, see [First launch](https://github.com/vishnevskyoleg/glowrim#first-launch) first.
+        Можно писать по-русски.
   - type: textarea
     id: what
     attributes:
