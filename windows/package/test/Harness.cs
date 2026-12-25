@@ -32,11 +32,27 @@ namespace GlowrimTest
         public int Pid, ExitCode, NativeError;
     }
 
+    // Одно окно-полоса гирлянды.
+    public class StripInfo
+    {
+        public IntPtr Handle;
+        public int X, Y, Width, Height, Style, Monitor;
+        public bool Visible, AbovePad;
+    }
+
+    // Гирлянда целиком. Поля Visible, AbovePad и Style относятся к полосам на экране теста.
     public class OverlayInfo
     {
-        public IntPtr Handle, Owner;
-        public int X, Y, Width, Height, WorkX, WorkY, Style, Dpi;
+        public IntPtr Owner;
+        public StripInfo[] Strips;
+        public int Count, Shown, Style;
         public bool Visible, AbovePad, InAltTab;
+    }
+
+    public class MonitorData
+    {
+        public int X, Y, Width, Height, WorkX, WorkY, WorkWidth, WorkHeight, Dpi;
+        public bool Primary;
     }
 
     public class ClickResult
@@ -44,12 +60,13 @@ namespace GlowrimTest
         public string Kind;
         public int Planned, Sent, Received, OnBranch, OnBulb, OnClear;
         public string FirstMiss;
+        public int[] Edges = new int[4]; // дошло у верхнего, правого, нижнего и левого края
     }
 
     public class Usage
     {
         public double CpuSeconds, WorkingSetMb, PrivateMb, SystemBusy, SystemTotal;
-        public int Gdi, User;
+        public int Gdi, User, Handles;
         public DateTime At;
     }
 
@@ -100,6 +117,9 @@ namespace GlowrimTest
         [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr m, int t, out uint x, out uint y);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
         [DllImport("dwmapi.dll")] public static extern int DwmFlush();
+        [DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+        [DllImport("kernel32.dll")] public static extern bool QueryUnbiasedInterruptTime(out ulong t);
+
         [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
         [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
         [DllImport("gdi32.dll", SetLastError = true)]
@@ -119,10 +139,9 @@ namespace GlowrimTest
 
     class Hit { public int Message, X, Y, Delta; public bool Left; }
 
-    // Окно теста: сверху поле для снимков и кликов, снизу текст и кнопки.
+    // Окно теста на всю рабочую область. Края свободны для гирлянды, текст и кнопки в середине.
     class PadForm : Form
     {
-        public const int PadHeight = 260;
         public readonly List<Hit> Hits = new List<Hit>();
         public volatile string Answer;
         public bool Closing2;
@@ -151,8 +170,9 @@ namespace GlowrimTest
             flow.FlowDirection = FlowDirection.TopDown;
             flow.WrapContents = false;
             flow.AutoScroll = true;
-            flow.Bounds = new Rectangle(gap, PadHeight + gap / 2, area.Width - 2 * gap, area.Height - PadHeight - gap);
-            int textWidth = Math.Min(flow.Width - gap, (int)(720 * scale));
+            flow.Padding = new Padding(gap);
+            Middle();
+            int textWidth = flow.Width - 3 * gap;
             title.AutoSize = body.AutoSize = true;
             title.Font = new Font("Segoe UI Semibold", 24 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             title.MaximumSize = body.MaximumSize = new Size(textWidth, 0);
@@ -170,6 +190,17 @@ namespace GlowrimTest
         }
 
         public string Note { get { return note.Text; } }
+
+        // Гирлянда занимает до 12% высоты экрана и запас на отсвет, середина всегда свободна.
+        void Middle()
+        {
+            int w = Math.Min((int)(760 * scale), ClientSize.Width * 6 / 10), h = Math.Min((int)(440 * scale), ClientSize.Height * 6 / 10);
+            flow.Bounds = new Rectangle((ClientSize.Width - w) / 2, (ClientSize.Height - h) / 2, w, h);
+        }
+
+        public Rectangle Panel { get { return flow.Bounds; } }
+        public void PanelVisible(bool on) { flow.Visible = on; Update(); }
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (flow != null) { Middle(); Invalidate(); } }
 
         public void Page(string head, string text, string[] names, bool withNote)
         {
@@ -203,7 +234,7 @@ namespace GlowrimTest
         public void Ground(Color c, bool grid)
         {
             ground = c; checker = grid;
-            Invalidate(new Rectangle(0, 0, Width, PadHeight));
+            Invalidate();
             Update();
         }
 
@@ -217,12 +248,12 @@ namespace GlowrimTest
         {
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.None;
-            using (SolidBrush b = new SolidBrush(ground)) e.Graphics.FillRectangle(b, 0, 0, Width, PadHeight);
+            using (SolidBrush b = new SolidBrush(ground)) e.Graphics.FillRectangle(b, 0, 0, Width, Height);
             if (!checker) return;
             using (SolidBrush b = new SolidBrush(GroundAt(ground, true, 0, 0)))
-                for (int y = 0; y < PadHeight; y += 16)
+                for (int y = 0; y < Height; y += 16)
                     for (int x = (y / 16 % 2) * 16; x < Width; x += 32)
-                        e.Graphics.FillRectangle(b, x, y, 16, Math.Min(16, PadHeight - y));
+                        e.Graphics.FillRectangle(b, x, y, 16, 16);
         }
 
         protected override void WndProc(ref Message m)
@@ -258,14 +289,16 @@ namespace GlowrimTest
 
     public static class Harness
     {
-        const string OwnerClass = "Glowrim.Tray.Stage1";
+        const string OwnerClass = "Glowrim.Main", OldClass = "Glowrim.Tray.Stage1";
         const uint ControlMessage = 0x8002, StatusMessage = 0x8003;
         static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
 
         static PadForm pad;
-        static Form second;
+        static Form second, big;
         static Thread ui;
-        static Rectangle work;
+        static Rectangle work;     // место тестового окна
+        static MonitorData[] screens = new MonitorData[0];
+        static int current;        // экран, на котором стоит окно теста
         static volatile string stop;
         static volatile bool escEnabled = true, done;
         static Native.POINT startCursor, lastCursor;
@@ -295,22 +328,69 @@ namespace GlowrimTest
 
         public static int WorkWidth { get { return work.Width; } }
         public static int WorkHeight { get { return work.Height; } }
+        public static int WorkX { get { return work.X; } }
+        public static int WorkY { get { return work.Y; } }
+        public static int Current { get { return current; } }
+
+        static MonitorData ReadMonitor(IntPtr monitor)
+        {
+            Native.MONITORINFO i = new Native.MONITORINFO();
+            i.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
+            if (!Native.GetMonitorInfoW(monitor, ref i)) return null;
+            MonitorData m = new MonitorData();
+            m.X = i.rcMonitor.Left; m.Y = i.rcMonitor.Top;
+            m.Width = i.rcMonitor.Right - i.rcMonitor.Left; m.Height = i.rcMonitor.Bottom - i.rcMonitor.Top;
+            m.WorkX = i.rcWork.Left; m.WorkY = i.rcWork.Top;
+            m.WorkWidth = i.rcWork.Right - i.rcWork.Left; m.WorkHeight = i.rcWork.Bottom - i.rcWork.Top;
+            m.Primary = (i.dwFlags & 1) != 0;
+            m.Dpi = MonitorDpi(monitor);
+            return m;
+        }
+
+        // Экраны заново: после смены разрешения, масштаба или сна. Основной всегда первый.
+        public static MonitorData[] Screens()
+        {
+            Dpi();
+            List<MonitorData> list = new List<MonitorData>();
+            Native.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr m, IntPtr dc, ref Native.RECT r, IntPtr l)
+            {
+                MonitorData d = ReadMonitor(m);
+                if (d != null) { if (d.Primary) list.Insert(0, d); else list.Add(d); }
+                return true;
+            }, IntPtr.Zero);
+            screens = list.ToArray();
+            return screens;
+        }
+
+        // Рабочая область экрана. Если панели задач нет, окно чуть меньше экрана: иначе Glowrim примет его за полноэкранное.
+        static Rectangle Place(MonitorData m)
+        {
+            Rectangle r = new Rectangle(m.WorkX, m.WorkY, m.WorkWidth, m.WorkHeight);
+            if (r.Width == m.Width && r.Height == m.Height) r.Height -= 16;
+            return r;
+        }
+
+        // Ставит окно теста на экран с этим номером.
+        public static void MoveTo(int index)
+        {
+            Screens();
+            if (index >= screens.Length) throw new ObstructedException("Такого экрана сейчас нет");
+            current = index;
+            work = Place(screens[index]);
+            Ui(delegate { pad.Bounds = work; pad.Activate(); });
+            cursorKnown = false;
+            Settle();
+        }
 
         public static void Open()
         {
             Dpi();
-            Native.POINT zero = new Native.POINT();
-            IntPtr monitor = Native.MonitorFromPoint(zero, 1);
-            Native.MONITORINFO info = new Native.MONITORINFO();
-            info.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
-            if (!Native.GetMonitorInfoW(monitor, ref info)) throw new ObstructedException("Windows не отдала размеры экрана");
-            Native.RECT r = info.rcWork;
-            work = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
-            float scale = MonitorDpi(monitor) / 96f;
-            Rectangle area = new Rectangle(work.X, work.Y,
-                Math.Min(work.Width, Math.Max(620, (int)(900 * scale))),
-                Math.Min(work.Height, PadForm.PadHeight + (int)(400 * scale)));
-            if (area.Width < 560 || area.Height < 400) throw new ObstructedException("Экран слишком мал для теста");
+            if (Screens().Length == 0) throw new ObstructedException("Windows не отдала размеры экрана");
+            current = 0;
+            work = Place(screens[0]);
+            float scale = screens[0].Dpi / 96f;
+            Rectangle area = work;
+            if (area.Width < 780 || area.Height < 480) throw new ObstructedException("Экран слишком мал для теста");
             Native.GetCursorPos(out startCursor);
 
             ManualResetEvent ready = new ManualResetEvent(false);
@@ -412,14 +492,15 @@ namespace GlowrimTest
 
         public static void WatchFocus(bool on) { Thread.Sleep(150); watchFocus = on; }
 
-        // Для вопросов про трей и другие окна тестовое окно отодвигается от ветки.
+        // Для вопросов про трей и другие программы тестовое окно сжимается и встает в середину экрана.
         public static void MoveAside(bool aside)
         {
             Ui(delegate
             {
                 pad.TopMost = aside;
-                pad.Location = aside ? new Point(work.Right - pad.Width, Math.Max(work.Top, work.Bottom - pad.Height))
-                                     : work.Location;
+                Rectangle p = pad.Panel;
+                if (aside && pad.Size == work.Size) pad.Bounds = new Rectangle(work.X + p.X, work.Y + p.Y, p.Width * 10 / 6, p.Height * 10 / 6);
+                else if (!aside) pad.Bounds = work;
             });
         }
 
@@ -435,6 +516,7 @@ namespace GlowrimTest
                     pad.Invoke((MethodInvoker)delegate
                     {
                         if (second != null) second.Dispose();
+                        if (big != null) big.Dispose();
                         pad.Closing2 = true;
                         pad.Close();
                     });
@@ -477,7 +559,7 @@ namespace GlowrimTest
 
         // ---------- Glowrim ----------
 
-        public static bool AlreadyRunning() { return Native.FindWindowW(OwnerClass, null) != IntPtr.Zero; }
+        public static bool AlreadyRunning() { return Native.FindWindowW(OwnerClass, null) != IntPtr.Zero || Native.FindWindowW(OldClass, null) != IntPtr.Zero; }
 
         // Запуск через оболочку Windows, как двойным щелчком: SmartScreen и другие проверки
         // срабатывают как обычно. Предупреждение тест не закрывает и не нажимает.
@@ -523,7 +605,7 @@ namespace GlowrimTest
                 Check();
                 if (p.WaitForExit(50)) { r.Exited = true; r.ExitCode = p.ExitCode; return r; }
                 OverlayInfo shown = keep ? Find() : null;
-                if (shown != null && shown.Visible) { Settle(); return r; }
+                if (shown != null && (shown.Visible || State() == 3)) { Settle(); return r; }
             }
             r.TimedOut = !keep;
             return r;
@@ -582,35 +664,121 @@ namespace GlowrimTest
             return s.ToString();
         }
 
-        // Окна нашего процесса Glowrim. Окна других программ не перечисляются в отчете.
+        // Полосы нашего процесса Glowrim: окна с прозрачным слоем, которые пропускают мышь. Класс не важен.
+        // Окна других программ в отчете не перечисляются.
         public static OverlayInfo Find()
         {
             Dpi();
             OverlayInfo r = new OverlayInfo();
             if (glowPid == 0) return null;
+            List<StripInfo> strips = new List<StripInfo>();
+            IntPtr main = pad == null ? IntPtr.Zero : padHandle;
+            bool below = false;
+            // EnumWindows идет сверху вниз, поэтому все до окна теста лежит выше него.
             Native.EnumWindows(delegate(IntPtr h, IntPtr l)
             {
+                if (h == main) { below = true; return true; }
                 uint pid;
                 Native.GetWindowThreadProcessId(h, out pid);
                 if (pid != glowPid) return true;
-                string c = ClassOf(h);
-                if (c == OwnerClass) r.Owner = h;
-                else if (c == "Static") r.Handle = h;
+                if (ClassOf(h) == OwnerClass) { r.Owner = h; return true; }
+                int style = Native.GetWindowLong(h, -20);
+                if ((style & 0x80020) != 0x80020) return true;
+                Native.RECT b;
+                Native.GetWindowRect(h, out b);
+                StripInfo s = new StripInfo();
+                s.Handle = h; s.Style = style; s.AbovePad = !below; s.Visible = Native.IsWindowVisible(h);
+                s.X = b.Left; s.Y = b.Top; s.Width = b.Right - b.Left; s.Height = b.Bottom - b.Top;
+                s.Monitor = MonitorOf(b.Left + s.Width / 2, b.Top + s.Height / 2);
+                strips.Add(s);
                 return true;
             }, IntPtr.Zero);
-            if (r.Handle == IntPtr.Zero || r.Owner == IntPtr.Zero) return null;
-            Native.RECT b;
-            Native.GetWindowRect(r.Handle, out b);
-            r.X = b.Left; r.Y = b.Top; r.Width = b.Right - b.Left; r.Height = b.Bottom - b.Top;
-            r.WorkX = work.X; r.WorkY = work.Y;
-            r.Style = Native.GetWindowLong(r.Handle, -20);
-            r.Visible = Native.IsWindowVisible(r.Handle);
-            Native.POINT zero = new Native.POINT();
-            r.Dpi = MonitorDpi(Native.MonitorFromPoint(zero, 1));
-            r.InAltTab = AltTabRule(r.Handle) || AltTabRule(r.Owner);
-            for (IntPtr h = Native.GetWindow(r.Handle, 2); h != IntPtr.Zero; h = Native.GetWindow(h, 2))
-                if (pad != null && h == padHandle) { r.AbovePad = true; break; }
+            if (r.Owner == IntPtr.Zero) return null;
+            r.Strips = strips.ToArray();
+            r.Style = -1;
+            r.AbovePad = true;
+            r.InAltTab = AltTabRule(r.Owner);
+            foreach (StripInfo s in strips)
+            {
+                if (AltTabRule(s.Handle)) r.InAltTab = true;
+                if (s.Monitor != current) continue;
+                r.Count++;
+                r.Style &= s.Style;
+                if (!s.Visible) continue;
+                r.Shown++;
+                if (!s.AbovePad) r.AbovePad = false;
+            }
+            r.Visible = r.Shown > 0;
             return r;
+        }
+
+        // Видимые полосы на экране теста в координатах окна теста: левый, верхний, ширина, высота.
+        public static int[][] Zones()
+        {
+            OverlayInfo i = Find();
+            List<int[]> r = new List<int[]>();
+            if (i != null) foreach (StripInfo s in i.Strips)
+                if (s.Visible && s.Monitor == current) r.Add(new int[] { s.X - work.X, s.Y - work.Y, s.Width, s.Height });
+            return r.ToArray();
+        }
+
+        static int MonitorOf(int x, int y)
+        {
+            for (int i = 0; i < screens.Length; i++)
+            {
+                MonitorData m = screens[i];
+                if (x >= m.X && y >= m.Y && x < m.X + m.Width && y < m.Y + m.Height) return i;
+            }
+            return -1;
+        }
+
+        // Видимые полосы на экране с этим номером.
+        public static int ShownOn(int screen)
+        {
+            OverlayInfo i = Find();
+            int n = 0;
+            if (i != null) foreach (StripInfo s in i.Strips) if (s.Visible && s.Monitor == screen) n++;
+            return n;
+        }
+
+        // Ждет, пока на экране станет видно или не видно гирлянды. false, если не дождались.
+        public static bool WaitShown(int screen, bool shown, int milliseconds)
+        {
+            DateTime end = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            while (true)
+            {
+                Check();
+                if ((ShownOn(screen) > 0) == shown) return true;
+                if (DateTime.UtcNow > end) return false;
+                Thread.Sleep(50);
+            }
+        }
+
+        // Полосы должны лежать внутри экрана вплотную к краям рабочей области и не накрывать друг друга. null, если все верно.
+        public static string Geometry(int screen)
+        {
+            Screens();
+            OverlayInfo i = Find();
+            if (i == null) return "окон Glowrim нет";
+            if (screen >= screens.Length) return "экрана нет";
+            MonitorData m = screens[screen];
+            Rectangle area = new Rectangle(m.WorkX, m.WorkY, m.WorkWidth, m.WorkHeight), all = Rectangle.Empty;
+            List<Rectangle> list = new List<Rectangle>();
+            foreach (StripInfo s in i.Strips)
+            {
+                if (!s.Visible) continue;
+                if (s.Monitor == -1) return "полоса вне всех экранов: " + s.X + ";" + s.Y;
+                if (s.Monitor != screen) continue;
+                Rectangle q = new Rectangle(s.X, s.Y, s.Width, s.Height);
+                if (!new Rectangle(m.X, m.Y, m.Width, m.Height).Contains(q)) return "полоса " + q + " выходит за экран";
+                foreach (Rectangle o in list) if (o.IntersectsWith(q)) return "полосы " + o + " и " + q + " накрывают друг друга";
+                list.Add(q);
+                all = all.IsEmpty ? q : Rectangle.Union(all, q);
+            }
+            if (list.Count == 0) return "видимых полос нет";
+            if (Math.Abs(all.Left - area.Left) > 1 || Math.Abs(all.Top - area.Top) > 1 || Math.Abs(all.Right - area.Right) > 1 || Math.Abs(all.Bottom - area.Bottom) > 1)
+                return "гирлянда занимает " + all + ", рабочая область " + area;
+            return null;
         }
 
         static IntPtr padHandle { get { IntPtr h = IntPtr.Zero; Ui(delegate { h = pad.Handle; }); return h; } }
@@ -625,21 +793,66 @@ namespace GlowrimTest
             return (style & 0x80) == 0 && (style & 0x08000000) == 0;
         }
 
-        static int Message(uint message, int w)
+        // Отдельный профиль: настройки человека тест не видит и не меняет.
+        public static string Profile;
+        static readonly Dictionary<string, string> chosen = new Dictionary<string, string>();
+
+        public static string Arguments(string option) { return "--profile \"" + Profile + "\"" + (option == "" ? "" : " " + option); }
+
+        // Записывает настройки в тестовый профиль: "model=0;mode=3". Остальное сохраняется с прошлого раза.
+        public static void Store(string changes)
         {
-            OverlayInfo i = Find();
-            IntPtr answer;
-            if (i == null) return -1;
-            if (Native.SendMessageTimeoutW(i.Owner, message, new IntPtr(w), IntPtr.Zero, 2, 5000, out answer) == IntPtr.Zero) return -1;
+            if (chosen.Count == 0)
+                foreach (string d in "welcomed=true;language=1;dimAtCursor=false;enabled=true;brightness=1;hotkeyKey=0".Split(';')) Remember(d);
+            foreach (string c in changes.Split(';')) Remember(c);
+            StringBuilder b = new StringBuilder("{\n  \"app\": \"Glowrim\",\n  \"format\": 1");
+            foreach (KeyValuePair<string, string> c in chosen) b.Append(",\n  \"" + c.Key + "\": " + c.Value);
+            Directory.CreateDirectory(Profile);
+            File.WriteAllText(Path.Combine(Profile, "settings.json"), b.Append("\n}\n").ToString(), new UTF8Encoding(false));
+        }
+        static void Remember(string pair) { string[] p = pair.Split('='); if (p.Length == 2) chosen[p[0]] = p[1]; }
+
+        // То же и сразу в работающую программу. Glowrim сам сохраняет файл через 0,4 с после команды, поэтому сначала ждем.
+        public static bool Configure(string changes)
+        {
+            Thread.Sleep(500);
+            Store(changes);
+            return Command(10);
+        }
+
+        static int Message(uint message, int w, int l)
+        {
+            uint pid;
+            IntPtr answer, owner = Native.FindWindowW(OwnerClass, null);
+            if (owner == IntPtr.Zero) return -1;
+            Native.GetWindowThreadProcessId(owner, out pid);
+            if (pid != glowPid) return -1;
+            if (Native.SendMessageTimeoutW(owner, message, new IntPtr(w), new IntPtr(l), 2, 5000, out answer) == IntPtr.Zero) return -1;
             return (int)answer.ToInt64();
         }
 
-        // 1 ровно, 2 мерцание, 3 скрыто
-        public static int State() { return Message(StatusMessage, 0); }
-        public static int Frames() { return Message(StatusMessage, 1); }
-        public static int Skipped() { return Message(StatusMessage, 2); }
-        // 1 ровно, 2 мерцание, 3 скрыть, 4 выйти, 5 показать
-        public static bool Command(int c) { bool ok = Message(ControlMessage, c) == 1; Settle(); return ok; }
+        // 1 ровно, 2 любой живой режим, 3 скрыто на всех экранах
+        public static int State() { return Status(0); }
+        public static int Frames() { return Status(1); }
+        public static int Skipped() { return Status(2); }
+        // Status из win/host.hpp: 0 режим, 1 кадры, 2 отказы, 3 окна, 4 лампы, 5 модель, 6 режим света,
+        // 7 причина скрытия, 8 экраны, 9 идет ли таймер кадров.
+        public static int Status(int what) { return Message(StatusMessage, what, 0); }
+        // Command из win/host.hpp: 1 ровно, 2 мерцание, 3 скрыть, 4 выйти, 5 показать, 6 настройки, 10 перечитать файл настроек,
+        // 11 модель, 12 режим света, 13 остановить свет (1) или отпустить (0).
+        // Гирлянда гаснет и появляется плавно, за четверть секунды.
+        public static bool Command(int c) { return Command(c, 0); }
+        public static bool Command(int c, int value)
+        {
+            bool ok = Message(ControlMessage, c, value) == 1;
+            Thread.Sleep(350);
+            Settle();
+            return ok;
+        }
+        public static bool Model(int m) { return Command(11, m) && Status(5) == m; }
+        public static bool Mode(int m) { return Command(12, m) && Status(6) == m; }
+        // Замороженный свет не меняется от кадра к кадру, поэтому снимки на разных фонах сравниваются точно.
+        public static bool Freeze(bool on) { return Command(13, on ? 1 : 0); }
 
         public static Usage Measure()
         {
@@ -651,6 +864,7 @@ namespace GlowrimTest
                 u.PrivateMb = p.PrivateMemorySize64 / 1048576.0;
                 u.Gdi = Native.GetGuiResources(p.Handle, 0);
                 u.User = Native.GetGuiResources(p.Handle, 1);
+                u.Handles = p.HandleCount;
             }
             long idle, kernel, user;
             if (Native.GetSystemTimes(out idle, out kernel, out user))
@@ -692,6 +906,7 @@ namespace GlowrimTest
             Settle();
         }
 
+        public static int[] Ideal(int argb, bool grid) { return Ideal(work.Width, work.Height, argb, grid); }
         public static int[] Ideal(int w, int h, int argb, bool grid)
         {
             int[] r = new int[w * h];
@@ -715,9 +930,12 @@ namespace GlowrimTest
         // не отдает по координатам, поэтому перебираем все, что лежит выше тестового окна.
         public static bool ForeignLayer;
 
-        static bool AreaFree(int w, int h)
+        // Текст в середине мешает снимку. На время снимков окно теста становится чистым.
+        public static void Clean(bool on) { Ui(delegate { pad.PanelVisible(!on); }); Settle(); }
+
+        static bool AreaFree()
         {
-            Rectangle area = new Rectangle(work.X, work.Y, w, h);
+            Rectangle area = work;
             IntPtr main = padHandle;
             for (IntPtr q = Native.GetWindow(main, 0); q != IntPtr.Zero && q != main; q = Native.GetWindow(q, 2))
             {
@@ -732,16 +950,18 @@ namespace GlowrimTest
                 if ((Native.GetWindowLong(q, -20) & 0x20) == 0) return false;
                 ForeignLayer = true;
             }
-            return Ours(work.X + w / 2, work.Y + h / 2) && Ours(work.X + 1, work.Y + 1);
+            return Ours(work.X + work.Width / 2, work.Y + work.Height / 2) && Ours(work.X + 1, work.Y + 1);
         }
 
-        public static int[] Grab(int w, int h)
+        // Снимок всего окна теста вместе с гирляндой над ним.
+        public static int[] Grab() { return Grab(work.Width, work.Height); }
+        static int[] Grab(int w, int h)
         {
             Dpi();
             Check();
             for (int tries = 0; ; tries++)
             {
-                if (AreaFree(w, h))
+                if (AreaFree())
                 {
                     int[] data;
                     using (Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppRgb))
@@ -757,7 +977,7 @@ namespace GlowrimTest
                         }
                         data = Read(b);
                     }
-                    if (AreaFree(w, h)) return data;
+                    if (AreaFree()) return data;
                 }
                 if (tries >= 20) throw new ObstructedException("Поверх тестового окна стоит другое окно, снимок не сделан");
                 Check();
@@ -765,11 +985,11 @@ namespace GlowrimTest
             }
         }
 
-        // Несколько кадров подряд. Время в миллисекундах от первого.
-        public static int[][] Series(int w, int h, int count, int delay)
+        // Несколько кадров подряд, только полоса height сверху. Время в миллисекундах от первого.
+        public static int[][] Series(int height, int count, int delay)
         {
             int[][] r = new int[count][];
-            for (int i = 0; i < count; i++) { r[i] = Grab(w, h); Thread.Sleep(delay); }
+            for (int i = 0; i < count; i++) { r[i] = Grab(work.Width, Math.Min(height, work.Height)); Thread.Sleep(delay); }
             return r;
         }
 
@@ -829,11 +1049,12 @@ namespace GlowrimTest
         // Перед каждым действием: Esc не нажат, окно активно, под точкой наше окно, мышь никто не взял.
         static void Guard(int x, int y)
         {
-            Rectangle zone = new Rectangle(work.X, work.Y, pad.Width, PadForm.PadHeight);
+            Rectangle zone = work, middle = pad.Panel;
+            middle.Offset(work.Location);
             for (int tries = 0; ; tries++)
             {
                 Check();
-                if (!zone.Contains(x, y)) throw new ObstructedException("Точка вне тестового окна");
+                if (!zone.Contains(x, y) || middle.Contains(x, y)) throw new ObstructedException("Точка вне тестового окна");
                 Native.POINT now;
                 Native.GetCursorPos(out now);
                 if (cursorKnown && (Math.Abs(now.X - lastCursor.X) > 3 || Math.Abs(now.Y - lastCursor.Y) > 3))
@@ -920,6 +1141,7 @@ namespace GlowrimTest
                 if (ok)
                 {
                     r.Received++;
+                    r.Edges[Edge(x, y)]++;
                     if (where[n] == 0) r.OnBranch++; else if (where[n] == 1) r.OnBulb++; else if (where[n] == 2) r.OnClear++;
                 }
                 else if (r.FirstMiss == null)
@@ -927,6 +1149,35 @@ namespace GlowrimTest
             }
             Require(0);
             return r;
+        }
+
+        // Ближайший край: 0 верх, 1 право, 2 низ, 3 лево.
+        public static int Edge(int x, int y)
+        {
+            int[] d = { y, work.Width - 1 - x, work.Height - 1 - y, x };
+            int best = 0;
+            for (int i = 1; i < 4; i++) if (d[i] < d[best]) best = i;
+            return best;
+        }
+
+        // Точки в полосах гирлянды, поровну на каждый край: count точек на край. source берется из снимка.
+        public static int[] ByEdge(int[] source, int count)
+        {
+            Rectangle middle = pad.Panel;
+            middle.Inflate(8, 8);
+            OverlayInfo i = Find();
+            List<Rectangle> zones = new List<Rectangle>();
+            foreach (StripInfo s in i.Strips) if (s.Visible && s.Monitor == current) zones.Add(new Rectangle(s.X - work.X, s.Y - work.Y, s.Width, s.Height));
+            List<int>[] split = { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+            foreach (int p in source)
+            {
+                int x = p % work.Width, y = p / work.Width;
+                if (middle.Contains(x, y) || !zones.Exists(delegate(Rectangle z) { return z.Contains(x, y); })) continue;
+                split[Edge(x, y)].Add(p);
+            }
+            List<int> r = new List<int>();
+            foreach (List<int> e in split) r.AddRange(Pixels.Spread(e.ToArray(), count, work.Width, work.Height, 4, 10));
+            return r.ToArray();
         }
 
         static bool Matches(string kind, List<Hit> hits, int x, int y, int delta)
@@ -946,7 +1197,7 @@ namespace GlowrimTest
 
         static bool Drag(int x, int y, uint down, uint up)
         {
-            int ex = x > 256 ? x - 48 : x + 48, ey = y > 112 ? y - 24 : y + 24;
+            int ex = x > work.Width / 2 ? x - 48 : x + 48, ey = y > work.Height / 2 ? y - 24 : y + 24;
             bool held = false;
             try
             {
@@ -979,7 +1230,7 @@ namespace GlowrimTest
                 second.Text = "Окно теста 2";
                 second.AutoScaleMode = AutoScaleMode.None;
                 second.StartPosition = FormStartPosition.Manual;
-                second.Bounds = new Rectangle(work.X + 40, work.Y + PadForm.PadHeight + 60, 420, 160);
+                second.Bounds = new Rectangle(work.X + work.Width / 3, work.Y + work.Height / 3, 420, 160);
                 second.Show();
                 second.Activate();
                 other = second.Handle;
@@ -1013,20 +1264,71 @@ namespace GlowrimTest
 
         // ---------- сведения о компьютере ----------
 
+        // Окно на весь экран, как видео или игра без рамок. Закрывается вызовом с on = false.
+        public static void FullScreen(int screen, bool on)
+        {
+            MonitorData m = screens[screen];
+            Ui(delegate
+            {
+                if (big != null) { big.Close(); big.Dispose(); big = null; }
+                if (!on) { pad.Activate(); return; }
+                big = new Form();
+                big.Text = "Окно теста на весь экран";
+                big.AutoScaleMode = AutoScaleMode.None;
+                big.FormBorderStyle = FormBorderStyle.None;
+                big.StartPosition = FormStartPosition.Manual;
+                big.BackColor = Color.FromArgb(38, 38, 36);
+                big.KeyPreview = true;
+                big.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Escape(); };
+                big.Bounds = new Rectangle(m.X, m.Y, m.Width, m.Height);
+                big.Show();
+                big.Bounds = new Rectangle(m.X, m.Y, m.Width, m.Height);
+                big.Activate();
+            });
+            Thread.Sleep(200);
+        }
+
+        // Обычное окно с заголовком, развернутое кнопкой. Гирлянда над ним должна остаться.
+        public static void Maximized(int screen, bool on)
+        {
+            MonitorData m = screens[screen];
+            Ui(delegate
+            {
+                if (big != null) { big.Close(); big.Dispose(); big = null; }
+                if (!on) { pad.Activate(); return; }
+                big = new Form();
+                big.Text = "Окно теста, развернутое";
+                big.AutoScaleMode = AutoScaleMode.None;
+                big.StartPosition = FormStartPosition.Manual;
+                big.Bounds = new Rectangle(m.WorkX + 80, m.WorkY + 80, 600, 400);
+                big.Show();
+                big.WindowState = FormWindowState.Maximized;
+                big.Activate();
+            });
+            Thread.Sleep(200);
+        }
+
+        // Возврат к окну теста, не закрывая полноэкранное, как Alt+Tab из игры.
+        public static void FrontPad() { Ui(delegate { pad.Activate(); }); Thread.Sleep(200); }
+        public static void FrontBig() { Ui(delegate { if (big != null) big.Activate(); }); Thread.Sleep(200); }
+
+        // Сколько секунд компьютер спал с включения. Считает сама Windows.
+        public static double SleptSeconds()
+        {
+            ulong awake;
+            if (!Native.QueryUnbiasedInterruptTime(out awake)) return 0;
+            return Native.GetTickCount64() / 1000.0 - awake / 1e7;
+        }
+
+        // На время вопроса про сон экран и компьютер могут засыпать как обычно.
+        public static void AllowSleep(bool on) { Native.SetThreadExecutionState(on ? 0x80000000u : 0x80000003u); }
+
         public static string[] Monitors()
         {
-            Dpi();
             List<string> list = new List<string>();
-            Native.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr m, IntPtr dc, ref Native.RECT r, IntPtr l)
-            {
-                Native.MONITORINFO i = new Native.MONITORINFO();
-                i.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
-                Native.GetMonitorInfoW(m, ref i);
-                list.Add((i.rcMonitor.Right - i.rcMonitor.Left) + "x" + (i.rcMonitor.Bottom - i.rcMonitor.Top)
-                    + ", масштаб " + MonitorDpi(m) * 100 / 96 + "%" + ((i.dwFlags & 1) != 0 ? ", основной" : "")
-                    + ", положение " + i.rcMonitor.Left + ";" + i.rcMonitor.Top);
-                return true;
-            }, IntPtr.Zero);
+            foreach (MonitorData m in Screens())
+                list.Add(m.Width + "x" + m.Height + ", масштаб " + m.Dpi * 100 / 96 + "%" + (m.Primary ? ", основной" : "")
+                    + ", положение " + m.X + ";" + m.Y + ", панель задач занимает " + (m.Width * m.Height - m.WorkWidth * m.WorkHeight) / Math.Max(1, m.Width) + " px высоты");
             return list.ToArray();
         }
 

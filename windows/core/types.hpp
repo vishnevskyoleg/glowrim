@@ -48,6 +48,8 @@ enum class Model { Fir = 0, Cedar, Spruce, SnowSilver, WhiteSnow, SpruceCluster 
 enum class Mode { Steady = 0, Breathe, Chase, Twinkle, Wave, Sparks, Candle, Festive = 8 }; // as in Settings.swift
 enum class Thickness { Slim = 0, Medium, Lush };
 enum class Speed { Slow = 0, Normal, Fast };
+enum class DisplayMode { All = 0, Main, Chosen };
+enum class Sign { None = 0, Marquee, Neon, Wire };
 enum class Backdrop { Auto = 0, Dark, Light };
 enum class Language { Auto = 0, Russian, English };
 enum Edge : unsigned { EdgeTop = 1, EdgeRight = 2, EdgeBottom = 4, EdgeLeft = 8, EdgeAll = 15 };

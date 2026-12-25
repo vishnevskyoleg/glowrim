@@ -40,7 +40,7 @@ const char* text(Text id, bool ru) {
         {"Top and sides", "Верх и бока"}, // EdgesTop
         {"Sides and bottom", "Бока и низ"}, // EdgesBottom
         {"All displays", "Все экраны"}, // DisplaysAll
-        {"Main display only", "Только главный"}, // DisplaysMain
+        {"Main display", "Главный экран"}, // DisplaysMain
         {"Auto", "Авто"}, // BackdropAuto
         {"Dark", "Темный"}, // BackdropDark
         {"Light", "Светлый"}, // BackdropLight
@@ -59,8 +59,8 @@ const char* text(Text id, bool ru) {
         {"Language", "Язык"}, // Language
         {"Same as Windows", "Как в Windows"}, // LanguageAuto
         {"Christmas lights around your screen", "Новогодняя гирлянда вокруг экрана"}, // About
-        {"Glowrim does not go online and collects nothing about you. Links open in your browser.",
-         "Программа не выходит в сеть и ничего о вас не собирает. Ссылки открывает ваш браузер."},
+        {"Glowrim goes online only when you click Check for updates. It collects nothing about you.",
+         "Программа выходит в сеть, только когда вы нажимаете «Проверить обновления». Данных о вас не собирает."},
         {"License", "Лицензия"}, // License
         {"Free for noncommercial use. Code: PolyForm Noncommercial 1.0.0. The artwork has its own terms.",
          "Бесплатно для некоммерческого использования. Код: PolyForm Noncommercial 1.0.0. У графики отдельные условия."},
@@ -89,6 +89,27 @@ const char* text(Text id, bool ru) {
         {"until", "до"}, // UntilTime
         {"Windows could not draw the garland. Glowrim has stopped.",
          "Windows не смогла нарисовать гирлянду. Glowrim остановлен."},
+        {"Calmer for an hour", "Потише на час"}, // CalmHour
+        {"Calmer until", "Потише до"}, // CalmUntil
+        {"Sign", "Надпись"}, // Sign
+        {"None", "Нет"}, // SignNone
+        {"Marquee", "Буквы-лампочки (EN)"}, // SignMarquee
+        {"Neon", "Неон (EN)"}, // SignNeon
+        {"Wire", "Проволока"}, // SignWire
+        {"Chosen displays", "Выбранные экраны"}, // DisplaysChosen
+        {"Hide while Zoom or Teams is in front", "Прятать, когда впереди Zoom или Teams"}, // HideOnCalls
+        {"Calls in a browser are not detected.", "Звонок в браузере не распознается."}, // CallsNote
+        {"Calmer while I type", "Тише, пока печатаю"}, // CalmWhileTyping
+        {"Open settings", "Открыть настройки"}, // HotkeySettings
+        {"Hidden: call in progress", "Спрятана: идет созвон"}, // HiddenCall
+        {"Check for updates", "Проверить обновления"}, // CheckUpdates
+        {"Battery below 20%", "Батарея ниже 20%"}, // LowBattery
+        {"Switch to a calm pattern for 3 hours?", "Включить спокойный режим на 3 часа?"}, // LowBatteryAsk
+        {"Switch", "Включить"}, // CalmYes
+        {"Not now", "Не сейчас"}, // CalmNo
+        {"The sign hangs on the top edge. Choose edges that include it.",
+         "Надпись висит на верхнем крае. Выберите края вместе с ним."}, // SignNote
+        {"Author's site", "Сайт автора"}, // AuthorSite
     };
     static_assert(std::size(table) == std::size_t(Text::Count));
     return table[std::size_t(id)][ru];
@@ -131,6 +152,7 @@ std::string keyName(Hotkey k) {
     if (k.modifiers & 8) s += "Win+";
     if ((k.key >= 'A' && k.key <= 'Z') || (k.key >= '0' && k.key <= '9')) return s+char(k.key);
     if (k.key >= 0x70 && k.key <= 0x87) return s+"F"+std::to_string(k.key-0x6F);
+    if (k.key == 0xBC) return s+",";
     return s+"#"+std::to_string(k.key);
 }
 }

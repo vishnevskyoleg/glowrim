@@ -1,4 +1,5 @@
 #include "core/settings.hpp"
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -13,6 +14,12 @@ template<class E> E inRange(E value,E last,E fallback) {
 bool knownMode(Mode m) {
     for (Mode known : orderedModes) if (known == m) return true;
     return false;
+}
+
+bool plainId(std::string_view id) {
+    return !id.empty() && id.size() <= 160 && std::ranges::all_of(id,[](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && std::string_view("#&._-").find(c) != std::string_view::npos);
+    });
 }
 
 // A small strict JSON reader for one flat object. Nested values of a later version are skipped.
@@ -131,7 +138,8 @@ bool usable(const Hotkey& h) {
     if (h.key == 0) return true;
     if (h.modifiers > 15 || h.key > 254) return false;
     const bool function = h.key >= 0x70 && h.key <= 0x87; // F1 to F24
-    const bool plain = (h.key >= 'A' && h.key <= 'Z') || (h.key >= '0' && h.key <= '9');
+    const bool plain = (h.key >= 'A' && h.key <= 'Z') || (h.key >= '0' && h.key <= '9')
+        || (h.key >= 0xBA && h.key <= 0xC0) || (h.key >= 0xDB && h.key <= 0xDF) || h.key == 0xE2; // , . ; and so on
     if (h.key == 0x7B) return false; // F12 belongs to the debugger
     // Shift alone would take capital letters away from every program.
     return (function && h.modifiers) || (plain && (h.modifiers & (1|2|8)));
@@ -147,10 +155,20 @@ Settings validate(Settings s) {
     s.speed = inRange(s.speed,Speed::Fast,d.speed);
     s.edges &= EdgeAll;
     if (!s.edges) s.edges = d.edges;
+    s.displays = inRange(s.displays,DisplayMode::Chosen,d.displays);
+    s.sign = inRange(s.sign,Sign::Wire,d.sign);
+    // Ids come from screenId and need no escapes. The oldest go first when the list gets long.
+    std::vector<std::string> off;
+    for (auto& id : s.displaysOff)
+        if (plainId(id) && std::ranges::find(off,id) == off.end()) off.push_back(std::move(id));
+    if (off.size() > 32) off.erase(off.begin(),off.end()-32);
+    s.displaysOff = std::move(off);
     s.backdrop = inRange(s.backdrop,Backdrop::Light,d.backdrop);
     s.language = inRange(s.language,Language::English,d.language);
     if (!usable(s.hotkey)) s.hotkey = d.hotkey;
-    if (s.hiddenUntil < 0 || s.hiddenUntil > farFuture) s.hiddenUntil = 0;
+    if (!usable(s.settingsHotkey)) s.settingsHotkey = d.settingsHotkey;
+    if (s.hotkey.key && s.hotkey == s.settingsHotkey) s.settingsHotkey.key = 0; // Windows gives a shortcut once
+    for (std::int64_t* until : {&s.hiddenUntil,&s.calmUntil}) if (*until < 0 || *until > farFuture) *until = 0;
     return s;
 }
 
@@ -175,17 +193,27 @@ std::string serialize(const Settings& raw) {
     number("thickness",s.thickness);
     number("speed",s.speed);
     number("edges",s.edges);
-    flag("allDisplays",s.allDisplays);
+    number("displays",s.displays);
+    std::string off;
+    for (const auto& id : s.displaysOff) (off += off.empty() ? "" : "|") += id;
+    add("displaysOff","\""+off+"\"");
+    number("sign",s.sign);
     number("backdrop",s.backdrop);
     flag("dimAtCursor",s.dimAtCursor);
     flag("hideInFullScreen",s.hideInFullScreen);
+    flag("hideOnCalls",s.hideOnCalls);
+    flag("calmWhileTyping",s.calmWhileTyping);
+    number("calmUntil",s.calmUntil);
     number("language",s.language);
     flag("autostart",s.autostart);
     number("hotkeyModifiers",s.hotkey.modifiers);
     number("hotkeyKey",s.hotkey.key);
+    number("settingsHotkeyModifiers",s.settingsHotkey.modifiers);
+    number("settingsHotkeyKey",s.settingsHotkey.key);
     flag("enabled",s.enabled);
     number("hiddenUntil",s.hiddenUntil);
     flag("welcomed",s.welcomed);
+    flag("batteryHintShown",s.batteryHintShown);
     return out+"\n}\n";
 }
 
@@ -203,14 +231,28 @@ ParseResult parse(std::string_view text) {
         else if (key == "thickness") put(s.thickness,v,0,1e6);
         else if (key == "speed") put(s.speed,v,0,1e6);
         else if (key == "edges") put(s.edges,v,1,EdgeAll);
-        else if (key == "allDisplays") put(s.allDisplays,v);
+        else if (key == "displays") put(s.displays,v,0,1e6);
+        else if (key == "sign") put(s.sign,v,0,1e6);
+        else if (key == "displaysOff") {
+            if (v.kind == Value::Text) for (std::string_view rest = v.text; !rest.empty();) {
+                const std::size_t end = std::min(rest.find('|'),rest.size());
+                s.displaysOff.emplace_back(rest.substr(0,end));
+                rest.remove_prefix(std::min(end+1,rest.size()));
+            }
+        }
         else if (key == "backdrop") put(s.backdrop,v,0,1e6);
         else if (key == "dimAtCursor") put(s.dimAtCursor,v);
         else if (key == "hideInFullScreen") put(s.hideInFullScreen,v);
+        else if (key == "hideOnCalls") put(s.hideOnCalls,v);
+        else if (key == "calmWhileTyping") put(s.calmWhileTyping,v);
+        else if (key == "calmUntil") put(s.calmUntil,v,0,double(farFuture));
         else if (key == "language") put(s.language,v,0,1e6);
         else if (key == "autostart") put(s.autostart,v);
         else if (key == "hotkeyModifiers") put(s.hotkey.modifiers,v,0,1e6);
         else if (key == "hotkeyKey") put(s.hotkey.key,v,0,1e6);
+        else if (key == "settingsHotkeyModifiers") put(s.settingsHotkey.modifiers,v,0,1e6);
+        else if (key == "settingsHotkeyKey") put(s.settingsHotkey.key,v,0,1e6);
+        else if (key == "batteryHintShown") put(s.batteryHintShown,v);
         else if (key == "enabled") put(s.enabled,v);
         else if (key == "hiddenUntil") put(s.hiddenUntil,v,0,double(farFuture));
         else if (key == "welcomed") put(s.welcomed,v);

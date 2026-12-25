@@ -43,6 +43,6 @@ public:
 private:
     Host& host_;
     UINT taskbarCreated_;
-    Settle settle_;
+    SettleWait settle_;
 };
 }

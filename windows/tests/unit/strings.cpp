@@ -43,7 +43,12 @@ int dump(int argc, char** argv) {
     s.russian = argc > 3 && !std::strcmp(argv[3],"ru");
     s.status = text(Text::LightsOn,s.russian);
     s.version = "0.2.0";
-    s.hotkeyTaken = s.launchFailed = argc > 4;
+    s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = argc > 4;
+    if (argc > 4) {
+        s.settings.displays = DisplayMode::Chosen;
+        s.displays = {{"DELL U2720Q",true},{"LG HDR 4K",false}};
+        s.calmUntil = "16:30";
+    }
     const Form f = form(s,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); });
     std::printf("%d\t%d\n",f.width,f.height);
     for (const Item& i : f.items)
@@ -61,24 +66,45 @@ int main(int argc, char** argv) {
         CHECK(ru.find("ё") == ru.npos && ru.find("Ё") == ru.npos);
         for (unsigned char c : en) CHECK(c != 0xD0 && c != 0xD1); // no Cyrillic in English
     }
+    for (const Hotkey& k : offeredKeys) CHECK(usable(k));
+    for (const Hotkey& k : offeredSettingsKeys) CHECK(usable(k) && std::ranges::find(offeredKeys,k) == std::end(offeredKeys));
     for (Mode m : orderedModes) for (bool ru : {false,true}) CHECK(*title(m,ru) && *caption(m,ru));
     CHECK(!std::strcmp(title(Mode::Festive,true),"Новогодняя") && !std::strcmp(title(Model::Spruce,false),"Spruce & Copper Dew"));
     CHECK(russian(Language::Auto,true) && !russian(Language::Auto,false) && russian(Language::Russian,false) && !russian(Language::English,true));
 
     CHECK(keyName({}) == "Ctrl+Alt+G" && keyName({7,'5'}) == "Ctrl+Alt+Shift+5" && keyName({3,0x79}) == "Ctrl+Alt+F10");
-    CHECK(keyName({3,0}).empty() && keyName({8,0xBC}) == "Win+#188");
-    CHECK(hotkeyChoices({}).size() == 5 && !hotkeyChoices({}).back().key);
-    CHECK(hotkeyChoices({2,'Q'}).size() == 6 && hotkeyChoices({2,'Q'}).front() == (Hotkey{2,'Q'}));
+    CHECK(keyName({3,0}).empty() && keyName({3,0xBC}) == "Ctrl+Alt+," && keyName({8,0xBB}) == "Win+#187");
+    CHECK(hotkeyChoices(offeredKeys,{}).size() == 5 && !hotkeyChoices(offeredKeys,{}).back().key);
+    CHECK(hotkeyChoices(offeredKeys,{2,'Q'}).size() == 6 && hotkeyChoices(offeredKeys,{2,'Q'}).front() == (Hotkey{2,'Q'}));
 
-    for (double scale : {1.,1.25,1.5,1.75,2.}) for (int page = 0; page < 4; ++page) for (int bits = 0; bits < 8; ++bits) {
+    for (double scale : {1.,1.25,1.5,1.75,2.}) for (int page = 0; page < 5; ++page) for (int bits = 0; bits < 8; ++bits) {
         FormState s;
         s.page = Page(page);
         s.russian = bits & 1;
         s.hidden = bits & 2;
         s.status = text(s.hidden ? Text::HiddenFullScreen : Text::LightsOn,s.russian);
         s.version = "0.2.0";
-        s.hotkeyTaken = s.launchFailed = bits & 4;
+        s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = bits & 4;
+        if (bits & 2) {
+            s.calmUntil = "10:30 PM";
+            s.settings.displays = DisplayMode::Chosen;
+            s.displays = {{"DELL U2720Q",true},{"LG HDR 4K",false},{"Built-in",true}};
+        }
         checkForm(s,scale);
+    }
+    for (bool ru : {false,true}) { // a sign without the top edge explains itself
+        FormState low;
+        low.russian = ru;
+        low.settings.sign = Sign::Neon;
+        const auto notes = [&] {
+            int n = 0;
+            for (const Item& i : form(low,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); }).items) n += i.text == text(Text::SignNote,ru);
+            return n;
+        };
+        CHECK(notes() == 0);
+        low.settings.edges = EdgeBottom|EdgeLeft|EdgeRight;
+        CHECK(notes() == 1);
+        for (double scale : {1.,1.5,2.}) checkForm(low,scale);
     }
     FormState own;
     own.page = Page::Behavior;
@@ -88,8 +114,8 @@ int main(int argc, char** argv) {
     checkForm(own,1);
 
     // Every line of every combo box is a different setting and comes back selected.
-    for (int item : {id::Size,id::Speed,id::Edges,id::Displays,id::Backdrop,id::Hotkey,id::Language}) {
-        const int lines = item == id::Displays ? 2 : item == id::Hotkey ? 5 : 3;
+    for (int item : {id::Size,id::Speed,id::Edges,id::Displays,id::Backdrop,id::Sign,id::Hotkey,id::SettingsHotkey,id::Language}) {
+        const int lines = item == id::Sign ? 4 : item == id::Hotkey || item == id::SettingsHotkey ? 5 : 3;
         for (int v = 0; v < lines; ++v) {
             FormState s;
             CHECK(applyItem(s.settings,item,v) && validate(s.settings) == s.settings);
@@ -110,6 +136,8 @@ int main(int argc, char** argv) {
     CHECK(!applyItem(s,id::Mode+7,0) && !applyItem(s,id::Model+6,0) && !applyItem(s,id::Reset,1));
     CHECK(applyItem(s,id::Brightness,5) && s.brightness == .3 && applyItem(s,id::Brightness,64) && s.brightness == .64);
     CHECK(applyItem(s,id::Autostart,1) && s.autostart && applyItem(s,id::FullScreen,0) && !s.hideInFullScreen);
+    CHECK(applyItem(s,id::Calls,0) && !s.hideOnCalls && applyItem(s,id::CalmTyping,0) && !s.calmWhileTyping);
+    CHECK(!applyItem(s,id::Display,1) && !applyItem(s,id::CalmHour,1));
 
     Image canvas(40,30);
     for (Pixel& p : canvas.px) p = {10,20,30,255};

@@ -5,7 +5,7 @@ namespace {
 // A pause lasts until the next morning at most. More means the clock was wrong when it began.
 constexpr std::int64_t longestPause = 48*3600;
 Settings settle(Settings s, std::int64_t now) {
-    if (s.hiddenUntil <= now || s.hiddenUntil > now+longestPause) s.hiddenUntil = 0;
+    for (std::int64_t* until : {&s.hiddenUntil,&s.calmUntil}) if (*until <= now || *until > now+longestPause) *until = 0;
     return s;
 }
 }

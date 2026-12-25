@@ -41,6 +41,7 @@ Rect Blender::draw(std::span<Pixel> out, std::span<const float> lamps, std::span
     }
     for (std::size_t i = 0; i < out.size(); ++i) add(out[i],p.still.px[i],255);
     for (bool core : {false,true}) for (const auto& l : p.lamps) {
+        if (core && l.core < 0) continue; // the sign has no cores
         const Image& s = canvas_->sprites[std::size_t(core ? l.core : l.ember)];
         const int x0 = core ? l.coreX : l.emberX, y0 = core ? l.coreY : l.emberY;
         const Rect r = intersect({x0,y0,s.w,s.h},{0,0,p.rect.w,p.rect.h});

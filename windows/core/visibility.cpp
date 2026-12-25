@@ -1,4 +1,5 @@
 #include "core/visibility.hpp"
+#include "core/slide.hpp"
 #include <cmath>
 #include <ctime>
 
@@ -76,7 +77,12 @@ Decision decide(const Settings& s, const SystemState& st) {
     }
     d.lowBattery = !st.screens.empty() && st.onBattery && st.batteryPercent >= 0 && st.batteryPercent < lowBatteryPercent;
     d.visible.assign(st.screens.size(),true);
-    if (!s.hideInFullScreen || st.screens.empty()) return d;
+    if (st.screens.empty()) return d;
+    if (s.edges & EdgeTop) d.topUp = topTaken(st.screens,st.work,st.windows);
+    if (!s.hideInFullScreen) {
+        if (s.edges & EdgeTop) d.recheck = 2000;
+        return d;
+    }
     d.visible = fullScreens(st.screens,st.work,st.windows);
     d.visible.flip();
     const bool any = std::ranges::find(d.visible,true) != d.visible.end();

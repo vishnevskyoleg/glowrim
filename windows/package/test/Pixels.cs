@@ -7,7 +7,7 @@ namespace GlowrimTest
 {
     public class AlphaResult
     {
-        public int Total, Clear, Translucent, Opaque, Gaps, GapsVisible, EdgeAlpha;
+        public int Total, Clear, Translucent, Opaque, Gaps, GapsVisible;
         public int BadAlpha;          // белый и черный снимки противоречат друг другу
         public double BlendShare;     // доля пикселей, совпавших с расчетом смешивания
         public int BlendMax;          // самое большое отличие в одном канале
@@ -22,7 +22,8 @@ namespace GlowrimTest
 
     public static class Pixels
     {
-        public const int Tolerance = 3;
+        // 3 для замороженного света. Живой ровный свет слегка дышит, тогда допуск больше.
+        public static int Tolerance = 3;
 
         static int C(int p, int shift) { return (p >> shift) & 255; }
 
@@ -95,9 +96,6 @@ namespace GlowrimTest
                     r.Gaps++;
                     if (Luma(white[i]) - Luma(black[i]) >= 40) r.GapsVisible++;
                 }
-            // Жесткий край прямоугольника выдал бы себя на правой и нижней границе окна.
-            for (int y = 0; y < h; y++) r.EdgeAlpha = Math.Max(r.EdgeAlpha, r.Alpha[y * w + w - 1]);
-            for (int x = 0; x < w; x++) r.EdgeAlpha = Math.Max(r.EdgeAlpha, r.Alpha[(h - 1) * w + x]);
             return r;
         }
 
@@ -120,29 +118,67 @@ namespace GlowrimTest
             return list.ToArray();
         }
 
-        // Самая высокая непрозрачность на правой и нижней границе окна Glowrim внутри большего снимка.
-        public static int Border(byte[] alpha, int width, int w, int h)
+        // Следы гирлянды вне ее окон. zones: левый, верхний, ширина, высота для каждой полосы.
+        public static int Outside(byte[] alpha, int width, int[][] zones)
         {
-            int r = 0;
-            for (int y = 0; y < h; y++) r = Math.Max(r, alpha[y * width + w - 1]);
-            for (int x = 0; x < w; x++) r = Math.Max(r, alpha[(h - 1) * width + x]);
+            bool[] inside = new bool[alpha.Length];
+            int height = alpha.Length / width, n = 0;
+            foreach (int[] z in zones)
+                for (int y = Math.Max(0, z[1]); y < Math.Min(height, z[1] + z[3]); y++)
+                    for (int x = Math.Max(0, z[0]); x < Math.Min(width, z[0] + z[2]); x++) inside[y * width + x] = true;
+            for (int i = 0; i < alpha.Length; i++) if (!inside[i] && alpha[i] > Tolerance) n++;
+            return n;
+        }
+
+        // Самая высокая непрозрачность на внутренней границе полос. Большое число выдало бы прямоугольник.
+        // Граница внутренняя, если пиксель по другую сторону лежит вне всех полос.
+        public static int Border(byte[] alpha, int width, int[][] zones)
+        {
+            int height = alpha.Length / width, r = 0;
+            foreach (int[] z in zones)
+            {
+                int l = z[0], t = z[1], e = z[0] + z[2] - 1, b = z[1] + z[3] - 1;
+                for (int x = Math.Max(0, l); x <= Math.Min(width - 1, e); x++)
+                {
+                    if (t > 0 && t < height && !In(zones, x, t - 1)) r = Math.Max(r, alpha[t * width + x]);
+                    if (b >= 0 && b < height - 1 && !In(zones, x, b + 1)) r = Math.Max(r, alpha[b * width + x]);
+                }
+                for (int y = Math.Max(0, t); y <= Math.Min(height - 1, b); y++)
+                {
+                    if (l > 0 && l < width && !In(zones, l - 1, y)) r = Math.Max(r, alpha[y * width + l]);
+                    if (e >= 0 && e < width - 1 && !In(zones, e + 1, y)) r = Math.Max(r, alpha[y * width + e]);
+                }
+            }
             return r;
         }
 
-        // Все, что вне окна Glowrim, помечается плотным и не попадает в пустые места.
-        public static byte[] Crop(byte[] alpha, int width, int w, int h)
+        static bool In(int[][] zones, int x, int y)
         {
-            byte[] r = (byte[])alpha.Clone();
-            for (int i = 0; i < r.Length; i++) if (i % width >= w || i / width >= h) r[i] = 255;
-            return r;
+            foreach (int[] z in zones) if (x >= z[0] && y >= z[1] && x < z[0] + z[2] && y < z[1] + z[3]) return true;
+            return false;
         }
 
-        // Поле справа и снизу от окна Glowrim должно остаться чистым фоном.
-        public static bool MarginClean(int[] image, int[] ground, int width, int w, int h)
+        // Самое редкое место гирлянды: наименьшая доля плотной хвои в окошках вдоль всех четырех краев и в углах.
+        // depth: толщина гирлянды в пикселях. Просвет в углу или на стыке веток дал бы почти ноль.
+        public static double Weakest(byte[] alpha, int width, int depth, out string where)
         {
-            for (int i = 0; i < image.Length; i++)
-                if ((i % width >= w || i / width >= h) && Difference(image[i], ground[i]) > Tolerance) return false;
-            return true;
+            int height = alpha.Length / width, deep = Math.Max(4, depth * 6 / 10), step = Math.Max(4, depth / 2);
+            double worst = 2;
+            where = "";
+            string[] names = { "верх", "низ", "лево", "право" };
+            for (int side = 0; side < 4; side++)
+            {
+                int length = side < 2 ? width : height;
+                for (int a = 0; a + step <= length; a += step / 2)
+                {
+                    int x = side == 3 ? width - deep : side == 2 ? 0 : a, y = side == 1 ? height - deep : side == 0 ? 0 : a;
+                    int w = side < 2 ? step : deep, h = side < 2 ? deep : step, n = 0;
+                    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) if (alpha[j * width + i] >= 200) n++;
+                    double share = (double)n / (w * h);
+                    if (share < worst) { worst = share; where = names[side] + ", " + a + " px от начала"; }
+                }
+            }
+            return worst;
         }
 
         // Пустые места внутри окна Glowrim: свет и тень там незаметны.
@@ -190,6 +226,26 @@ namespace GlowrimTest
                 if (visible == 0 || empty > visible / 2) r.Missing++;
                 if (CountDifferent(f, frames[0], 0) > 0) r.Changed++;
             }
+            return r;
+        }
+
+        // Уменьшенная копия для отчета: каждый n-й пиксель усредняется с соседями.
+        public static int[] Shrink(int[] image, int width, int n)
+        {
+            int w = width / n, h = image.Length / width / n;
+            int[] r = new int[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int a = 0, b = 0, c = 0;
+                    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++)
+                    {
+                        int p = image[(y * n + j) * width + x * n + i];
+                        a += C(p, 16); b += C(p, 8); c += C(p, 0);
+                    }
+                    int k = n * n;
+                    r[y * w + x] = 255 << 24 | a / k << 16 | b / k << 8 | c / k;
+                }
             return r;
         }
 

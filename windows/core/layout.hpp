@@ -9,6 +9,10 @@ struct ScreenSpec {
     int index = 0;         // stable order, seeds the random generator like screenIndex on Mac
     bool primary = true;
     std::wstring device;   // \\.\DISPLAY1
+    std::string id{};      // stays the same after unplugging, see screenId
+    std::wstring name{};   // of the monitor, may be empty
+    bool builtin = false;  // the panel of a laptop
+    bool sign = false;     // the sign hangs on this display
     bool operator==(const ScreenSpec&) const = default;
 };
 struct Look {
@@ -16,6 +20,7 @@ struct Look {
     Thickness thickness = Thickness::Medium;
     unsigned edges = EdgeAll;
     bool lightBackdrop = false;
+    int sign = 0;          // resource of the sign, see signResource; 0 is no sign
     bool operator==(const Look&) const = default;
 };
 

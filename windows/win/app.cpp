@@ -1,4 +1,5 @@
 #include "win/app.hpp"
+#include "core/sign.hpp"
 #include "core/strings.hpp"
 #include <ctime>
 #include <stdexcept>
@@ -41,6 +42,7 @@ App::~App() {
     garlands_.clear();
     if (window_) SetWindowLongPtrW(window_,GWLP_USERDATA,0);
     ui_.reset();
+    calm_.reset();
     watch_.reset();
     displays_.reset();
     if (window_) DestroyWindow(window_);
@@ -51,19 +53,14 @@ bool App::russian() const {
     return glow::russian(settings_.language,PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN);
 }
 Look App::look() const {
-    bool light = settings_.backdrop == Backdrop::Light;
-    if (settings_.backdrop == Backdrop::Auto) {
-        DWORD value = 0, size = sizeof(value);
-        light = RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                             L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&value,&size) == ERROR_SUCCESS && value;
-    }
-    return {settings_.model,settings_.thickness,settings_.edges,light};
+    return {previewModel_.value_or(settings_.model),settings_.thickness,settings_.edges,lightBackdrop(settings_.backdrop),signResource(settings_.sign,russian())};
 }
-LightStyle App::style() const { return {settings_.mode,settings_.speed,decision_.eco,decision_.reduceMotion}; }
+LightStyle App::style() const { return {previewMode_.value_or(calm_ ? calm_->shown() : settings_.mode),settings_.speed,decision_.eco,decision_.reduceMotion}; }
 
 void App::updated() {
     if (ui_) ui_->updated();
     if (watch_) watch_->updated();
+    if (calm_) calm_->updated();
 }
 
 void App::change(const Settings& wanted) {
@@ -74,9 +71,20 @@ void App::change(const Settings& wanted) {
     SetTimer(window_,saveTimer,400,nullptr); // a slider sends many changes, one write is enough
     rebuild(false);
     decideAgain();
+    restyle();
+    updated();
+    wake();
+}
+void App::restyle() {
     const double t = seconds();
     for (auto& g : garlands_) g->setStyle(style(),t);
-    updated();
+}
+void App::preview(std::optional<Model> model, std::optional<Mode> mode) {
+    if (model == previewModel_ && mode == previewMode_) return;
+    previewModel_ = model;
+    previewMode_ = mode;
+    rebuild(false);
+    restyle();
     wake();
 }
 
@@ -98,8 +106,8 @@ void App::command(Command c, LPARAM number) {
     case Command::ReloadSettings: s = store_.load(); break;
     case Command::Steady: s.mode = Mode::Steady; on(); break;
     case Command::Twinkle: s.mode = Mode::Twinkle; on(); break;
-    case Command::Hide: s.enabled = false; break;
-    case Command::Show: on(); break;
+    case Command::Hide: s.enabled = false; wave_ = number == 1; break;
+    case Command::Show: on(); wave_ = number == 1; break;
     case Command::Toggle: if (s.enabled && s.hiddenUntil <= now) s.enabled = false; else on(); break;
     case Command::SetModel: s.model = Model(number); break;
     case Command::SetMode: s.mode = Mode(number); break;
@@ -107,11 +115,13 @@ void App::command(Command c, LPARAM number) {
         if (number) frozen_ = seconds(); else frozen_.reset();
         wake();
         return;
+    case Command::CalmHour: s.calmUntil = s.calmUntil > now ? 0 : now+calmHour; break;
     case Command::PauseHour: s.enabled = true; s.hiddenUntil = now+3600; break;
     case Command::PauseMorning: s.enabled = true; s.hiddenUntil = nextMorning(now); break;
     default: return;
     }
     change(s);
+    wave_ = false;
 }
 
 LRESULT App::status(Status s) const {
@@ -119,7 +129,7 @@ LRESULT App::status(Status s) const {
     for (const auto& g : garlands_) { overlays += g->overlays(); lamps += g->lamps(); }
     switch (s) {
     case Status::State:
-        return std::ranges::none_of(garlands_,[](const auto& g) { return g->wanted(); }) ? 3 : settings_.mode == Mode::Steady ? 1 : 2;
+        return std::ranges::none_of(garlands_,[](const auto& g) { return g->wanted(); }) ? 3 : style().mode == Mode::Steady ? 1 : 2;
     case Status::Frames: return LRESULT(frames_);
     case Status::Skipped: return LRESULT(skipped_);
     case Status::Overlays: return LRESULT(overlays);
@@ -129,6 +139,8 @@ LRESULT App::status(Status s) const {
     case Status::Reason: return LRESULT(decision_.reason);
     case Status::Screens: return LRESULT(garlands_.size());
     case Status::Ticking: return ticking_;
+    case Status::ShownMode: return LRESULT(style().mode);
+    case Status::LightBackdrop: return built_ && built_->lightBackdrop;
     }
     return -1;
 }
@@ -140,7 +152,7 @@ void App::rebuild(bool force) noexcept {
 }
 
 void App::build(bool force) {
-    const auto screens = chooseScreens(displays_->read(),settings_.allDisplays);
+    const auto screens = chooseScreens(displays_->read(),settings_);
     const Look next = look();
     std::vector<ScreenSpec> before;
     if (!force && built_ == next) for (const auto& g : garlands_) before.push_back(g->screen());
@@ -171,8 +183,11 @@ void App::decideAgain() {
     decision_ = next;
     for (std::size_t i = 0; i < garlands_.size(); ++i) {
         if (styled) garlands_[i]->setStyle(style(),t);
-        garlands_[i]->show(next.visible[i],t,instant_);
-        if (first_ && next.visible[i]) garlands_[i]->ignite(t);
+        const bool turn = next.visible[i] != garlands_[i]->wanted(), wave = wave_ && turn && !next.reduceMotion;
+        if (wave && next.reason == Reason::Off) garlands_[i]->putOut(t);
+        else garlands_[i]->show(next.visible[i],t,instant_ || (wave && next.visible[i]));
+        garlands_[i]->slide(i < next.topUp.size() && next.topUp[i],t,instant_ || next.reduceMotion);
+        if ((first_ || wave) && next.visible[i]) garlands_[i]->ignite(t);
     }
     if (!garlands_.empty()) first_ = false;
     // The windows are looked at every few seconds. The same answer must not draw a frame.
@@ -218,6 +233,7 @@ LRESULT App::message(UINT m, WPARAM w, LPARAM l) {
     case msg::Query: return status(Status(w));
     case msg::Displays: rebuild(false); wake(); return 0;
     case msg::Visibility: decideAgain(); return 0;
+    case msg::Calm: restyle(); updated(); wake(); return 0;
     case WM_CLOSE: PostQuitMessage(0); return 0;
     case WM_ENDSESSION: if (w) store_.save(settings_); return 0;
     case WM_TIMER:
@@ -235,7 +251,7 @@ LRESULT App::message(UINT m, WPARAM w, LPARAM l) {
         break;
     }
     LRESULT result = 0;
-    for (Module* module : {static_cast<Module*>(displays_.get()),static_cast<Module*>(watch_.get()),static_cast<Module*>(ui_.get())})
+    for (Module* module : {static_cast<Module*>(displays_.get()),static_cast<Module*>(watch_.get()),static_cast<Module*>(calm_.get()),static_cast<Module*>(ui_.get())})
         if (module && module->message(m,w,l,result)) return result;
     return DefWindowProcW(window_,m,w,l);
 }
@@ -250,6 +266,7 @@ int App::run() {
     SetWindowLongPtrW(window_,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
     displays_ = std::make_unique<DisplayWatch>(*this);
     watch_ = std::make_unique<VisibilityWatch>(*this);
+    calm_ = std::make_unique<CalmWatch>(*this);
     ui_ = std::make_unique<Ui>(*this);
     if (start_.command != Command::None && start_.command != Command::Settings) command(start_.command);
     rebuild(true);

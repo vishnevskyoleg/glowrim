@@ -32,6 +32,7 @@ struct SystemState {
 enum class Reason { None, Off, Paused, FullScreen, Locked, DisplayOff, Asleep, Call }; // tests know the numbers
 struct Decision {
     std::vector<bool> visible;  // per display
+    std::vector<bool> topUp;    // per display: a maximized window is there, see core/slide.hpp
     Reason reason = Reason::None; // why all are hidden, None if at least one is visible
     bool eco = false, reduceMotion = false;
     bool lowBattery = false;    // below 20% without a charger while the garland is lit

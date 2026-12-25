@@ -2,7 +2,8 @@
 
 python3 windows/assets.py <build folder>
 The app needs no Python. Resource ids: piece + layer, pieces start at 1000 with a step of 10,
-layers are base, lights, lightsL, glow, shadow; model previews are 900 + model number.
+layers are base, lights, lightsL, glow, shadow; model previews are 900 + model number,
+signs are 800 + 10 * number, then base and light.
 """
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ import sys
 
 resources = Path(__file__).resolve().parents[1] / "Sources/Warmwire/Resources"
 layers = ("base", "lights", "lightsL", "glow", "shadow")
+signs = ("marquee-en", "neon-en", "wire-en", "wire-ru")  # see signResource in core/sign.cpp
 models = ("fir", "cedar", "spruce", "snowsilver", "whitesnow", "sprucecluster")  # order of enum Model
 
 
@@ -90,6 +92,18 @@ def generate(out):
         code.append(f"inline constexpr PieceInfo {key}Strips[] = {{" + ",\n    ".join(strips) + "};")
         table.append(f'    {{Model({index}), "{key}", {corner}, {end}, {key}Strips}},')
         rc.append(f'{900 + index} RCDATA "{(resources / f"preview-{key}.jpg").as_posix()}"')
+    sizes = json.loads((resources / "sign.json").read_text(encoding="utf8"))
+    code.append("struct SignInfo { int id, width, height, pad, signWidth; };")
+    code.append("inline constexpr SignInfo signs[] = {")
+    for index, name in enumerate(signs):
+        s, number = sizes[name], 800 + 10 * index
+        for i, layer in enumerate(("base", "light")):
+            path = resources / f"sign-{name}-{layer}.png"
+            if png_size(path) != (s["width"], s["height"]):
+                raise ValueError(name)
+            rc.append(f'{number + i} RCDATA "{path.as_posix()}"')
+        code.append(f'    {{{number}, {s["width"]}, {s["height"]}, {s["pad"]}, {s["signWidth"]}}},')
+    code.append("};")
     code += ["inline constexpr ModelInfo models[] = {", *table, "};", "}"]
     out.mkdir(exist_ok=True, parents=True)
     icon = out / "Glowrim.ico"

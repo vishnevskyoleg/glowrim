@@ -1,5 +1,7 @@
 #include "win/ui.hpp"
 #include "win/ui_window.hpp"
+#include "core/displays.hpp"
+#include "win/update.hpp"
 #include <array>
 #include <commctrl.h>
 #include <ctime>
@@ -8,10 +10,25 @@
 
 namespace glow {
 namespace {
-constexpr int hotkeyId = 1;
+// A shortcut that works in every program.
+struct Shortcut {
+    int id;
+    Hotkey asked{0,0};
+    bool registered = false, taken = false;
+    // again: ask even if the same keys were refused before
+    void want(HWND window, const Hotkey& next, bool again) {
+        if (next == asked && (registered || !next.key || !again)) return;
+        drop(window);
+        asked = next;
+        registered = next.key && RegisterHotKey(window,id,next.modifiers|MOD_NOREPEAT,next.key);
+        taken = next.key && !registered;
+    }
+    void drop(HWND window) { if (std::exchange(registered,false)) UnregisterHotKey(window,id); }
+};
 constexpr const wchar_t* links[] = {L"https://github.com/vishnevskyoleg/glowrim/releases",
                                     L"https://github.com/vishnevskyoleg/glowrim",
-                                    L"https://github.com/vishnevskyoleg/glowrim/blob/main/LICENSE"};
+                                    L"https://github.com/vishnevskyoleg/glowrim/blob/main/LICENSE",
+                                    L"https://lovelyfriendly.com/"};
 
 std::string narrow(std::wstring_view s) {
     std::string out(std::size_t(WideCharToMultiByte(CP_UTF8,0,s.data(),int(s.size()),nullptr,0,nullptr,nullptr)),'\0');
@@ -65,15 +82,16 @@ struct Ui::State : UiActions {
     Host& host;
     NOTIFYICONDATAW icon{};
     UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
-    Hotkey asked{0,0};
-    bool registered = false, hotkeyTaken = false, launchFailed = false, menuOpen = false;
+    Shortcut toggle{1}, open{2};
+    bool launchFailed = false, menuOpen = false;
     std::string number = version();
     std::unique_ptr<ResourceArt> art;
     std::array<std::unique_ptr<Image>,6> previews;
     std::array<HBITMAP,6> pictures{};
     int pictureHeight = 0;
-    std::unique_ptr<UiWindow> settings, welcome;
+    std::unique_ptr<UiWindow> settings, welcome, battery;
 
+    bool calm() const { return host.settings().calmUntil > std::time(nullptr); }
     bool paused() const { return host.settings().hiddenUntil > std::time(nullptr); }
     std::string status() const {
         const bool ru = host.russian();
@@ -82,6 +100,7 @@ struct Ui::State : UiActions {
         if (paused()) return text(Text::HiddenUntil,ru)+std::string(" ")+clock(s.hiddenUntil);
         switch (host.decision().reason) {
         case Reason::None: return text(Text::LightsOn,ru);
+        case Reason::Call: return text(Text::HiddenCall,ru);
         case Reason::FullScreen: return text(Text::HiddenFullScreen,ru);
         default: return text(Text::HiddenLocked,ru);
         }
@@ -95,7 +114,15 @@ struct Ui::State : UiActions {
         f.hidden = !f.settings.enabled || paused();
         f.status = status();
         f.version = number;
-        f.hotkeyTaken = hotkeyTaken;
+        f.hotkeyTaken = toggle.taken;
+        f.settingsHotkeyTaken = open.taken;
+        if (calm()) f.calmUntil = clock(f.settings.calmUntil);
+        if (page == Page::Behavior) {
+            const auto screens = host.screens();
+            const auto names = screenTitles(screens,f.russian);
+            for (std::size_t i = 0; i < screens.size(); ++i)
+                f.displays.push_back({narrow(names[i]),screenLit(f.settings,screens,screens[i].id)});
+        }
         f.launchFailed = launchFailed;
         return f;
     }
@@ -107,14 +134,32 @@ struct Ui::State : UiActions {
             refresh();
         }
     }
-    void open(HWND from, int link) override {
-        const int i = link-id::Releases;
+    void switchDisplay(int number, bool on) override {
+        const auto screens = host.screens();
+        if (number < int(screens.size())) changeSettings(switchScreen(host.settings(),screens,screens[std::size_t(number)].id,on));
+    }
+    void calmHour() override { host.command(Command::CalmHour); }
+    void calmOnBattery() override {
+        Settings s = host.settings();
+        s.calmUntil = std::time(nullptr)+glow::calmOnBattery;
+        changeSettings(s);
+    }
+    void checkUpdates(HWND from) override { glow::checkUpdates(from,host.russian()); }
+    void tryOut(int item) override {
+        std::optional<Model> model;
+        std::optional<Mode> mode;
+        if (item >= id::Mode) mode = Mode(item-id::Mode);
+        else if (item >= id::Model) model = Model(item-id::Model);
+        host.preview(model,mode);
+    }
+    void follow(HWND from, int link) override {
+        const int i = link == id::AuthorSite ? 3 : link-id::Releases;
         if (i < 0 || i >= int(std::size(links))) return;
         if (reinterpret_cast<INT_PTR>(ShellExecuteW(from,L"open",links[i],nullptr,nullptr,SW_SHOWNORMAL)) > 32) return;
         const std::wstring message = wide(text(Text::LinkFailed,host.russian()))+L"\n"+links[i];
         MessageBoxW(from,message.c_str(),L"Glowrim",MB_OK|MB_ICONWARNING);
     }
-    const Image& preview(Model m) override {
+    const Image& picture(Model m) override {
         auto& p = previews[std::size_t(m)];
         if (!p) {
             p = std::make_unique<Image>();
@@ -125,26 +170,26 @@ struct Ui::State : UiActions {
         }
         return *p;
     }
-    HBITMAP picture(Model m, int height) {
+    HBITMAP menuPicture(Model m, int height) {
         if (height != pictureHeight) {
             for (HBITMAP& b : pictures) { if (b) DeleteObject(b); b = nullptr; }
             pictureHeight = height;
         }
         HBITMAP& b = pictures[std::size_t(m)];
-        const Image& whole = preview(m);
+        const Image& whole = picture(m);
         if (!b && whole.w > 0) {
             // The middle of the preview, three to one: only the branch.
-            Image part(whole.w,whole.w/3), small(height*3,height);
+            Image part(whole.w,whole.w/3), strip(height*3,height);
             const int top = std::max(0,(whole.h-part.h)/2);
             for (int y = 0; y < part.h; ++y) for (int x = 0; x < part.w; ++x) part.at(x,y) = whole.at(x,std::min(whole.h-1,top+y));
-            drawPicture(small,part,{0,0,small.w,small.h},0);
-            b = bitmapFrom(small);
+            drawPicture(strip,part,{0,0,strip.w,strip.h},0);
+            b = bitmapFrom(strip);
         }
         return b;
     }
 
     void refresh() {
-        for (UiWindow* w : {settings.get(),welcome.get()}) if (w) w->refresh();
+        for (UiWindow* w : {settings.get(),welcome.get(),battery.get()}) if (w) w->refresh();
     }
     void tooltip() {
         const std::wstring tip = L"Glowrim. "+wide(status());
@@ -152,14 +197,24 @@ struct Ui::State : UiActions {
         lstrcpynW(icon.szTip,tip.c_str(),ARRAYSIZE(icon.szTip));
         Shell_NotifyIconW(NIM_MODIFY,&icon);
     }
-    // Again: ask even if the same shortcut was refused before.
-    void hotkey(bool again) {
-        const Hotkey wanted = host.settings().hotkey;
-        if (wanted == asked && (registered || !wanted.key || !again)) return;
-        if (registered) UnregisterHotKey(host.window(),hotkeyId);
-        asked = wanted;
-        registered = wanted.key && RegisterHotKey(host.window(),hotkeyId,wanted.modifiers|MOD_NOREPEAT,wanted.key);
-        hotkeyTaken = wanted.key && !registered;
+    void hotkeys(bool again) {
+        toggle.want(host.window(),host.settings().hotkey,again);
+        open.want(host.window(),host.settings().settingsHotkey,again);
+    }
+    // "Battery below 20%", once, like the panel on Mac.
+    void hint() {
+        if (battery && battery->open()) {
+            if (!host.decision().lowBattery) battery.reset();
+            return;
+        }
+        const Settings& s = host.settings();
+        if (!offerCalm(host.decision(),calm() ? Mode::Breathe : s.mode,s.batteryHintShown)) return;
+        Settings next = s;
+        next.batteryHintShown = true;
+        host.change(next); // comes back here through updated, by then the hint is marked as shown
+        battery.reset();
+        battery = std::make_unique<UiWindow>(host,*this,Page::Battery);
+        battery->show();
     }
     void addIcon() {
         // TaskbarCreated also arrives after a DPI change, when the old icon is still there.
@@ -194,11 +249,12 @@ void Ui::State::menu(POINT at) {
 
     m.add(0,status(),false,MF_GRAYED);
     m.line();
-    std::string toggle = t(hidden ? Text::Show : Text::Hide);
-    if (registered) toggle += "\t"+keyName(asked);
-    m.add(UINT(hidden ? Command::Show : Command::Hide),toggle);
+    std::string main = t(hidden ? Text::Show : Text::Hide);
+    if (toggle.registered) main += "\t"+keyName(toggle.asked);
+    m.add(UINT(hidden ? Command::Show : Command::Hide),main);
     m.add(UINT(Command::PauseHour),until(Text::HideHour,now+3600));
     m.add(UINT(Command::PauseMorning),until(Text::HideMorning,nextMorning(now)));
+    m.add(UINT(id::CalmHour),calm() ? t(Text::CalmUntil)+" "+clock(s.calmUntil) : t(Text::CalmHour),calm());
     m.line();
     const UINT dpi = GetDpiForSystem();
     for (const ModelInfo& info : models()) {
@@ -207,7 +263,7 @@ void Ui::State::menu(POINT at) {
         MENUITEMINFOW item{};
         item.cbSize = sizeof(item);
         item.fMask = MIIM_BITMAP;
-        item.hbmpItem = picture(info.model,MulDiv(18,int(dpi),96));
+        item.hbmpItem = menuPicture(info.model,MulDiv(18,int(dpi),96));
         if (item.hbmpItem) SetMenuItemInfoW(look.handle,UINT(id::Model+i),FALSE,&item);
     }
     for (Mode mode : orderedModes) pattern.add(UINT(id::Mode+int(mode)),title(mode,ru),s.mode == mode);
@@ -215,7 +271,8 @@ void Ui::State::menu(POINT at) {
     m.sub(look,t(Text::Look));
     m.sub(pattern,t(Text::Pattern));
     m.line();
-    m.add(UINT(Command::Settings),t(Text::SettingsMenu));
+    m.add(UINT(Command::Settings),t(Text::SettingsMenu)+(open.registered ? "\t"+keyName(open.asked) : ""));
+    m.add(UINT(id::Updates),t(Text::CheckUpdates));
     m.add(UINT(id::Releases),t(Text::Releases));
     m.add(UINT(id::Tab+int(Page::About)),t(Text::AboutMenu));
     m.line();
@@ -237,7 +294,9 @@ void Ui::State::menu(POINT at) {
             next.hiddenUntil = 0;
             changeSettings(next);
         }
-    } else if (c == id::Releases) open(host.window(),c);
+    } else if (c == id::Releases) follow(host.window(),c);
+    else if (c == id::Updates) checkUpdates(host.window());
+    else if (c == id::CalmHour) calmHour();
     else if (c == id::Tab+int(Page::About)) {
         host.command(Command::Settings);
         if (settings && settings->open()) settings->page(Page::About);
@@ -254,12 +313,13 @@ Ui::Ui(Host& host) : host_(host), state_(std::make_unique<State>(host)) {
     icon.uCallbackMessage = msg::Tray;
     lstrcpynW(icon.szTip,L"Glowrim",ARRAYSIZE(icon.szTip));
     state_->addIcon();
-    state_->hotkey(true);
+    state_->hotkeys(true);
 }
 Ui::~Ui() {
     Shell_NotifyIconW(NIM_DELETE,&state_->icon);
     if (state_->icon.hIcon) DestroyIcon(state_->icon.hIcon);
-    if (state_->registered) UnregisterHotKey(host_.window(),hotkeyId);
+    state_->toggle.drop(host_.window());
+    state_->open.drop(host_.window());
 }
 
 bool Ui::message(UINT m, WPARAM w, LPARAM l, LRESULT& result) {
@@ -268,8 +328,8 @@ bool Ui::message(UINT m, WPARAM w, LPARAM l, LRESULT& result) {
         state_->addIcon();
         return true;
     }
-    if (m == WM_HOTKEY && w == hotkeyId) {
-        host_.command(Command::Toggle);
+    if (m == WM_HOTKEY && (int(w) == state_->toggle.id || int(w) == state_->open.id)) {
+        host_.command(int(w) == state_->toggle.id ? Command::Toggle : Command::Settings);
         return true;
     }
     if (m != msg::Tray) return false;
@@ -283,12 +343,13 @@ bool Ui::message(UINT m, WPARAM w, LPARAM l, LRESULT& result) {
 }
 
 void Ui::updated() {
-    state_->hotkey(false);
+    state_->hotkeys(false);
     state_->tooltip();
+    state_->hint();
     state_->refresh();
 }
 void Ui::openSettings() {
-    state_->hotkey(true); // the other program may be closed by now
+    state_->hotkeys(true); // the other program may be closed by now
     auto& window = state_->settings;
     if (!window || !window->open()) {
         window.reset();
@@ -309,7 +370,7 @@ void Ui::welcome() {
     host_.change(next);
 }
 bool Ui::dialogMessage(MSG& m) {
-    for (UiWindow* w : {state_->settings.get(),state_->welcome.get()}) if (w && w->message(m)) return true;
+    for (UiWindow* w : {state_->settings.get(),state_->welcome.get(),state_->battery.get()}) if (w && w->message(m)) return true;
     return false;
 }
 }

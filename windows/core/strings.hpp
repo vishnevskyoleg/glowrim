@@ -13,6 +13,8 @@ enum class Text {
     About, Network, License, LicenseLine, LicenseOpen, Source, Author, Reset, ResetLine, ResetButton,
     ResetAsk, ResetDetails, Cancel, LinkFailed, WelcomeHead, WelcomeLine, WelcomeWhere, WelcomeKeys,
     WelcomeNoKeys, Done, HiddenLocked, UntilTime, DrawError,
+    CalmHour, CalmUntil, Sign, SignNone, SignMarquee, SignNeon, SignWire, DisplaysChosen,
+    HideOnCalls, CallsNote, CalmWhileTyping, HotkeySettings, HiddenCall, CheckUpdates, LowBattery, LowBatteryAsk, CalmYes, CalmNo, SignNote, AuthorSite,
     Count
 };
 // system is the Windows UI language, used when Settings::language is Auto.
@@ -23,5 +25,6 @@ const char* title(Mode m, bool russian);
 const char* caption(Mode m, bool russian);
 std::string keyName(Hotkey key);  // "Ctrl+Alt+G", empty when the shortcut is off
 // Offered in the settings window. Windows itself uses none of them.
-inline constexpr Hotkey offeredKeys[] = {{3,'G'}, {7,'G'}, {3,'L'}, {3,0x79}};
+inline constexpr Hotkey offeredKeys[] = {{3,'G'}, {7,'G'}, {3,'L'}, {3,0x79}};       // hide and show
+inline constexpr Hotkey offeredSettingsKeys[] = {{3,0xBC}, {7,0xBC}, {3,'P'}, {3,0x78}}; // open the settings
 }

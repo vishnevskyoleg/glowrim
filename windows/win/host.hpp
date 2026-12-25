@@ -1,9 +1,11 @@
 #pragma once
 // The contract between the main loop and the Win32 modules. One UI thread, no other threads.
+#include "core/displays.hpp"
 #include "core/settings.hpp"
 #include "core/visibility.hpp"
 #include <windows.h>
 #include <objbase.h>
+#include <optional>
 #include <shellapi.h>
 
 namespace glow {
@@ -26,9 +28,12 @@ namespace timer { enum : UINT_PTR { App = 100, Displays = 200, Visibility = 300,
 enum class Command : UINT { None = 0, Steady, Twinkle, Hide, Exit, Show, Settings, Toggle,
                             PauseHour, PauseMorning, ReloadSettings,
                             SetModel, SetMode, // lParam is the number of the model or mode
-                            Freeze };          // tests: lParam 1 stops the light at one moment, 0 lets it go
+                            Freeze,            // tests: lParam 1 stops the light at one moment, 0 lets it go
+                            CalmHour };        // Breathe for an hour, once more: back
+// Show, Hide: lParam 1 lights the lamps one after another or puts them out so. For the switch in the window.
 // Answers for tests. State: 1 steady, 2 any animated mode, 3 all displays hidden.
-enum class Status : UINT { State = 0, Frames, Skipped, Overlays, Lamps, Model, Mode, Reason, Screens, Ticking };
+enum class Status : UINT { State = 0, Frames, Skipped, Overlays, Lamps, Model, Mode, Reason, Screens, Ticking,
+                           ShownMode, LightBackdrop };
 
 // Implemented by App. Modules get a reference and never see each other.
 struct Host {
@@ -41,6 +46,10 @@ struct Host {
     virtual void command(Command c, LPARAM number = 0) = 0;
     virtual const Decision& decision() const = 0;
     virtual bool russian() const = 0;
+    // Connected displays, tidy, the lit ones and the dark ones. For screenTitles and switchScreen.
+    virtual std::vector<ScreenSpec> screens() const = 0;
+    // Shows a model or a mode without saving it, stronger than the calm light. Nothing: back to the settings.
+    virtual void preview(std::optional<Model> model, std::optional<Mode> mode) = 0;
 };
 
 // Every module may look at the owner's messages. True: handled, use result, stop.

@@ -15,6 +15,7 @@ static void defaults() {
     CHECK(s.model == Model::Spruce && s.mode == Mode::Twinkle && s.brightness == .85);
     CHECK(s.thickness == Thickness::Medium && s.speed == Speed::Normal && s.edges == EdgeAll);
     CHECK(s.backdrop == Backdrop::Dark && s.hideInFullScreen && s.enabled && !s.autostart);
+    CHECK(s.hideOnCalls && s.calmWhileTyping && !s.calmUntil && !s.batteryHintShown);
     CHECK(validate(s) == s);
     Settings mine;
     mine.model = Model::Fir; mine.enabled = false; mine.hiddenUntil = 5; mine.autostart = true;
@@ -27,9 +28,11 @@ static void roundTrip() {
     Settings s;
     CHECK(parse(serialize(s)).ok && parse(serialize(s)).settings == s);
     s.model = Model::SnowSilver; s.mode = Mode::Festive; s.thickness = Thickness::Lush; s.speed = Speed::Slow;
-    s.edges = EdgeTop|EdgeLeft; s.allDisplays = false; s.backdrop = Backdrop::Light; s.dimAtCursor = false;
+    s.edges = EdgeTop|EdgeLeft; s.displays = DisplayMode::Chosen; s.displaysOff = {"GSM5B08#5&1ca4a7f3&0&UID4352","DISPLAY2"}; s.sign = Sign::Wire; s.backdrop = Backdrop::Light; s.dimAtCursor = false;
     s.hideInFullScreen = false; s.language = Language::English; s.autostart = true; s.hotkey = {8|4,'L'};
     s.enabled = false; s.hiddenUntil = 1798750800; s.welcomed = true;
+    s.hideOnCalls = false; s.calmWhileTyping = false;
+    s.calmUntil = 1798750801; s.batteryHintShown = true; s.settingsHotkey = {2|4,0xBE};
     for (int p = 30; p <= 100; ++p) {
         s.brightness = p/100.;
         const auto back = parse(serialize(s));
@@ -72,7 +75,7 @@ static void wrongValues() {
             "\"mode\":3.5","\"mode\":null","\"brightness\":0","\"brightness\":7","\"brightness\":1e999",
             "\"brightness\":\"max\"","\"thickness\":3","\"speed\":-2","\"edges\":0","\"edges\":16",
             "\"backdrop\":1e30","\"language\":5","\"enabled\":0","\"autostart\":\"yes\"","\"hiddenUntil\":-5",
-            "\"hiddenUntil\":1e300","\"hotkeyKey\":27","\"hotkeyModifiers\":4","\"hotkeyModifiers\":0"}) {
+            "\"hiddenUntil\":1e300","\"calmUntil\":-1","\"calmWhileTyping\":1","\"settingsHotkeyKey\":27","\"hotkeyKey\":27","\"hotkeyModifiers\":4","\"hotkeyModifiers\":0"}) {
         const auto r = parse(with(field));
         CHECK(r.ok);
         if (r.settings != d) { std::fprintf(stderr,"wrong value kept: %s\n",field); ++failures; }
@@ -84,6 +87,9 @@ static void wrongValues() {
     s.brightness = std::numeric_limits<double>::quiet_NaN();
     s.model = Model(-7); s.mode = Mode(7); s.edges = 32; s.hotkey = {4,'A'};
     CHECK(validate(s) == d);
+    s = d;
+    s.settingsHotkey = s.hotkey; // the same keys twice: hiding wins
+    CHECK(validate(s).hotkey == d.hotkey && validate(s).settingsHotkey.key == 0);
 }
 
 static void otherVersions() {
@@ -99,7 +105,7 @@ static void otherVersions() {
 }
 
 static void hotkeys() {
-    CHECK(usable({}) && usable({1|2,'G'}) && usable({0,0}) && usable({2,0x70}) && usable({8,'5'}));
+    CHECK(usable({}) && usable({1|2,'G'}) && usable({0,0}) && usable({2,0x70}) && usable({8,'5'}) && usable({1|2,0xBC}));
     CHECK(!usable({0,'G'}) && !usable({4,'G'}) && !usable({0,0x70}) && !usable({2,0x7B}));
     CHECK(!usable({2,0x1B}) && !usable({16|2,'G'}) && !usable({2,9999}));
 }

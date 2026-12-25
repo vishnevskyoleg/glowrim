@@ -138,9 +138,10 @@ int main() {
     for (auto [until,expected] : {std::pair{now-1,std::int64_t{0}},{now+3600,now+3600},{now+86400,now+86400},{now+400*86400,std::int64_t{0}}}) {
         Memory d;
         Settings s = first;
-        s.hiddenUntil = until;
+        s.hiddenUntil = s.calmUntil = until;
         d.main() = serialize(s);
-        CHECK(Vault(d).load(now).hiddenUntil == expected);
+        const Settings loaded = Vault(d).load(now);
+        CHECK(loaded.hiddenUntil == expected && loaded.calmUntil == expected);
     }
     return DONE("saving, power cuts, broken files, rollback, pause");
 }

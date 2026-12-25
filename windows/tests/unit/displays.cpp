@@ -15,7 +15,12 @@ ScreenSpec display(int n, Rect bounds, double scale, bool primary, Bar bar = Bar
     if (bar == Bar::Left) work.x += t;
     return {bounds,work,scale,0,primary,L"\\\\.\\DISPLAY"+std::to_wstring(n)};
 }
-Screens chosen(Screens all, bool every = true) { number(all); return chooseScreens(std::move(all),every); }
+Screens chosen(Screens all, bool every = true) {
+    Settings s;
+    s.displays = every ? DisplayMode::All : DisplayMode::Main;
+    number(all);
+    return chooseScreens(std::move(all),s);
+}
 
 // The windows of all displays: on their own display, off the taskbar, never one over another.
 void checkWindows(const Screens& screens, unsigned edges = EdgeAll) {
@@ -50,7 +55,14 @@ struct Windows {
         const ScreenChange d = compare(now,next);
         CHECK(d.keep.size()+d.remove.size() == now.size() && d.keep.size()+d.add.size() == next.size());
         Screens after(next.size());
-        for (auto [a,b] : d.keep) { CHECK(now[std::size_t(a)] == next[std::size_t(b)]); after[std::size_t(b)] = now[std::size_t(a)]; }
+        for (auto [a,b] : d.keep) { 
+            // Only the name and the main flag may differ: they are not in the picture.
+            ScreenSpec old = now[std::size_t(a)];
+            old.name = next[std::size_t(b)].name;
+            old.primary = next[std::size_t(b)].primary;
+            CHECK(old == next[std::size_t(b)]);
+            after[std::size_t(b)] = old;
+        }
         for (int i : d.add) after[std::size_t(i)] = next[std::size_t(i)];
         CHECK(after == next); // nothing old is left, nothing is missing
         now = next;
@@ -124,8 +136,75 @@ int main() {
     CHECK(w.go(chosen({b})) == 1);                                                // the first one stays off
     CHECK(w.go(chosen({a,b})) == 1);
 
+    // Names for the settings file: the monitor and its socket, nothing that breaks the file.
+    {
+        const std::string id = screenId(L"\\\\?\\DISPLAY#GSM5B08#5&1ca4a7f3&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}");
+        CHECK(id.find("GSM5B08") != std::string::npos && id.find("UID4352") != std::string::npos);
+        CHECK(id.find_first_of("\\\"|") == std::string::npos);
+        CHECK(id != screenId(L"\\\\?\\DISPLAY#GSM5B08#5&1ca4a7f3&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"));
+        Settings s;
+        s.displays = DisplayMode::Chosen;
+        s.displaysOff = {id};
+        s.sign = Sign::Wire;
+        CHECK(validate(s) == s);
+    }
+
+    // The choice of single displays.
+    {
+        ScreenSpec one = a, two = b, three = display(3,at(fullHd,-1920,0),1,false);
+        one.id = "one"; two.id = "two"; three.id = "three";
+        Screens some{one,two,three};
+        number(some);
+        const Screens all = tidyScreens(some);
+        const auto lit = [&](const Settings& s) {
+            std::string out;
+            for (const auto& c : chooseScreens(all,s)) { CHECK(screenLit(s,all,c.id)); out += c.id+(c.sign ? "* " : " "); }
+            return out;
+        };
+        Settings s;
+        CHECK(lit(s) == "one two three ");
+        s.sign = Sign::Neon;
+        CHECK(lit(s) == "one* two three ");
+        s.displays = DisplayMode::Main;
+        CHECK(lit(s) == "one* ");
+        s = switchScreen(s,all,"two",true); // from "main only" the third one stays dark
+        CHECK(s.displays == DisplayMode::Chosen && lit(s) == "one* two ");
+        s = switchScreen(s,all,"one",false);
+        CHECK(lit(s) == "two* " && !screenLit(s,all,"one"));
+        s.edges = EdgeBottom;
+        CHECK(lit(s) == "two "); // no top branch, no sign
+        s = switchScreen(s,all,"two",false);
+        CHECK(lit(s).empty());
+        // A new monitor is lit, and an unplugged one is remembered.
+        ScreenSpec four = display(4,at(fullHd,0,-1080),1,false);
+        four.id = "four";
+        CHECK(chooseScreens({two,four},s).size() == 1 && chooseScreens({two,four},s)[0].id == "four");
+        s = switchScreen(s,Screens{two,four},"two",true);
+        CHECK(lit(s) == "two ");
+        s = switchScreen(s,all,"nobody",true);
+        CHECK(lit(s) == "two ");
+        // The sign moves to another display: both are built again, others stay.
+        Settings from, to;
+        from.sign = to.sign = Sign::Marquee;
+        to = switchScreen(to,all,"one",false);
+        const auto d = compare(chooseScreens(all,from),chooseScreens(all,to));
+        CHECK(d.remove.size() == 2 && d.add.size() == 1 && d.keep.size() == 1);
+        // Two monitors without a serial number behind one adapter.
+        two.id = "one";
+        const Screens same = tidyScreens({one,two});
+        CHECK(same.size() == 2 && same[0].id != same[1].id);
+
+        // Names in the window.
+        Screens named{one,b,three};
+        named[0].name = named[1].name = L"DELL U2720Q";
+        named[2].builtin = true;
+        const auto t = screenTitles(named,true);
+        CHECK(t[0] == L"DELL U2720Q (1)" && t[1] == L"DELL U2720Q (2)" && t[2] == L"Встроенный экран");
+        CHECK(screenTitles(Screens{three},false)[0] == L"Display" && screenTitles({},true).empty());
+    }
+
     // A burst ends 0.3 s after its last message, an endless one is cut after 2 s.
-    Settle s;
+    SettleWait s;
     CHECK(s.event(10) == .3 && s.event(10.2) == .3 && s.event(11.6) == .3);
     CHECK(s.event(11.9) < .11 && s.event(11.9) > .09 && s.event(20) == .01);
     s.done();

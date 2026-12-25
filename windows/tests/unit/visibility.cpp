@@ -113,7 +113,9 @@ static void decisionTable() {
         {"film on the second display",[](Settings&, SystemState& st) { st.windows = {filmOn(1)}; },{1,0},Reason::None,2000},
         {"films on both",[](Settings&, SystemState& st) { st.windows = {filmOn(0),filmOn(1)}; },{0,0},Reason::FullScreen,5000},
         {"films on both, option off",[](Settings& s, SystemState& st) { s.hideInFullScreen = false; st.windows = {filmOn(0),filmOn(1)}; },
-            {1,1},Reason::None},
+            {1,1},Reason::None,2000}, // still looks for a maximized window under the top branch
+        {"films on both, option off, no top branch",[](Settings& s, SystemState& st) {
+            s.hideInFullScreen = false; s.edges = EdgeBottom; st.windows = {filmOn(0),filmOn(1)}; },{1,1},Reason::None},
         {"remote desktop",[](Settings&, SystemState& st) { st.remote = true; },{1,1},Reason::None,2000},
         {"a call program in front",[](Settings&, SystemState& st) { st.callInFront = true; },{0,0},Reason::Call},
         {"locked during a call",[](Settings&, SystemState& st) { st.callInFront = st.locked = true; },{0,0},Reason::Locked},

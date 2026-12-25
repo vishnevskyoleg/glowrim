@@ -11,8 +11,14 @@ struct UiActions {
     virtual ~UiActions() = default;
     virtual FormState formState(Page page) = 0;
     virtual void changeSettings(const Settings& s) = 0;
-    virtual void open(HWND from, int link) = 0; // id::Releases, id::Source, id::License
-    virtual const Image& preview(Model m) = 0;  // empty if the picture is broken
+    virtual void follow(HWND from, int link) = 0; // id::Releases, id::Source, id::License
+    virtual const Image& picture(Model m) = 0;  // empty if the picture is broken
+    virtual void switchDisplay(int number, bool on) = 0; // a line of FormState::displays
+    virtual void calmHour() = 0;                // on, or off if it is on
+    virtual void calmOnBattery() = 0;
+    virtual void checkUpdates(HWND from) = 0;
+    // Shows a model or a mode without choosing it. 0 goes back to the settings.
+    virtual void tryOut(int item) = 0;
 };
 
 class UiWindow {
@@ -42,6 +48,10 @@ private:
     void place();           // moves controls to the current scroll position
     void scrollTo(int y);
     void reveal(HWND control);
+    void hover(int item, bool inside);
+    bool hint() const { return page_ == Page::Battery; }
+    DWORD style() const;
+    DWORD extended() const;
     void retheme();
     int px(double dip) const;
     HFONT font(Style style) const;
@@ -59,7 +69,8 @@ private:
     double scale_ = 0;
     Form form_;
     std::map<int,Control> controls_;
-    int scroll_ = 0, view_ = 0;
+    int scroll_ = 0, view_ = 0, hover_ = 0;
+    bool trying_ = false;
     bool pending_ = false, placed_ = false, theming_ = false;
 };
 }

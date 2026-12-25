@@ -15,16 +15,23 @@ struct Settings {
     Thickness thickness = Thickness::Medium;
     Speed speed = Speed::Normal;
     unsigned edges = EdgeAll;             // at least one Edge bit
-    bool allDisplays = true;              // false: only the main one
+    DisplayMode displays = DisplayMode::All;
+    std::vector<std::string> displaysOff; // ScreenSpec::id, used by Chosen; also displays that are away now
+    Sign sign = Sign::None;
     Backdrop backdrop = Backdrop::Dark;   // as on Mac
     bool dimAtCursor = true;
     bool hideInFullScreen = true;
+    bool hideOnCalls = true;              // while Zoom or Teams is in front
+    bool calmWhileTyping = true;
+    std::int64_t calmUntil = 0;           // Unix seconds, "Calmer for an hour", 0 is off
     Language language = Language::Auto;
     bool autostart = false;               // what the person chose; the Run key is in win/store
-    Hotkey hotkey;
+    Hotkey hotkey;                        // hide and show
+    Hotkey settingsHotkey{0x0001 | 0x0002,0xBC}; // open the settings: Ctrl+Alt+comma
     bool enabled = true;                  // the main switch
     std::int64_t hiddenUntil = 0;         // Unix seconds, 0 is not paused
     bool welcomed = false;                // the first start window was shown
+    bool batteryHintShown = false;        // the low battery hint comes once
     bool operator==(const Settings&) const = default;
 };
 

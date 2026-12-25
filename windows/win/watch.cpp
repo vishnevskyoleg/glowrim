@@ -1,4 +1,5 @@
 #include "win/watch.hpp"
+#include "win/calm.hpp"
 #include <dwmapi.h>
 #include <wtsapi32.h>
 #include <cstring>
@@ -239,7 +240,8 @@ SystemState VisibilityWatch::read(std::span<const Rect> screens) const {
     BOOL on = TRUE;
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&on,0)) s.animations = on;
     const Settings& settings = host_.settings();
-    if (!settings.hideInFullScreen || !settings.enabled || settings.hiddenUntil > s.now
+    s.callInFront = settings.hideOnCalls && callInFront(GetForegroundWindow());
+    if ((!settings.hideInFullScreen && !(settings.edges & EdgeTop)) || !settings.enabled || settings.hiddenUntil > s.now
         || s.locked || s.asleep || s.displayOff || screens.empty()) {
         own.follow({});
         return s;

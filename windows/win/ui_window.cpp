@@ -1,6 +1,7 @@
 #include "win/ui_window.hpp"
 #include <cmath>
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <stdexcept>
 #include <uxtheme.h>
 #include <vssym32.h>
@@ -10,7 +11,7 @@ namespace glow {
 namespace {
 constexpr wchar_t formClass[] = L"Glowrim.Window";
 constexpr UINT refreshMessage = WM_APP+20;
-constexpr DWORD windowStyle = WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPCHILDREN|WS_VSCROLL;
+constexpr UINT_PTR hoverTimer = 1, hintTimer = 2;
 
 RECT workArea(HWND window) {
     MONITORINFO info{};
@@ -42,6 +43,14 @@ void setText(HWND window, const std::wstring& text) {
 }
 }
 
+// The hint about the battery is a small window in the corner. It must not take the keyboard.
+DWORD UiWindow::style() const {
+    return hint() ? WS_POPUP|WS_BORDER|WS_CLIPCHILDREN : WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPCHILDREN|WS_VSCROLL;
+}
+DWORD UiWindow::extended() const {
+    return WS_EX_CONTROLPARENT|(hint() ? WS_EX_NOACTIVATE|WS_EX_TOPMOST|WS_EX_TOOLWINDOW : 0ul);
+}
+
 UiWindow::UiWindow(Host& host, UiActions& actions, Page page) : host_(host), actions_(actions), page_(page), theme_(readTheme()) {
     const INITCOMMONCONTROLSEX common{sizeof(INITCOMMONCONTROLSEX),ICC_STANDARD_CLASSES|ICC_BAR_CLASSES};
     InitCommonControlsEx(&common);
@@ -54,9 +63,10 @@ UiWindow::UiWindow(Host& host, UiActions& actions, Page page) : host_(host), act
     wc.hIcon = LoadIconW(host.instance(),MAKEINTRESOURCEW(1));
     if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) throw std::runtime_error("no settings window class");
     // Starts on the display with the pointer, so the right scale is known from the first moment.
+    // The hint is always on the main one.
     POINT at{};
-    GetCursorPos(&at);
-    window_ = CreateWindowExW(WS_EX_CONTROLPARENT,formClass,L"Glowrim",windowStyle,at.x,at.y,100,100,
+    if (!hint()) GetCursorPos(&at);
+    window_ = CreateWindowExW(extended(),formClass,L"Glowrim",style(),at.x,at.y,100,100,
                               nullptr,nullptr,host.instance(),this);
     if (!window_) throw std::runtime_error("no settings window");
     try {
@@ -90,6 +100,14 @@ const Item* UiWindow::item(HWND control) const {
 }
 
 void UiWindow::show() {
+    if (hint()) {
+        const int round = 2; // DWMWCP_ROUND, a popup has square corners otherwise
+        DwmSetWindowAttribute(window_,33,&round,sizeof(round));
+        ShowWindow(window_,SW_SHOWNOACTIVATE);
+        SetTimer(window_,hintTimer,20000,nullptr); // as on Mac
+        NotifyWinEvent(EVENT_SYSTEM_ALERT,window_,OBJID_CLIENT,CHILDID_SELF);
+        return;
+    }
     ShowWindow(window_,IsIconic(window_) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(window_);
     if (!item(GetFocus())) {
@@ -103,7 +121,7 @@ void UiWindow::refresh() {
     pending_ = PostMessageW(window_,refreshMessage,0,0) != 0;
 }
 void UiWindow::page(Page p) {
-    if (page_ == p || page_ == Page::Welcome) return;
+    if (page_ == p || page_ > Page::About) return;
     page_ = p;
     scroll_ = 0;
     arrange();
@@ -135,11 +153,11 @@ void UiWindow::arrange() {
     const UINT dpi = GetDpiForWindow(window_);
     const RECT work = workArea(window_);
     RECT frame{};
-    AdjustWindowRectExForDpi(&frame,windowStyle & ~WS_VSCROLL,FALSE,WS_EX_CONTROLPARENT,dpi);
+    AdjustWindowRectExForDpi(&frame,style() & ~WS_VSCROLL,FALSE,extended(),dpi);
     const int bar = GetSystemMetricsForDpi(SM_CXVSCROLL,dpi);
     const int roomW = work.right-work.left-(frame.right-frame.left)-bar, roomH = work.bottom-work.top-(frame.bottom-frame.top);
     // Windows text size enlarges the whole window. A narrow display limits it: nothing may stick out sideways.
-    const double width = page_ == Page::Welcome ? 640 : 880;
+    const double width = hint() ? 380 : page_ == Page::Welcome ? 640 : 880;
     fonts(std::max(.5,std::min(dpi/96.*textScale(),roomW/width)));
 
     const HDC dc = GetDC(window_);
@@ -153,7 +171,7 @@ void UiWindow::arrange() {
     };
     const Form next = form(state,scale_,measure);
     ReleaseDC(window_,dc);
-    setText(window_,wide(text(page_ == Page::Welcome ? Text::WelcomeTitle : Text::SettingsTitle,state.russian)));
+    setText(window_,wide(text(hint() ? Text::LowBattery : page_ == Page::Welcome ? Text::WelcomeTitle : Text::SettingsTitle,state.russian)));
     sync(next);
 
     view_ = std::min(form_.height,std::max(roomH,px(200)));
@@ -162,7 +180,12 @@ void UiWindow::arrange() {
     RECT now{};
     GetWindowRect(window_,&now);
     int x = now.left, y = now.top;
-    if (!placed_) {
+    if (hint()) {
+        const int margin = px(12);
+        x = work.right-w-margin;
+        y = work.bottom-h-margin;
+        placed_ = true;
+    } else if (!placed_) {
         x = work.left+(work.right-work.left-w)/2;
         y = work.top+(work.bottom-work.top-h)/2;
         placed_ = true;
@@ -179,6 +202,7 @@ void UiWindow::arrange() {
 
 void UiWindow::scrollTo(int y) {
     scroll_ = std::clamp(y,0,std::max(0,form_.height-view_));
+    if (hint()) { place(); return; }
     SCROLLINFO info{};
     info.cbSize = sizeof(info);
     info.fMask = SIF_PAGE|SIF_RANGE|SIF_POS;
@@ -335,7 +359,7 @@ LRESULT UiWindow::draw(const NMCUSTOMDRAW& d) {
         corner = px(8);
         if (on) { fillRound(picture,ring,corner,theme_.accent); fillRound(picture,inset(ring,two),corner-two,theme_.back); }
         else if (hot) { fillRound(picture,ring,corner,theme_.stroke); fillRound(picture,inset(ring,one),corner-one,theme_.back); }
-        drawPicture(picture,actions_.preview(Model(i->id-id::Model)),image,px(5));
+        drawPicture(picture,actions_.picture(Model(i->id-id::Model)),image,px(5));
         words = {pad,image.bottom()+2*pad,w-pad,h};
     } else if (i->kind == Kind::Tile) {
         const double line = on ? two : one;
@@ -417,20 +441,36 @@ void UiWindow::click(int number, HWND from) {
     switch (number) {
     case id::Toggle: {
         const Settings& s = host_.settings();
-        host_.command(actions_.formState(page_).hidden || !s.enabled ? Command::Show : Command::Hide);
+        host_.command(actions_.formState(page_).hidden || !s.enabled ? Command::Show : Command::Hide,1); // 1: lamp after lamp
         return;
     }
-    case id::Releases: case id::Source: case id::License: actions_.open(window_,number); return;
+    case id::Releases: case id::Source: case id::License: case id::AuthorSite: actions_.follow(window_,number); return;
     case id::Reset: askReset(); return;
-    case id::Done: PostMessageW(window_,WM_CLOSE,0,0); return;
+    case id::Updates: actions_.checkUpdates(window_); return;
+    case id::CalmHour: actions_.calmHour(); refresh(); return;
+    case id::CalmYes: actions_.calmOnBattery(); PostMessageW(window_,WM_CLOSE,0,0); return;
+    case id::Done: case id::CalmNo: PostMessageW(window_,WM_CLOSE,0,0); return;
     }
     const Item* i = item(from);
     if (!i) return;
     const int value = i->kind == Kind::Check ? int(SendMessageW(from,BM_GETCHECK,0,0) == BST_CHECKED)
                     : i->kind == Kind::Combo ? int(SendMessageW(from,CB_GETCURSEL,0,0))
                     : i->kind == Kind::Slider ? int(SendMessageW(from,TBM_GETPOS,0,0)) : 1;
-    Settings s = host_.settings();
-    if (applyItem(s,number,value)) actions_.changeSettings(s);
+    if (number >= id::Display && number < id::Label) actions_.switchDisplay(number-id::Display,value != 0);
+    else {
+        hover(0,false);
+        Settings s = host_.settings();
+        if (applyItem(s,number,value)) actions_.changeSettings(s);
+    }
+    refresh(); // the control shows what was really set
+}
+
+// A card or a mode under the resting pointer is shown on the screen at once, as on Mac.
+void UiWindow::hover(int number, bool inside) {
+    KillTimer(window_,hoverTimer);
+    hover_ = inside ? number : 0;
+    if (hover_) SetTimer(window_,hoverTimer,200,nullptr);
+    else if (std::exchange(trying_,false)) actions_.tryOut(0);
 }
 
 bool UiWindow::message(MSG& m) {
@@ -486,8 +526,21 @@ LRESULT UiWindow::handle(UINT m, WPARAM w, LPARAM l) {
     case WM_NOTIFY: {
         const auto header = reinterpret_cast<const NMHDR*>(l);
         if (header->code == NM_CUSTOMDRAW && item(header->hwndFrom)) return draw(*reinterpret_cast<const NMCUSTOMDRAW*>(l));
+        if (header->code == BCN_HOTITEMCHANGE) if (const Item* i = item(header->hwndFrom); i && (i->kind == Kind::Card || i->kind == Kind::Tile))
+            hover(i->id,(reinterpret_cast<const NMBCHOTITEM*>(l)->dwFlags & HICF_ENTERING) && !i->on);
         break;
     }
+    case WM_TIMER:
+        KillTimer(window_,w);
+        if (w == hintTimer) PostMessageW(window_,WM_CLOSE,0,0);
+        else if (w == hoverTimer && hover_ && GetForegroundWindow() == window_) {
+            trying_ = true;
+            actions_.tryOut(hover_);
+        }
+        return 0;
+    case WM_MOUSEACTIVATE:
+        if (hint()) return MA_NOACTIVATE;
+        break;
     case WM_COMMAND:
         if (!l) { if (LOWORD(w) == IDCANCEL) PostMessageW(window_,WM_CLOSE,0,0); return 0; }
         // CBN_SELCHANGE is 1, BN_CLICKED is 0.
@@ -535,7 +588,10 @@ LRESULT UiWindow::handle(UINT m, WPARAM w, LPARAM l) {
         break;
     }
     case WM_DISPLAYCHANGE: refresh(); break;
-    case WM_CLOSE: DestroyWindow(window_); return 0;
+    case WM_CLOSE:
+        hover(0,false);
+        DestroyWindow(window_);
+        return 0;
     }
     return DefWindowProcW(window_,m,w,l);
 }

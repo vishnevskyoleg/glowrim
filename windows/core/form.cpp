@@ -120,7 +120,12 @@ int garlandPage(Builder& b, int top, int width) {
     const int margin = b.px(24), main = b.px(540);
     int y = b.label(margin,top,main,b.t(Text::Look),Style::Strong)+b.px(6);
     y = b.cards(margin,y,main)+b.px(16);
-    y = b.label(margin,y,main,b.t(Text::Pattern),Style::Strong)+b.px(6);
+    // "Calmer for an hour" sits at the right end of the heading, as on Mac.
+    const std::string calm = b.s.calmUntil.empty() ? b.t(Text::CalmHour) : b.t(Text::CalmUntil)+" "+b.s.calmUntil;
+    const int calmWidth = b.size(calm,Style::Body).w+b.px(36);
+    y = b.label(margin,y,main-calmWidth-b.px(16),b.t(Text::Pattern),Style::Strong)+b.px(6);
+    b.add(Kind::Check,id::CalmHour,{margin+main-calmWidth,y-b.px(32),calmWidth,b.px(32)},calm).on = !b.s.calmUntil.empty();
+    y += b.px(2);
     const int left = b.tiles(margin,y,main);
 
     const int x = margin+main+b.px(36), w = width-margin-x, gap = b.px(16);
@@ -133,43 +138,65 @@ int garlandPage(Builder& b, int top, int width) {
     y = below+b.px(38)+gap;
     y = b.combo(id::Speed,x,y,w,Text::Speed,{b.t(Text::SpeedSlow),b.t(Text::SpeedNormal),b.t(Text::SpeedFast)},int(s.speed))+gap;
     y = b.combo(id::Edges,x,y,w,Text::Edges,{b.t(Text::EdgesAll),b.t(Text::EdgesTop),b.t(Text::EdgesBottom)},indexOf(edgeChoices,s.edges))+gap;
-    y = b.combo(id::Displays,x,y,w,Text::Displays,{b.t(Text::DisplaysAll),b.t(Text::DisplaysMain)},!s.allDisplays)+gap;
-    y = b.combo(id::Backdrop,x,y,w,Text::Backdrop,{b.t(Text::BackdropAuto),b.t(Text::BackdropDark),b.t(Text::BackdropLight)},int(s.backdrop));
+    y = b.combo(id::Backdrop,x,y,w,Text::Backdrop,{b.t(Text::BackdropAuto),b.t(Text::BackdropDark),b.t(Text::BackdropLight)},int(s.backdrop))+gap;
+    y = b.combo(id::Sign,x,y,w,Text::Sign,{b.t(Text::SignNone),b.t(Text::SignMarquee),b.t(Text::SignNeon),b.t(Text::SignWire)},int(s.sign));
+    if (s.sign != Sign::None && !(s.edges & EdgeTop)) y = b.label(x,y+b.px(6),w,b.t(Text::SignNote),Style::Secondary);
     return std::max(left,y);
+}
+
+int shortcut(Builder& b, int id, int x, int y, int width, Text name, std::span<const Hotkey> offered, const Hotkey& now, bool taken) {
+    std::vector<std::string> keys;
+    int chosen = 0;
+    for (const Hotkey& k : hotkeyChoices(offered,now)) {
+        if (k == now || (!k.key && !now.key)) chosen = int(keys.size());
+        keys.push_back(k.key ? keyName(k) : b.t(Text::HotkeyNone));
+    }
+    y = b.combo(id,x,y,width,name,std::move(keys),chosen);
+    return taken ? b.label(x,y+b.px(6),width,b.t(Text::HotkeyTaken),Style::Error) : y;
 }
 
 int behaviorPage(Builder& b, int top, int width) {
     const Settings& s = b.s.settings;
-    const int x = b.px(24), w = width-2*x, combo = b.px(280), gap = b.px(20);
+    const int x = b.px(24), between = b.px(36), w = (width-2*x-between)/2, gap = b.px(16);
     int y = b.label(x,top,w,b.t(Text::WhenToHide),Style::Strong)+b.px(4);
     y = b.check(id::FullScreen,x,y,w,Text::HideInFullScreen,s.hideInFullScreen);
+    y = b.check(id::Calls,x,y,w,Text::HideOnCalls,s.hideOnCalls);
+    y = b.label(x+b.px(28),y,w-b.px(28),b.t(Text::CallsNote),Style::Secondary)+b.px(4);
+    y = b.check(id::CalmTyping,x,y,w,Text::CalmWhileTyping,s.calmWhileTyping);
     y = b.check(id::DimAtCursor,x,y,w,Text::DimAtCursor,s.dimAtCursor)+gap;
     y = b.label(x,y,w,b.t(Text::Launch),Style::Strong)+b.px(4);
     y = b.check(id::Autostart,x,y,w,Text::LaunchAtLogin,s.autostart);
     if (b.s.launchFailed) y = b.label(x,y,w,b.t(Text::LaunchFailed),Style::Error);
-    y += gap;
-    std::vector<std::string> keys;
-    int chosen = 0;
-    for (const Hotkey& k : hotkeyChoices(s.hotkey)) {
-        if (k == s.hotkey || (!k.key && !s.hotkey.key)) chosen = int(keys.size());
-        keys.push_back(k.key ? keyName(k) : b.t(Text::HotkeyNone));
+    const int left = b.combo(id::Language,x,y+gap,b.px(280),Text::Language,{b.t(Text::LanguageAuto),"Русский","English"},int(s.language));
+
+    const int right = x+w+between;
+    y = shortcut(b,id::Hotkey,right,top,w,Text::HotkeyWhat,offeredKeys,s.hotkey,b.s.hotkeyTaken)+gap;
+    y = shortcut(b,id::SettingsHotkey,right,y,w,Text::HotkeySettings,offeredSettingsKeys,s.settingsHotkey,b.s.settingsHotkeyTaken)+gap;
+    y = b.combo(id::Displays,right,y,w,Text::Displays,{b.t(Text::DisplaysAll),b.t(Text::DisplaysMain),b.t(Text::DisplaysChosen)},int(s.displays));
+    if (s.displays == DisplayMode::Chosen) {
+        y += b.px(4);
+        for (std::size_t i = 0; i < b.s.displays.size() && i < 100; ++i) {
+            const DisplayChoice& d = b.s.displays[i];
+            const int need = std::min(w,b.size(d.title,Style::Body).w+b.px(40));
+            b.add(Kind::Check,id::Display+int(i),{right,y,need,b.px(32)},d.title).on = d.lit;
+            y += b.px(32);
+        }
     }
-    y = b.combo(id::Hotkey,x,y,combo,Text::HotkeyWhat,std::move(keys),chosen);
-    if (b.s.hotkeyTaken) y = b.label(x,y+b.px(6),w,b.t(Text::HotkeyTaken),Style::Error);
-    y += gap;
-    return b.combo(id::Language,x,y,combo,Text::Language,{b.t(Text::LanguageAuto),"Русский","English"},int(s.language));
+    return std::max(left,y);
 }
 
 int aboutPage(Builder& b, int top, int width) {
-    const int x = b.px(24), w = std::min(width-2*x,b.px(600)), gap = b.px(24);
+    const int x = b.px(24), w = std::min(width-2*x,b.px(640)), gap = b.px(24);
     int y = b.label(x,top,w,"Glowrim "+b.s.version,Style::Title)+b.px(4);
     y = b.label(x,y,w,b.t(Text::About))+b.px(4);
     y = b.label(x,y,w,b.t(Text::Author))+b.px(16);
     y = b.label(x,y,w,b.t(Text::Network),Style::Secondary)+b.px(8);
     y = b.label(x,y,w,b.t(Text::LicenseLine),Style::Secondary)+b.px(16);
-    int next = b.button(id::Releases,x,y,Text::Releases)+b.px(8);
+    int next = b.button(id::Updates,x,y,Text::CheckUpdates)+b.px(8);
+    next = b.button(id::Releases,next,y,Text::Releases)+b.px(8);
     next = b.button(id::Source,next,y,Text::Source)+b.px(8);
-    b.button(id::License,next,y,Text::LicenseOpen);
+    next = b.button(id::License,next,y,Text::LicenseOpen)+b.px(8);
+    b.button(id::AuthorSite,next,y,Text::AuthorSite);
     y = b.label(x,y+b.px(32)+gap,w,b.t(Text::Reset),Style::Strong)+b.px(4);
     y = b.label(x,y,w,b.t(Text::ResetLine),Style::Secondary)+b.px(12);
     b.button(id::Reset,x,y,Text::ResetButton);
@@ -193,12 +220,27 @@ void welcomePage(Builder& b) {
     const Rect last = b.out.items[b.out.items.size()-2].rect;
     b.finish(width,std::max(bottom,last.bottom())+b.px(20));
 }
+
+// Comes by itself in the corner and never takes the focus.
+void batteryPage(Builder& b) {
+    const int width = b.px(380), x = b.px(20), w = width-2*x;
+    int y = b.label(x,b.px(16),w,b.t(Text::LowBattery),Style::Strong)+b.px(4);
+    y = b.label(x,y,w,b.t(Text::LowBatteryAsk))+b.px(16);
+    const int no = b.buttonWidth(b.t(Text::CalmNo)), yes = b.buttonWidth(b.t(Text::CalmYes));
+    b.button(id::CalmYes,x+w-no-b.px(8)-yes,y,Text::CalmYes);
+    b.button(id::CalmNo,x+w-no,y,Text::CalmNo);
+    b.finish(width,y+b.px(48));
+}
 }
 
 Form form(const FormState& state, double scale, const Measure& measure) {
     Builder b(state,scale,measure);
     if (state.page == Page::Welcome) {
         welcomePage(b);
+        return std::move(b.out);
+    }
+    if (state.page == Page::Battery) {
+        batteryPage(b);
         return std::move(b.out);
     }
     const int width = b.px(880), top = b.px(72);
@@ -211,8 +253,8 @@ Form form(const FormState& state, double scale, const Measure& measure) {
     return std::move(b.out);
 }
 
-std::vector<Hotkey> hotkeyChoices(const Hotkey& current) {
-    std::vector<Hotkey> list(std::begin(offeredKeys),std::end(offeredKeys));
+std::vector<Hotkey> hotkeyChoices(std::span<const Hotkey> offered, const Hotkey& current) {
+    std::vector<Hotkey> list(offered.begin(),offered.end());
     if (current.key && std::ranges::find(list,current) == list.end()) list.insert(list.begin(),current);
     list.push_back({0,0});
     return list;
@@ -227,16 +269,20 @@ bool applyItem(Settings& s, int item, int value) {
     case id::FullScreen: s.hideInFullScreen = value; return true;
     case id::DimAtCursor: s.dimAtCursor = value; return true;
     case id::Autostart: s.autostart = value; return true;
-    case id::Displays: if (value > 1) return false; s.allDisplays = !value; return true;
-    case id::Hotkey: {
-        const auto list = hotkeyChoices(s.hotkey);
+    case id::Calls: s.hideOnCalls = value; return true;
+    case id::CalmTyping: s.calmWhileTyping = value; return true;
+    case id::Sign: if (value > 3) return false; s.sign = Sign(value); return true;
+    case id::Hotkey: case id::SettingsHotkey: {
+        Hotkey& key = item == id::Hotkey ? s.hotkey : s.settingsHotkey;
+        const auto list = hotkeyChoices(item == id::Hotkey ? std::span<const Hotkey>(offeredKeys) : offeredSettingsKeys,key);
         if (value >= int(list.size())) return false;
-        s.hotkey = list[std::size_t(value)];
+        key = list[std::size_t(value)];
         return true;
     }
     }
     if (value > 2) return false;
     switch (item) {
+    case id::Displays: s.displays = DisplayMode(value); return true;
     case id::Size: s.thickness = Thickness(value); return true;
     case id::Speed: s.speed = Speed(value); return true;
     case id::Edges: s.edges = edgeChoices[value]; return true;
