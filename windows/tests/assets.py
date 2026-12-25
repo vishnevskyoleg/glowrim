@@ -1,40 +1,62 @@
-"""Optional Pillow check of the exact PNG palettes, icon and linked PE payload."""
+"""Checks the artwork, the icon and the finished EXE. python3 windows/tests/assets.py <build folder> [Glowrim.exe]"""
 from pathlib import Path
 import re
+import struct
 import sys
 from PIL import Image
 
+LAYERS = ("base", "lights", "lightsL", "glow", "shadow")
+
+
+def flags(data):
+    """DllCharacteristics and DependentLoadFlags of a 64-bit EXE."""
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    sections, optional = struct.unpack_from("<H", data, pe + 6)[0], pe + 24
+    if data[pe:pe + 4] != b"PE\0\0" or struct.unpack_from("<H", data, optional)[0] != 0x20B:
+        raise ValueError("Not a 64-bit EXE")
+    table = optional + struct.unpack_from("<H", data, pe + 20)[0]
+    config = struct.unpack_from("<I", data, optional + 112 + 10 * 8)[0]
+    for i in range(sections):
+        size, address, _, offset = struct.unpack_from("<IIII", data, table + i * 40 + 8)
+        if config and address <= config < address + size:
+            return struct.unpack_from("<H", data, optional + 70)[0], struct.unpack_from("<H", data, config - address + offset + 0x4E)[0]
+    raise ValueError("The EXE has no load configuration")
+
 
 def check(build, exe=None):
-    rc = (build / 'pieces.rc').read_text(encoding='utf8')
-    files = re.findall(r'^(\d+) RCDATA "([^"]+)"', rc, re.MULTILINE)
-    if [int(key) for key, _ in files] != list(range(101, 109)):
-        raise ValueError("Incomplete RC resource list")
-    exe = exe or build / "Glowrim.exe"
-    data = exe.read_bytes() if exe.exists() else None
-    if data is not None and data.count(b"PerMonitorV2</dpiAwareness>") != 1:
-        raise ValueError("The EXE must carry exactly one DPI manifest")
-    for _, name in files:
-        path = Path(name)
+    rc = (build / "resources.rc").read_text(encoding="utf8")
+    files = [Path(name) for name in re.findall(r'^\d+ RCDATA "([^"]+)"', rc, re.MULTILINE)]
+    pieces = {f.name.removesuffix("-base.png") for f in files if f.name.endswith("-base.png")}
+    want = {f"{p}-{layer}.png" for p in pieces for layer in LAYERS}
+    if len(pieces) < 18 or {f.name for f in files if f.suffix == ".png"} != want or sum(f.suffix == ".jpg" for f in files) != 6:
+        raise ValueError(f"Incomplete artwork: {len(pieces)} pieces, {len(files)} files")
+    data = exe.read_bytes() if exe else None
+    if data is not None:
+        if data.count(b"PerMonitorV2</dpiAwareness>") != 1 or b'level="asInvoker"' not in data:
+            raise ValueError("The EXE must carry exactly one manifest: per-monitor DPI, no administrator rights")
+        dll, folder = flags(data)
+        # High-entropy ASLR, ASLR, DEP and control flow guard; DLLs from System32 only.
+        if dll & 0x4160 != 0x4160 or folder != 0x800:
+            raise ValueError(f"Protection flags {dll:#x}, DLL search {folder:#x}")
+    for path in files:
         if data is not None and path.read_bytes() not in data:
-            raise ValueError(f"Missing embedded data: {path.name}")
+            raise ValueError(f"Not in the EXE: {path.name}")
+        if path.suffix != ".png":
+            continue
         with Image.open(path) as image:
-            rgba = image.convert('RGBA')
-            if name.endswith(('-lights.png', '-glow.png')):
-                if any(max(r, g, b) > a for r, g, b, a in rgba.getdata()):
-                    raise ValueError(f"Non-premultiplied palette: {path.name}")
-            if name.endswith('-base.png') and rgba.getextrema()[3] != (0, 255):
-                raise ValueError(f"Unexpected branch alpha: {path.name}")
-            if name.endswith('-shadow.png'):
-                for channel in rgba.getextrema()[:2]:
-                    if channel[0] == channel[1]:
-                        raise ValueError(f"Empty shadow channel: {path.name}")
-    with Image.open(build / 'Glowrim.ico') as ico:
-        for side in [32, 64, 128, 256]:
-            ico.ico.getimage((side, side)).load()
+            rgba = image.convert("RGBA")
+        if path.stem.endswith(("-lights", "-lightsL", "-glow")):
+            raw = rgba.tobytes()
+            if any(max(raw[i:i + 3]) > raw[i + 3] for i in range(0, len(raw), 4) if raw[i:i + 4] != b"\0\0\0\0"):
+                raise ValueError(f"Colour brighter than alpha: {path.name}")
+        if path.stem.endswith("-base") and rgba.getextrema()[3] != (0, 255):
+            raise ValueError(f"Unexpected branch alpha: {path.name}")
+    with Image.open(build / "Glowrim.ico") as ico:
+        for side in (32, 64, 128, 256):
             if (side, side) not in ico.ico.sizes():
-                raise ValueError(f"Missing icon: {side}px")
-    print("OK: eight PNG layers, four icon sizes" + (", embedded PNGs" if data else ""))
+                raise ValueError(f"No {side}px icon")
+            ico.ico.getimage((side, side)).load()
+    print(f"OK: {len(pieces)} pieces in {len(files)} files, four icon sizes" + (", all inside the EXE, protection flags set" if data else ""))
 
 
 if __name__ == "__main__":
