@@ -25,19 +25,19 @@ bool Garland::atEdge(POINT c) const {
     return c.x < w.x+depth_ || c.y < w.y+depth_ || c.x >= w.right()-depth_ || c.y >= w.bottom()-depth_;
 }
 
-void Garland::show(bool visible, double t) {
+void Garland::show(bool visible, double t, bool instant) {
     if (visible == wanted()) return;
-    fade_.set(visible ? 1 : 0,t);
+    fade_.set(visible ? 1 : 0,t,instant ? 0 : .25);
     if (visible) for (auto& b : blenders_) b.invalidate();
 }
 
-bool Garland::frame(double t, double brightness, const POINT* cursor) {
+bool Garland::frame(double t, double lightTime, double brightness, const POINT* cursor) {
     const double opacity = fade_.at(t);
     if (!wanted() && fade_.done(t)) {
         for (auto& o : overlays_) if (o->visible()) o->show(false);
         return true;
     }
-    light_.frame(t);
+    light_.frame(lightTime);
     auto scaled = [&](std::span<const float> from, std::vector<float>& to) {
         to.resize(from.size());
         for (std::size_t i = 0; i < to.size(); ++i) to[i] = from[i]*float(brightness);
