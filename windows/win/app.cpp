@@ -108,14 +108,7 @@ void App::command(Command c, LPARAM number) {
         wake();
         return;
     case Command::PauseHour: s.enabled = true; s.hiddenUntil = now+3600; break;
-    case Command::PauseMorning: {
-        TIME_ZONE_INFORMATION zone{};
-        const DWORD kind = GetTimeZoneInformation(&zone);
-        const LONG bias = zone.Bias+(kind == TIME_ZONE_ID_DAYLIGHT ? zone.DaylightBias : kind == TIME_ZONE_ID_STANDARD ? zone.StandardBias : 0);
-        s.enabled = true;
-        s.hiddenUntil = nextMorning(now,-int(bias)*60);
-        break;
-    }
+    case Command::PauseMorning: s.enabled = true; s.hiddenUntil = nextMorning(now); break;
     default: return;
     }
     change(s);
@@ -165,7 +158,7 @@ void App::build(bool force) {
     instant_ = blink;
     decideAgain();
     instant_ = false;
-    if (blink) tick();
+    blink ? tick() : wake();
 }
 
 void App::decideAgain() {
@@ -182,8 +175,8 @@ void App::decideAgain() {
         if (first_ && next.visible[i]) garlands_[i]->ignite(t);
     }
     if (!garlands_.empty()) first_ = false;
-    if (changed) updated();
-    wake();
+    // The windows are looked at every few seconds. The same answer must not draw a frame.
+    if (changed) { updated(); wake(); }
 }
 
 void App::schedule(double after) {
