@@ -15,7 +15,7 @@ Glowrim рисует еловую ветку с огоньками в левом
 1. **Распакуй весь архив** в новую папку рядом с ZIP и перейди в нее. Если папка уже есть, возьми другое имя, старую не удаляй. Команда для PowerShell:
 
    ```powershell
-   Expand-Archive -LiteralPath '.\Glowrim-Windows-Test-0.1.2.zip' -DestinationPath '.\Glowrim-Windows-Test-0.1.2'
+   Expand-Archive -LiteralPath '.\Glowrim-Windows-Test-0.1.3.zip' -DestinationPath '.\Glowrim-Windows-Test-0.1.3'
    ```
 
 2. **Сверь SHA-256.** Команды в шагах 2 и 4 одинаковы для PowerShell и Git Bash, запускай их из распакованной папки:

@@ -86,6 +86,7 @@ jobs:
           New-Item -ItemType Directory -Force out/app | Out-Null
           Copy-Item windows/build/msvc/Release/Glowrim.exe out/app
           Copy-Item windows/package/license out/app/license -Recurse
+          Copy-Item windows/build/package.zip out/Glowrim-Windows-Test.zip
           $exe = Get-Item out/app/Glowrim.exe
           $hash = (Get-FileHash $exe).Hash.ToLower()
           "$hash  Glowrim.exe" | Set-Content out/app/SHA256SUMS.txt
