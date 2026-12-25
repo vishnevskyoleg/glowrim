@@ -7,7 +7,7 @@ import SwiftUI
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path)); print("ok", path)
 }
 @MainActor func shot<V: View>(_ v: V, size: NSSize, dark: Bool, _ path: String) {
-    let host = NSHostingView(rootView: v.background(dark ? Color(white: 0.16) : Color(white: 0.96)).environment(\.colorScheme, dark ? .dark : .light))
+    let host = NSHostingView(rootView: v.environment(\.controlActiveState, .key).background(dark ? Color(white: 0.16) : Color(white: 0.96)).environment(\.colorScheme, dark ? .dark : .light))
     host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     let w = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: true)
     w.contentView = host
@@ -53,14 +53,31 @@ struct MenuMock: View {
     let out = CommandLine.arguments[1]
     let settings = Settings()
     let models = Assets().models
+    let status = GarlandStatus.shared
+    let ideal = SettingsView.idealSize
     for dark in [true, false] {
+        let theme = dark ? "dark" : "light"
+        status.hasNotch = true
         for tab in SettingsTab.allCases {
-            GarlandStatus.shared.settingsTab = tab
-            shot(SettingsView(settings: settings, models: models), size: NSSize(width: 660, height: 700), dark: dark,
-                 "\(out)/settings-\(tab.rawValue + 1)-\(dark ? "dark" : "light").png")
+            status.settingsTab = tab
+            shot(SettingsView(settings: settings, models: models), size: ideal, dark: dark, "\(out)/settings-\(tab.rawValue + 1)-\(theme).png")
         }
-        shot(WelcomeView(settings: settings, models: models) { _ in }, size: NSSize(width: 520, height: 470), dark: dark,
-             "\(out)/welcome-\(dark ? "dark" : "light").png")
+        shot(WelcomeView(settings: settings, models: models) { _ in }, size: NSSize(width: 520, height: 470), dark: dark, "\(out)/welcome-\(theme).png")
+        shot(WelcomeView(settings: settings, models: models, onDone: { _ in }, refusal: LoginItem.refusal(.diskImage)), size: NSSize(width: 520, height: 530), dark: dark,
+             "\(out)/welcome-dmg-\(theme).png")
+        // Mac без выреза, надпись включена, а сверху гирлянды нет
+        status.hasNotch = false; settings.sign = .marquee; settings.edges = .sidesBottom
+        status.settingsTab = .garland
+        shot(SettingsView(settings: settings, models: models), size: ideal, dark: dark, "\(out)/sign-hidden-\(theme).png")
+        settings.edges = .all
+        settings.menuBarIcon = false; status.toggleKeyTaken = true; status.reasonText = L("Спрятана: полноэкранное приложение")
+        status.settingsTab = .behavior
+        shot(SettingsView(settings: settings, models: models), size: ideal, dark: dark, "\(out)/behavior-problems-\(theme).png")
+        // низкий экран: окно короче, вкладка прокручивается
+        status.settingsTab = .garland
+        shot(SettingsView(settings: settings, models: models), size: NSSize(width: ideal.width, height: 520), dark: dark, "\(out)/low-\(theme).png")
+        settings.sign = .none
+        settings.menuBarIcon = true; status.toggleKeyTaken = false; status.reasonText = nil
     }
     // Значок строки меню: SVG для макетов, снимки 1x/2x на светлой и темной строке
     let f = { (p: NSPoint) in String(format: "%.3f %.3f", p.x, p.y) }

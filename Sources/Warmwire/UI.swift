@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 import SwiftUI
 
 /// Цвета бренда Glowrim.
@@ -7,11 +6,15 @@ import SwiftUI
 enum Brand {
     /// brand/red-600 oklch(0.55 0.20 26) = #CC272B
     static let accent = Color(red: 0.800, green: 0.153, blue: 0.169)
+    /// Второстепенный текст. Системный .secondary на светлом фоне дает 3,9:1, здесь не меньше 4,5:1 в обеих темах.
+    static let quiet = Color.primary.opacity(0.72)
     /// brand/glow oklch(0.92 0.09 80) = #FFDFA0 — огонь в схемах режимов
     static let glow = Color(red: 1.0, green: 0.875, blue: 0.627)
+    /// Тот же огонь на светлом фоне: brand/glow там не виден, берем темный янтарь #B26B00.
+    static func lamp(_ scheme: ColorScheme) -> Color { scheme == .dark ? glow : Color(red: 0.698, green: 0.42, blue: 0) }
 }
 
-// MARK: - Окно настроек: три вкладки без прокрутки, любое изменение сразу на экране, наведение — живой предпросмотр
+// MARK: - Окно настроек: четыре вкладки, любое изменение сразу на экране, наведение — живой предпросмотр
 
 enum SettingsTab: Int, CaseIterable, Identifiable {
     case garland = 0, behavior, about
@@ -19,21 +22,55 @@ enum SettingsTab: Int, CaseIterable, Identifiable {
     var title: String { L(["Гирлянда", "Поведение", "О программе"][rawValue]) }
 }
 
-/// Предпросмотр при наведении — через 200 мс неподвижного наведения, а не на каждый проход курсора.
-enum HoverDelay {
-    private static var work: DispatchWorkItem?
-    static func run(after delay: Double, _ f: @escaping () -> Void) {
+/// Живой предпросмотр карточки или режима под указателем: включается через 0,2 с неподвижного наведения, один на все плитки.
+/// Порядок «ушли с одной плитки, пришли на другую» SwiftUI не обещает, поэтому уход с чужой плитки ничего не снимает.
+final class HoverPreview {
+    enum Target: Equatable { case model(String), mode(BlinkMode) }
+    private let settings: Settings
+    private var target: Target?
+    private var work: DispatchWorkItem?
+    static let delay = 0.2
+
+    init(_ settings: Settings) { self.settings = settings }
+
+    func hover(_ t: Target, inside: Bool, selected: Bool) {
+        if inside && !selected {
+            target = t
+            schedule(after: HoverPreview.delay) { [weak self] in self?.show(t) }
+        } else if inside || target == t {
+            target = nil
+            schedule(after: 0) { [weak self] in self?.show(nil) }
+        }
+    }
+    /// Щелчок, другая вкладка, закрытое окно: предпросмотр снимается сразу, отложенный не сработает.
+    func stop() { work?.cancel(); work = nil; target = nil; show(nil) }
+
+    private func show(_ t: Target?) {
+        if case .model(let id)? = t { settings.preview(model: id) } else { settings.preview(model: nil) }
+        if case .mode(let m)? = t { settings.preview(mode: m) } else { settings.preview(mode: nil) }
+    }
+    private func schedule(after d: Double, _ f: @escaping () -> Void) {
         work?.cancel()
         let w = DispatchWorkItem(block: f)
         work = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: w)
     }
 }
 
 struct SettingsView: View {
     @ObservedObject var settings: Settings
     @ObservedObject var status = GarlandStatus.shared
+    let hover: HoverPreview
     let models: [ModelInfo]
+
+    /// Высота, при которой каждая вкладка видна целиком. На низком экране окно ниже, вкладка прокручивается.
+    static let idealSize = NSSize(width: 660, height: 764)
+
+    init(settings: Settings, hover: HoverPreview? = nil, models: [ModelInfo]) {
+        self.settings = settings
+        self.hover = hover ?? HoverPreview(settings)
+        self.models = models
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,11 +79,12 @@ struct SettingsView: View {
                 ForEach(SettingsTab.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .accessibilityLabel(L("Раздел настроек"))
             .padding(.bottom, 12)
             Divider()
             Group {
                 switch status.settingsTab {
-                case .garland: GarlandTab(settings: settings, models: models)
+                case .garland: GarlandTab(settings: settings, hover: hover, models: models)
                 case .behavior: BehaviorTab(settings: settings)
                 case .about: AboutTab(settings: settings)
                 }
@@ -54,7 +92,9 @@ struct SettingsView: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .tint(Brand.accent)
-        .frame(width: 660, height: 770)      // без прокрутки: видимая область 13″ MacBook Air около 850 pt
+        .frame(width: SettingsView.idealSize.width)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .onChange(of: status.settingsTab) { _ in hover.stop() }
     }
 
     private var header: some View {
@@ -62,20 +102,22 @@ struct SettingsView: View {
             Image(nsImage: Icons.appIcon(size: 44)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(AppName.value).font(.title2.weight(.semibold))
-                Text(L("Новогодняя гирлянда вокруг экрана")).foregroundStyle(.secondary).fixedSize()
+                Text(L("Новогодняя гирлянда вокруг экрана")).foregroundStyle(Brand.quiet).fixedSize()
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                // Показывает настоящее состояние; щелчок возвращает гирлянду (снимает «спрятать на время»)
-                Toggle(L("Гирлянда включена"), isOn: Binding(
-                    get: { status.visible },
+                // Показывает выбор человека; почему гирлянды сейчас не видно, сказано строкой ниже
+                Toggle(L("Гирлянда"), isOn: Binding(
+                    get: { settings.switchedOn },
                     set: { on in
                         GarlandController.viaSwitch = true
-                        if on { settings.hiddenUntil = nil; settings.enabled = true } else { settings.enabled = false }
+                        settings.setSwitched(on)
                     }))
                     .toggleStyle(.switch).controlSize(.large).fixedSize()
-                if let r = status.reasonText { Text(r).font(.caption).foregroundStyle(.secondary).fixedSize() }
-                if status.hotkeyFailed { Text(L("Клавиши ⌃⌥⌘G заняты другой программой")).font(.caption).foregroundStyle(.red).fixedSize() }
+                if let r = status.note(settings) { Text(r).font(.caption).foregroundStyle(Brand.quiet).fixedSize() }
+                if status.toggleKeyTaken {
+                    Text(LF("Клавиши %@ заняты", settings.toggleKey.symbols)).font(.caption).foregroundStyle(.red).fixedSize()
+                }
             }
         }
     }
@@ -84,27 +126,30 @@ struct SettingsView: View {
 /// Подпись группы: мельче и спокойнее заголовка, чтобы главное (вид и мигание) держало взгляд.
 private struct SectionTitle: View {
     let text: String
-    var body: some View { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
+    var body: some View { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.quiet).accessibilityAddTraits(.isHeader) }
 }
 
 /// Вкладка «Гирлянда»: вид, мигание, размер, яркость, скорость, края.
 struct GarlandTab: View {
     @ObservedObject var settings: Settings
     @ObservedObject var status = GarlandStatus.shared
+    let hover: HoverPreview
     let models: [ModelInfo]
 
     var body: some View {
+        ScrollView(.vertical) { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionTitle(text: L("Вид"))
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(186), spacing: 27), count: 3), spacing: 8) {
                 ForEach(models, id: \.id) { m in
                     let selected = settings.model == m.id
                     ModelCard(model: m, selected: selected) {
-                        settings.preview(model: nil); if !settings.isLocked(model: m.id) { settings.model = m.id }
+                        hover.stop(); settings.model = m.id
                     }
-                    .onHover { inside in
-                        HoverDelay.run(after: inside && !selected ? 0.2 : 0) { settings.preview(model: inside && !selected ? m.id : nil) }
-                    }
+                    .onHover { hover.hover(.model(m.id), inside: $0, selected: selected) }
                 }
             }
             HStack {
@@ -114,13 +159,11 @@ struct GarlandTab: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(BlinkMode.ordered) { m in
-                    let selected = (settings.isLocked(mode: settings.mode) ? BlinkMode.twinkle : settings.mode) == m
+                    let selected = settings.mode == m
                     ModeTile(mode: m, selected: selected) {
-                        settings.preview(mode: nil); if !settings.isLocked(mode: m) { settings.mode = m }
+                        hover.stop(); settings.mode = m
                     }
-                    .onHover { inside in
-                        HoverDelay.run(after: inside && !selected ? 0.2 : 0) { settings.preview(mode: inside && !selected ? m : nil) }
-                    }
+                    .onHover { hover.hover(.mode(m), inside: $0, selected: selected) }
                 }
             }
             Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 10) {
@@ -133,7 +176,7 @@ struct GarlandTab: View {
                     }.frame(width: 284, alignment: .leading)
                     VStack(alignment: .leading, spacing: 6) {
                         SectionTitle(text: L("Яркость"))
-                        TickSlider(value: $settings.brightness, range: 0.3...1.0, ticks: 3, step: nil, label: L("Яркость"))
+                        TickSlider(value: $settings.brightness, range: Settings.brightnessRange, ticks: 3, step: nil, label: L("Яркость"))
                     }.frame(width: 284, alignment: .leading)
                 }
                 GridRow {
@@ -147,14 +190,32 @@ struct GarlandTab: View {
                         HStack(spacing: 10) {
                             EdgesSchematic(edges: settings.effectiveEdges).frame(width: 40, height: 26)
                             Picker(L("Края"), selection: $settings.edges) { ForEach(Edges.allCases) { Text($0.title).tag($0) } }
-                                .pickerStyle(.menu).labelsHidden().fixedSize().disabled(settings.edgesLocked)
+                                .pickerStyle(.menu).labelsHidden().fixedSize()
                         }
                     }
                 }
+                GridRow {
+                    HStack(spacing: 10) {
+                        SectionTitle(text: L("Надпись"))
+                        Picker(L("Надпись"), selection: $settings.sign) { ForEach(SignStyle.allCases) { Text($0.title).tag($0) } }
+                            .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
+                    if status.hasNotch {
+                        Toggle(L("Огни по контуру выреза камеры"), isOn: $settings.notchLights).toggleStyle(.checkbox)
+                    } else if signHidden {
+                        signNote
+                    }
+                }
+                if status.hasNotch && signHidden { signNote }
             }
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
         .frame(width: 660, alignment: .leading)
+    }
+
+    private var signHidden: Bool { settings.sign != .none && !settings.edges.top }
+    private var signNote: some View {
+        Text(L("Надпись видна, когда гирлянда есть сверху")).font(.caption).foregroundStyle(Brand.quiet)
     }
 }
 
@@ -171,6 +232,7 @@ struct CalmButton: View {
             }
         }
         .toggleStyle(.button).controlSize(.small)
+        .tint(on ? Brand.accent : Color.primary)      // красная надпись на темном фоне читается плохо
     }
 }
 
@@ -209,6 +271,7 @@ struct ModelCard: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L(model.title))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(selected ? L("Выбрано") : "")      // признак «выбрано» у кнопок macOS не озвучивает
     }
 }
 
@@ -222,7 +285,7 @@ struct ModeTile: View {
             VStack(spacing: 3) {
                 ModeIcon(mode: mode).frame(width: 64, height: 12)
                 Text(mode.title).font(.callout.weight(.medium)).fixedSize()
-                Text(mode.caption).font(.caption).foregroundStyle(.secondary).fixedSize()
+                Text(mode.caption).font(.caption).foregroundStyle(selected ? Color.primary.opacity(0.8) : Brand.quiet).fixedSize()
             }
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -235,30 +298,29 @@ struct ModeTile: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(mode.title), \(mode.caption)")
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(selected ? L("Выбрано") : "")      // признак «выбрано» у кнопок macOS не озвучивает
     }
 }
 
-/// Вкладка «Поведение»: надпись, вырез, когда прятать, запуск, значки, клавиши.
+/// Вкладка «Поведение»: как не мешать работе, запуск, значки, клавиши.
 struct BehaviorTab: View {
     @ObservedObject var settings: Settings
+    @ObservedObject var status = GarlandStatus.shared
     @State private var loginOn = LoginItem.isEnabled
     @State private var loginError: String?
 
     var body: some View {
         Form {
-            Section(L("Надпись и вырез")) {
-                Picker(L("Надпись"), selection: $settings.sign) { ForEach(SignStyle.allCases) { Text($0.title).tag($0) } }
-                    .pickerStyle(.segmented)
-                Toggle(L("Огни по контуру выреза камеры"), isOn: $settings.notchLights)
-            }
-            Section(L("Когда прятать")) {
+            Section(L("Не мешать работе")) {
                 Toggle(L("Прятать в полноэкранных приложениях"), isOn: $settings.autoHideFullScreen)
                 Toggle(isOn: $settings.hideOnCalls) {
                     Text(L("Прятать, когда впереди Zoom, Teams или FaceTime"))
-                    Text(L("Meet в браузере не распознается"))
+                    Text(L("Звонки в браузере не распознаются")).foregroundStyle(Brand.quiet)
                 }
-                .help(L("Звонок в браузере не распознается: спрятать гирлянду можно клавишами ⌃⌥⌘G"))
-                Toggle(L("Тише, пока печатаю"), isOn: $settings.calmWhileTyping)
+                Toggle(isOn: $settings.calmWhileTyping) {
+                    Text(L("Потише, пока печатаю"))
+                    Text(L("Через 3 секунды набора включается «Дыхание», после паузы в 10 секунд возвращается ваш режим")).foregroundStyle(Brand.quiet)
+                }
             }
             Section(L("Запуск и значки")) {
                 Toggle(L("Запускать при входе в систему"), isOn: Binding(get: { loginOn }, set: { on in
@@ -267,22 +329,45 @@ struct BehaviorTab: View {
                 }))
                 if let e = loginError { Text(e).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                 Toggle(L("Значок в строке меню"), isOn: $settings.menuBarIcon)
-                Toggle(isOn: $settings.dockIcon) {
+                Toggle(isOn: Binding(get: { settings.dockIcon || !settings.menuBarIcon }, set: { settings.dockIcon = $0 })) {
                     Text(L("Значок в Dock"))
-                    if !settings.dockIcon { Text(L("(виден, пока открыто окно)")) }
+                    if let c = dockCaption { Text(c).foregroundStyle(Brand.quiet) }
                 }
-                if !settings.dockIcon && !StatusVisibility.visible {
-                    Text(L("Значка в строке меню не видно — без значка в Dock настройки откроются только клавишами ⌃⌥⌘,"))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
+                .disabled(!settings.menuBarIcon)
             }
-            Section(L("Клавиши")) {
-                LabeledContent(L("Спрятать и показать")) { KeyCaps(keys: ["⌃", "⌥", "⌘", "G"]) }
-                LabeledContent(L("Настройки")) { KeyCaps(keys: ["⌃", "⌥", "⌘", ","]) }
+            Section {
+                keyPicker(L("Спрятать и показать"), $settings.toggleKey, KeyCombo.toggleChoices, taken: status.toggleKeyTaken)
+                keyPicker(L("Открыть настройки"), $settings.settingsKey, KeyCombo.settingsChoices, taken: status.settingsKeyTaken)
+            } header: {
+                Text(L("Клавиши"))
+            } footer: {
+                Text(L("Не срабатывают? Сочетание могла занять другая программа, выберите другое."))
+                    .font(.caption).foregroundStyle(Brand.quiet).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
+        // запуск при входе могли переключить в Системных настройках, пока окно открыто
+        .onAppear { loginOn = LoginItem.isEnabled }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginOn = LoginItem.isEnabled
+            if loginOn { loginError = nil }
+        }
+    }
+
+    private var dockCaption: String? {
+        if !settings.menuBarIcon { return L("Виден всегда, пока нет значка в строке меню") }
+        if settings.dockIcon { return nil }
+        return status.menuIconVisible ? L("Сейчас виден, только пока открыто это окно") : L("Виден и так: значок в строке меню не поместился")
+    }
+
+    private func keyPicker(_ title: String, _ value: Binding<KeyCombo>, _ choices: [KeyCombo], taken: Bool) -> some View {
+        Picker(selection: value) {
+            ForEach(choices) { Text($0.title).tag($0).accessibilityLabel($0.spoken) }
+        } label: {
+            Text(title)
+            if taken { Text(L("Это сочетание занято в macOS, выберите другое")).foregroundStyle(.red) }
+        }
+        .accessibilityValue(value.wrappedValue.spoken)
     }
 }
 
@@ -299,15 +384,15 @@ struct AboutTab: View {
                     Image(nsImage: Icons.appIcon(size: 64)).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(AppName.value).font(.title3.weight(.semibold))
-                        Text("\(L("Версия")) \(AppName.version)").foregroundStyle(.secondary)
-                        Text(L("Бесплатно, исходный код открыт для просмотра. Без разрешений и без аналитики.")).font(.caption).foregroundStyle(.secondary)
+                        Text("\(L("Версия")) \(AppName.version)").foregroundStyle(Brand.quiet)
+                        Text(L("Бесплатно, исходный код открыт для просмотра. Без разрешений и без аналитики.")).font(.caption).foregroundStyle(Brand.quiet)
                     }
                 }
                 .padding(.vertical, 4)
             }
             Section {
                 LabeledContent(L("Обновления")) {
-                    Button(L("Проверить обновления…")) { Links.Handler.shared.checkUpdates() }
+                    Button(L("Проверить обновления…")) { Links.Handler.shared.checkUpdates() }.tint(.primary)
                 }
                 LabeledContent(L("Сайт")) {
                     Button(Links.siteTitle) { Links.Handler.shared.website() }.buttonStyle(.link)
@@ -327,33 +412,17 @@ struct AboutTab: View {
             }
             Section {
                 LabeledContent(L("Все настройки по умолчанию")) {
-                    Button(L("Сбросить настройки…")) { confirmReset = true }
+                    Button(L("Сбросить настройки…")) { confirmReset = true }.tint(.primary)
                 }
             }
         }
         .formStyle(.grouped)
-        .scrollDisabled(true)
         .confirmationDialog(L("Сбросить все настройки Glowrim?"), isPresented: $confirmReset) {
             Button(L("Сбросить"), role: .destructive) { settings.resetToDefaults() }
             Button(L("Отмена"), role: .cancel) {}
         } message: {
-            Text(L("Вид, мигание, размер и поведение вернутся к исходным."))
+            Text(L("Вид, мигание, клавиши и поведение вернутся к исходным. Запуск при входе не изменится."))
         }
-    }
-}
-
-/// Клавиши в плашках.
-struct KeyCaps: View {
-    let keys: [String]
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(keys, id: \.self) { k in
-                Text(k).font(.callout.monospaced()).padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.18)))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Control Option Command \(keys.last ?? "")")
     }
 }
 
@@ -373,39 +442,62 @@ struct TickSlider: View {
         return "\(Int((v * 100).rounded()))%"
     }
 
+    /// VoiceOver: «Средняя» или «85%», а не голое число.
+    private var spokenValue: String {
+        if let c = captions { return c[min(max(Int(value.rounded()), 0), c.count - 1)] }
+        return "\(Int((value * 100).rounded()))%"
+    }
+
     var body: some View {
         VStack(spacing: 2) {
             Group {
                 if let step { Slider(value: $value, in: range, step: step) } else { Slider(value: $value, in: range) }
             }
             .accessibilityLabel(label)
+            .accessibilityValue(spokenValue)
             HStack {
                 ForEach(0..<ticks, id: \.self) { i in
                     if i > 0 { Spacer() }
-                    Text(caption(i)).font(.caption).foregroundStyle(.secondary).fixedSize()
+                    Text(caption(i)).font(.caption).foregroundStyle(Brand.quiet).fixedSize()
                 }
             }
+            .accessibilityHidden(true)
         }
     }
 }
 
-/// Настоящее состояние гирлянды для окна: видна ли и почему спрятана; заняты ли хоткеи.
+/// Настоящее состояние гирлянды для окна и меню: видна ли и почему спрятана, какие экраны подключены, свободны ли клавиши.
 final class GarlandStatus: ObservableObject {
     static let shared = GarlandStatus()
     @Published var reasonText: String?
     @Published var visible = true
-    @Published var hotkeyFailed = false
+    /// Есть ли среди подключенных экранов экран с вырезом: без него огни вокруг выреза предлагать незачем.
+    @Published var hasNotch = false
+    /// Сочетание занято macOS или она отказалась его назначить.
+    @Published var toggleKeyTaken = false
+    @Published var settingsKeyTaken = false
+    /// Виден ли значок в строке меню: она бывает забита, и значок уходит за вырез.
+    @Published var menuIconVisible = true
     /// Открытая вкладка окна настроек («О программе» из меню).
     @Published var settingsTab: SettingsTab = .garland
-}
 
-/// Виден ли значок в строке меню (строка может быть забита, значок уходит за вырез).
-enum StatusVisibility { static var visible = true }
+    func refreshNotch() {
+        let now = DisplayInfo.current().contains(where: \.hasNotch)
+        if now != hasNotch { hasNotch = now }
+    }
+
+    /// Почему гирлянды не видно, хотя она включена. nil — видно или выключена человеком.
+    func note(_ s: Settings) -> String? {
+        guard s.enabled else { return nil }
+        return reasonText
+    }
+}
 
 /// Живая схема режима: 7 огней мигают по рисунку этого режима (обновление 8 раз в секунду, только пока окно открыто).
 /// При «Уменьшить движение» — неподвижная схема.
 struct ModeIcon: View {
     let mode: BlinkMode
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         if reduceMotion { ModeIconStatic(mode: mode) } else { live }
@@ -415,7 +507,7 @@ struct ModeIcon: View {
             let t = ctx.date.timeIntervalSinceReferenceDate
             HStack(spacing: 4) {
                 ForEach(0..<7, id: \.self) { i in
-                    Circle().fill(Brand.glow.opacity(ModeIcon.level(mode, i, t)))
+                    Circle().fill(Brand.lamp(scheme).opacity(ModeIcon.level(mode, i, t)))
                         .frame(width: 6, height: 6)
                 }
             }
@@ -441,6 +533,7 @@ struct ModeIcon: View {
 /// Неподвижная схема режима (при «Уменьшить движение»).
 struct ModeIconStatic: View {
     let mode: BlinkMode
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let levels: [Double] = {
             switch mode {
@@ -457,7 +550,7 @@ struct ModeIconStatic: View {
         }()
         HStack(spacing: 4) {
             ForEach(0..<7, id: \.self) { i in
-                Circle().fill(Brand.glow.opacity(levels[i])).frame(width: 6, height: 6)
+                Circle().fill(Brand.lamp(scheme).opacity(levels[i])).frame(width: 6, height: 6)
             }
         }
         .accessibilityHidden(true)
@@ -479,23 +572,6 @@ struct EdgesSchematic: View {
             ctx.fill(Path(CGRect(x: r.maxX - t, y: r.minY, width: t, height: r.height)), with: .color(c))
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// Подсказка с клавишами в плашках.
-struct KeyHint: View {
-    let text: String
-    let keys: [String]
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(text).font(.caption).foregroundStyle(.secondary).fixedSize()
-            ForEach(keys, id: \.self) { k in
-                Text(k).font(.caption.monospaced()).padding(.horizontal, 5).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.2)))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(text): Control Option Command \(keys.last ?? "")")
     }
 }
 
@@ -600,6 +676,7 @@ final class StatusRowView: NSView {
 
     init(width: CGFloat = 270) {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 30))
+        autoresizingMask = [.width]      // меню шире строки: выключатель остается у правого края
         label.font = .menuFont(ofSize: 0).withWeight(.semibold)
         label.translatesAutoresizingMaskIntoConstraints = false
         sw.controlSize = .small
@@ -614,15 +691,15 @@ final class StatusRowView: NSView {
             sw.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.trailingAnchor.constraint(lessThanOrEqualTo: sw.leadingAnchor, constant: -10),
         ])
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     func update(text: String, on: Bool) {
         label.stringValue = text
         sw.state = on ? .on : .off
-        sw.setAccessibilityLabel(text)
+        sw.setAccessibilityLabel(L("Гирлянда"))
+        // длинная причина («Спрятана: полноэкранное приложение») видна целиком
+        frame.size.width = max(frame.width, ceil(label.intrinsicContentSize.width + sw.intrinsicContentSize.width) + 42)
     }
     @objc private func flip() { onToggle?(sw.state == .on) }
 }
@@ -633,7 +710,7 @@ private extension NSFont {
     }
 }
 
-final class MenuBuilder: NSObject, NSMenuDelegate {
+final class MenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
     let settings: Settings
     let models: [ModelInfo]
     let openSettings: () -> Void
@@ -663,32 +740,31 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
 
     /// Текст строки состояния — из того же GarlandStatus, что и выключатель окна.
     var statusText: String {
-        let st = GarlandStatus.shared
         if !settings.enabled { return L("Гирлянда выключена") }
-        if let r = st.reasonText { return r }
+        if let r = GarlandStatus.shared.note(settings) { return r }
         return L("Гирлянда горит")
     }
 
     func fill(_ menu: NSMenu, includeQuit: Bool = true) {
         menu.removeAllItems()
-        let st = GarlandStatus.shared
         // 1. Состояние с выключателем
         let row = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
         let rv = StatusRowView()
-        rv.update(text: statusText, on: st.visible)
-        rv.onToggle = { [weak self, weak menu] on in
+        rv.update(text: statusText, on: settings.switchedOn)
+        rv.onToggle = { [weak self, weak rv] on in
             guard let self else { return }
-            if on { self.settings.hiddenUntil = nil; self.settings.enabled = true } else { self.settings.enabled = false }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { rv.update(text: self.statusText, on: GarlandStatus.shared.visible) }
-            _ = menu
+            self.settings.setSwitched(on)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak rv] in
+                guard let self else { return }
+                rv?.update(text: self.statusText, on: self.settings.switchedOn)
+            }
         }
         row.view = rv
         menu.addItem(row)
         menu.addItem(.separator())
         // 2. Главное действие и «спрятать на время» с часами окончания
-        let hidden = !settings.enabled || (settings.hiddenUntil.map { $0 > Date() } ?? false)
-        let on = item(hidden ? L("Показать гирлянду") : L("Спрятать гирлянду"), #selector(toggleEnabled), key: "g")
-        on.keyEquivalentModifierMask = [.control, .option, .command]
+        let on = item(settings.switchedOn ? L("Спрятать гирлянду") : L("Показать гирлянду"), #selector(toggleEnabled), key: settings.toggleKey.menuKey)
+        on.keyEquivalentModifierMask = settings.toggleKey.menuModifiers
         menu.addItem(on)
         let hourEnd = Date().addingTimeInterval(3600)
         menu.addItem(item("\(L("Спрятать на 1 час")) (\(L("до")) \(time(hourEnd)))", #selector(hideHour)))
@@ -737,7 +813,7 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) { fill(menu, includeQuit: menu.title == "Status") }
     func menuWillOpen(_ menu: NSMenu) { if menu.title == "Status" { onMenuOpen?() } }
 
-    private func item(_ title: String, _ sel: Selector, key: String = "") -> NSMenuItem {
+    func item(_ title: String, _ sel: Selector, key: String = "") -> NSMenuItem {
         let i = NSMenuItem(title: title, action: sel, keyEquivalent: key)
         i.target = self
         return i
@@ -745,9 +821,10 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
 
     @objc func showSettings() { GarlandStatus.shared.settingsTab = .garland; openSettings() }
     @objc func showAbout() { GarlandStatus.shared.settingsTab = .about; openSettings() }
-    @objc func toggleEnabled() {
-        if let u = settings.hiddenUntil, u > Date() { settings.hiddenUntil = nil; settings.enabled = true; return }
-        settings.enabled.toggle()
+    @objc func toggleEnabled() { settings.setSwitched(!settings.switchedOn) }
+    /// Прятать на время нечего, если гирлянда выключена.
+    func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        i.action == #selector(hideHour) || i.action == #selector(hideMorning) ? settings.enabled : true
     }
     /// Повторный выбор отменяет «потише» досрочно.
     @objc func calmHour() {
@@ -755,12 +832,8 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
     }
     @objc func hideHour() { settings.hiddenUntil = Date().addingTimeInterval(3600) }
     @objc func hideMorning() { settings.hiddenUntil = MenuBuilder.nextMorning() }
-    @objc func pickModel(_ s: NSMenuItem) {
-        let id = models[s.tag].id
-        if settings.isLocked(model: id) { openSettings() } else { settings.model = id }
-    }
+    @objc func pickModel(_ s: NSMenuItem) { settings.model = models[s.tag].id }
     @objc func pickMode(_ s: NSMenuItem) {
-        let m = BlinkMode(rawValue: s.tag)!
-        if settings.isLocked(mode: m) { openSettings() } else { settings.mode = m }
+        if let m = BlinkMode(rawValue: s.tag) { settings.mode = m }
     }
 }
