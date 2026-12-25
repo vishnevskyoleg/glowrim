@@ -60,11 +60,12 @@ public static class Win {
         }, IntPtr.Zero);
         return found;
     }
-    // The visible window with this button, whatever process it belongs to: Setup and the uninstaller run as copies.
+    // The visible window about Glowrim with this button, whatever process it belongs to: Setup and the uninstaller run as copies.
+    // The desktop of the server has other questions with an OK button.
     public static IntPtr Asks(string button) {
         IntPtr found = IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr l) {
-            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || Button(h, button) == IntPtr.Zero) return true;
+            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || !Text(h).Contains("Glowrim") || Button(h, button) == IntPtr.Zero) return true;
             found = h; return false;
         }, IntPtr.Zero);
         return found;
@@ -194,8 +195,9 @@ try {
     Check 'Autostart of a copy in another folder is kept' ((Autostart) -eq '"C:\Portable\Glowrim.exe" --background')
     Check 'Default folder is gone' (Until { -not (Test-Path $default) })
 
+    # Windows itself names the buttons of the questions during removal, here in English in both languages.
     # The same by hand, in both languages: every window of Setup and of the removal, Glowrim running at the end of Setup.
-    foreach ($way in @(@{n='ru'; setup='Далее', 'Установить', 'Завершить'; remove='Да', 'Нет', 'OK'; keeps=$true},
+    foreach ($way in @(@{n='ru'; setup='Далее', 'Установить', 'Завершить'; remove='Yes', 'No', 'OK'; keeps=$true},
                        @{n='en'; setup='Next', 'Install', 'Finish'; remove='Yes', 'Yes', 'OK'; keeps=$false})) {
         $wizard = Start-Process -FilePath $Setup -ArgumentList "/LANG=$($way.n) /NORESTART $(Log "wizard-$($way.n)")" -PassThru
         [void]$wizard.Handle
