@@ -1,6 +1,7 @@
 #!/bin/bash
 # Сборка приложения (release).
 #   ./build.sh            → build/Glowrim.app (обычная, ad-hoc подпись)
+#   ARCHS="arm64 x86_64" ./build.sh → то же для обоих процессоров в одном файле, так собирается выпуск
 #   SANDBOX=1 ./build.sh  → build/Glowrim-Sandbox.app (App Sandbox, как для Mac App Store; отдельный Bundle ID)
 # Название приложения и значок — в одном месте (ниже). Значок — один файл AppIcon.icns,
 # заменить: python3 tools/set_icon.py <картинка 1024×1024.png>
@@ -9,19 +10,32 @@ cd "$(dirname "$0")"
 
 APP_NAME="Glowrim"                        # в коде — AppName.value (бывший Warmwire)
 BUNDLE_ID="com.glowrim.app"               # настройки из com.warmwire.prototype переносятся при первом запуске
-VERSION="1.0.1"; BUILD="11"
+VERSION="1.1.0"; BUILD="12"
 ICON="Sources/Warmwire/Resources/AppIcon.icns"
 
-SPM_LOG="$(mktemp -t glowrim-spm)"        # свой журнал у каждой сборки: параллельные не затирают друг друга
-if swift build -c release 2>"$SPM_LOG"; then
-  rm -f "$SPM_LOG"
-  BIN="$(swift build -c release --show-bin-path)/Warmwire"   # модуль/папка проекта остаются Warmwire
-else
-  # SwiftPM может не собрать манифест после частичного обновления Command Line Tools — собираем напрямую
-  echo "swift build не прошел (см. $SPM_LOG), собираю swiftc напрямую"
+MIN_MACOS="13.0"
+
+direct() { # <архитектура>: сборка одним swiftc, без SwiftPM
   mkdir -p .build/direct
-  swiftc -O -target "$(uname -m)-apple-macosx13.0" -module-name Warmwire Sources/Warmwire/*.swift -o .build/direct/Warmwire
+  swiftc -O -target "$1-apple-macosx$MIN_MACOS" -module-name Warmwire Sources/Warmwire/*.swift -o ".build/direct/Warmwire-$1"
+}
+if [ -n "${ARCHS:-}" ]; then
+  PIDS=(); SLICES=()
+  for arch in $ARCHS; do direct "$arch" & PIDS+=($!); SLICES+=(".build/direct/Warmwire-$arch"); done
+  for p in "${PIDS[@]}"; do wait "$p"; done
   BIN=".build/direct/Warmwire"
+  lipo -create "${SLICES[@]}" -output "$BIN"
+else
+  SPM_LOG="$(mktemp -t glowrim-spm)"      # свой журнал у каждой сборки: параллельные не затирают друг друга
+  if swift build -c release -j "${JOBS:-2}" 2>"$SPM_LOG"; then
+    rm -f "$SPM_LOG"
+    BIN="$(swift build -c release --show-bin-path)/Warmwire"   # модуль/папка проекта остаются Warmwire
+  else
+    # SwiftPM может не собрать манифест после частичного обновления Command Line Tools — собираем напрямую
+    echo "swift build не прошел (см. $SPM_LOG), собираю swiftc напрямую"
+    direct "$(uname -m)"
+    BIN=".build/direct/Warmwire-$(uname -m)"
+  fi
 fi
 OUT_NAME="$APP_NAME"
 if [ "${SANDBOX:-0}" = "1" ]; then OUT_NAME="$APP_NAME-Sandbox"; BUNDLE_ID="$BUNDLE_ID.sandbox"; fi
@@ -48,7 +62,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>LSUIElement</key><false/>
   <key>NSHighResolutionCapable</key><true/>

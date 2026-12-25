@@ -1,0 +1,119 @@
+#!/bin/bash
+# Установка и обновления без экрана (installcheck.swift): запросы к локальному серверу, образ диска,
+# две живые копии без окон, настройки прежних версий. Bundle ID свой, настройки и запуск при входе не трогает.
+#   OLD_REFS="0ef20e6 49ad9ce" tools/selfcheck/install.sh    коммиты прежних версий для проверки настроек; нет коммита — пропуск
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+OUT=.build/installcheck
+# образ мог остаться подключенным после прерванной проверки
+[ ! -d "$OUT/mnt/A.app" ] || hdiutil detach "$OUT/mnt" -quiet || hdiutil detach "$OUT/mnt" -force -quiet || true
+rm -rf "$OUT"; mkdir -p "$OUT"
+ID=com.glowrim.installtest
+MNT="$OUT/mnt"; SRV=""; PIDS=()
+cleanup() {
+  [ -n "$SRV" ] && kill "$SRV" 2>/dev/null || true
+  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  [ "${part:-}" != live ] || [ ! -d "$MNT/A.app" ] || hdiutil detach "$MNT" -quiet || { sleep 1; hdiutil detach "$MNT" -force -quiet; } || true
+  [ "${part:-}" != old_settings ] || { defaults delete "$ID.settings"; rm -f "$HOME/Library/Preferences/$ID.settings.plist"; } >/dev/null 2>&1 || true
+}
+
+compile() { # <папка с исходниками> <куда> <main.swift>
+  local t="$2.src"; mkdir -p "$t"
+  # до 1.1.0 AppDelegate лежал в main.swift: берем все до строк запуска
+  sed -e '/^\/\/ Защита от второго экземпляра/,$d' "$1/Sources/Warmwire/main.swift" > "$t/Head.swift"
+  cp "$3" "$t/main.swift"
+  swiftc -Onone -target "$(uname -m)-apple-macosx13.0" -module-name Warmwire $(ls "$1"/Sources/Warmwire/*.swift | grep -v '/main.swift$') \
+    "$t/Head.swift" "$t/main.swift" -o "$2"
+}
+bundle() { # <приложение> <программа> <Bundle ID> <версия>
+  mkdir -p "$1/Contents/MacOS"; cp "$2" "$1/Contents/MacOS/check"
+  cat > "$1/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>$3</string><key>CFBundleExecutable</key><string>check</string>
+<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$4</string>
+<key>LSBackgroundOnly</key><true/>
+</dict></plist>
+PLIST
+  codesign --force --sign - "$1" 2>/dev/null
+}
+
+compile . "$OUT/check" tools/selfcheck/installcheck.swift
+bundle "$OUT/Rules.app" "$OUT/check" "$ID" 1.0.1
+
+net() {
+echo "== Запросы к локальному серверу"
+python3 tools/selfcheck/fake_github.py "$OUT/port" & SRV=$!; disown
+for _ in $(seq 50); do [ -s "$OUT/port" ] && break; sleep 0.1; done
+"$OUT/Rules.app/Contents/MacOS/check" net "http://127.0.0.1:$(cat "$OUT/port")/" -testLang en
+
+}
+live() {
+echo "== Образ диска"
+mkdir -p "$OUT/dmg" "$MNT"; bundle "$OUT/dmg/A.app" "$OUT/check" "$ID.copy" 1.1.0
+hdiutil create -volname GlowrimCheck -srcfolder "$OUT/dmg" -format UDZO -quiet "$OUT/check.dmg"
+hdiutil attach "$OUT/check.dmg" -nobrowse -readonly -noautoopen -mountpoint "$MNT" -quiet
+P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$MNT/A.app")"
+[ "$P" = diskImage ] && echo "  ок    настоящий образ опознан" || { echo "  СБОЙ  образ опознан как $P"; exit 1; }
+P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$OUT/Rules.app")"
+[ "$P" = permanent ] && echo "  ок    обычная папка" || { echo "  СБОЙ  папка опознана как $P"; exit 1; }
+
+echo "== Две живые копии, без окон"
+bundle "$OUT/Old.app" "$OUT/check" "$ID.copy" 1.0.1
+bundle "$OUT/New.app" "$OUT/check" "$ID.copy" 1.1.0
+start() { "$1/Contents/MacOS/check" copy "$PWD/$LOG" & PIDS+=($!); }
+left() { local n=0; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && n=$((n+1)); done; echo $n; }
+two() { # <название> <первая> <вторая> <пауза> <версия, которая должна остаться> <сколько раз «закрыта»>
+  LOG="$OUT/log-$RANDOM"; : > "$LOG"; PIDS=()
+  start "$2"; sleep "$4"; start "$3"
+  for _ in $(seq 60); do sleep 0.1; [ "$(left)" = 1 ] && break; done; sleep 0.6
+  local n last closed; n="$(left)"; closed="$(grep -c закрыта "$LOG" || true)"
+  last=""; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && last="$(awk -v p="$p" '$2==p{print $1}' "$LOG" | tail -1)"; done
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; wait "${PIDS[@]}" 2>/dev/null || true
+  if [ "$n" = 1 ] && [ "$last" = "$5" ] && [ "$closed" -le "$6" ]; then echo "  ок    $1: осталась $last"
+  else echo "  СБОЙ  $1: живых $n, осталась «$last», закрыто $closed"; cat "$LOG"; exit 1; fi
+}
+two "работает 1.0.1, открыли 1.1.0" "$OUT/Old.app" "$OUT/New.app" 1.5 1.1.0 1
+two "работает 1.1.0, открыли 1.0.1" "$OUT/New.app" "$OUT/Old.app" 1.5 1.1.0 0
+two "работает 1.1.0 из образа, открыли установленную" "$MNT/A.app" "$OUT/New.app" 1.5 1.1.0 1
+two "та же версия дважды" "$OUT/New.app" "$OUT/New.app" 1.5 1.1.0 0
+for i in 1 2 3; do two "две одновременно, раз $i" "$OUT/New.app" "$OUT/New.app" 0 1.1.0 1; done
+}
+old_settings() {
+echo "== Настройки прежних версий"
+cat > "$OUT/old.swift" <<'SWIFT'
+import AppKit
+MainActor.assumeIsolated {
+    let s = Settings()
+    s.model = "whitesnow"; s.mode = .chase; s.thickness = .lush; s.speed = .slow; s.brightness = 0.45; s.edges = .topSides
+    s.enabled = false; s.autoHideFullScreen = false; s.hideOnCalls = false; s.menuBarIcon = false; s.dockIcon = true
+    s.sign = .wire; s.calmWhileTyping = false; s.notchLights = true; s.firstLaunchDone = true
+    UserDefaults.standard.synchronize()
+}
+SWIFT
+bundle "$OUT/Now.app" "$OUT/check" "$ID.settings" 1.1.0
+WANT="$("$OUT/Now.app/Contents/MacOS/check" settings write)"; defaults delete "$ID.settings"
+C=()
+for ref in ${OLD_REFS:-0ef20e6 49ad9ce}; do
+  git rev-parse -q --verify "$ref^{commit}" >/dev/null || { echo "  пропуск $ref: нет в истории"; continue; }
+  mkdir -p "$OUT/$ref"; git archive "$ref" Sources | tar -x -C "$OUT/$ref"
+  compile "$OUT/$ref" "$OUT/$ref/bin" "$OUT/old.swift" & C+=($!)
+done
+for c in ${C[@]+"${C[@]}"}; do wait "$c"; done
+for ref in ${OLD_REFS:-0ef20e6 49ad9ce}; do
+  [ -x "$OUT/$ref/bin" ] || continue
+  bundle "$OUT/$ref/Was.app" "$OUT/$ref/bin" "$ID.settings" "${ref#v}"
+  "$OUT/$ref/Was.app/Contents/MacOS/check"
+  GOT="$("$OUT/Now.app/Contents/MacOS/check" settings read)"; defaults delete "$ID.settings"
+  [ "$GOT" = "$WANT" ] && echo "  ок    настройки $ref читаются целиком" || { echo "  СБОЙ  настройки $ref"; echo "  $WANT"; echo "  $GOT"; exit 1; }
+done
+}
+
+# Части независимы и идут одновременно. Каждая в своем процессе и сама убирает за собой.
+J=(); for part in net live old_settings; do
+  ( trap cleanup EXIT; set -e; $part ) >"$OUT/$part.log" 2>&1 & J+=($!)
+done
+bad=0; i=0
+for part in net live old_settings; do wait "${J[$i]}" || { bad=1; echo "СБОЙ части $part"; }; cat "$OUT/$part.log"; i=$((i+1)); done
+[ $bad = 0 ] && echo "ИТОГ УСТАНОВКИ: ок" || { echo "ИТОГ УСТАНОВКИ: есть сбои"; exit 1; }
