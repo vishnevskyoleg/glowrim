@@ -86,7 +86,15 @@ void App::command(Command c, LPARAM number) {
     const std::int64_t now = std::time(nullptr);
     switch (c) {
     case Command::Exit: PostQuitMessage(0); return;
-    case Command::Settings: ui_->openSettings(); return;
+    case Command::Settings:
+        // Autostart may have been switched off in Task Manager since the start.
+        if (start_.profile.empty() && settings_.autostart != store_.autostart()) {
+            settings_.autostart = store_.autostart();
+            SetTimer(window_,saveTimer,400,nullptr);
+            updated();
+        }
+        ui_->openSettings();
+        return;
     case Command::ReloadSettings: s = store_.load(); break;
     case Command::Steady: s.mode = Mode::Steady; on(); break;
     case Command::Twinkle: s.mode = Mode::Twinkle; on(); break;
@@ -220,7 +228,12 @@ LRESULT App::message(UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE: PostQuitMessage(0); return 0;
     case WM_ENDSESSION: if (w) store_.save(settings_); return 0;
     case WM_TIMER:
-        if (w == saveTimer) { KillTimer(window_,saveTimer); store_.save(settings_); return 0; }
+        if (w == saveTimer) {
+            // An antivirus or a backup may hold the file for a while.
+            if (store_.save(settings_)) KillTimer(window_,saveTimer);
+            else SetTimer(window_,saveTimer,5000,nullptr);
+            return 0;
+        }
         if (w == retryTimer) { rebuild(false); return 0; }
         if (w == lateTimer) { tick(); return 0; }
         break;
@@ -248,7 +261,7 @@ int App::run() {
     if (start_.command != Command::None && start_.command != Command::Settings) command(start_.command);
     rebuild(true);
     updated();
-    if (start_.command == Command::Settings) ui_->openSettings();
+    if (start_.command == Command::Settings) command(Command::Settings);
     else if (!settings_.welcomed && !start_.background && start_.command == Command::None) ui_->welcome();
     for (;;) {
         const DWORD got = MsgWaitForMultipleObjectsEx(1,&timer_,INFINITE,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
