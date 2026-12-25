@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="Glowrim"                        # в коде — AppName.value (бывший Warmwire)
 BUNDLE_ID="com.glowrim.app"               # настройки из com.warmwire.prototype переносятся при первом запуске
-VERSION="1.0.1"; BUILD="11"
+VERSION="1.1.0"; BUILD="12"
 ICON="Sources/Warmwire/Resources/AppIcon.icns"
 
 SPM_LOG="$(mktemp -t glowrim-spm)"        # свой журнал у каждой сборки: параллельные не затирают друг друга
