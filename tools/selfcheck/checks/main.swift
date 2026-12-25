@@ -9,7 +9,7 @@ MainActor.assumeIsolated {
     if !window && only == nil { supportChecks() }
     let parts: [(String, () -> Void)] = window ? [("окно настроек", { windowChecks() })] : [("мониторы", { displayChecks() }), ("раскладка", { layoutChecks() }), ("видимость", { visibilityChecks() }),
                                          ("свет", { lightChecks() }), ("скорость", { perfChecks() }), ("настройки", { settingsChecks() }),
-                                         ("установка", { installChecks() }), ("надежность", { reliabilityChecks() })]
+                                         ("установка", { installChecks() }), ("надежность", { reliabilityChecks() }), ("события", { soakChecks() })]
     for (name, run) in parts where only == nil || only == name {
         let passed = Check.passed, failed = Check.failed, start = Date()
         run()
