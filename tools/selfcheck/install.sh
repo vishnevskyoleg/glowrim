@@ -5,8 +5,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT=.build/installcheck
-# образ мог остаться подключенным после прерванной проверки
-[ ! -d "$OUT/mnt/A.app" ] || hdiutil detach "$OUT/mnt" -quiet || hdiutil detach "$OUT/mnt" -force -quiet || true
+# Отключает образ проверки, даже если том не подключился: ищет устройство по пути к своему образу.
+eject() {
+  local d; d="$(hdiutil info | awk -v p="$PWD/$OUT/check.dmg" '/^image-path/ { on = index($0, p) } on && /^\/dev\/disk[0-9]+[ \t]/ { print $1; exit }')"
+  [ -z "$d" ] || hdiutil detach "$d" -force -quiet || true
+}
+eject      # образ мог остаться подключенным после прерванной проверки
 rm -rf "$OUT"; mkdir -p "$OUT"
 # свой у каждого запуска: копии из другой папки на том же Mac не считаются второй копией программы
 ID="com.glowrim.installtest.$(pwd | cksum | cut -d" " -f1).$$"
@@ -14,7 +18,7 @@ MNT="$OUT/mnt"; SRV=""; PIDS=()
 cleanup() {
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null || true
   for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
-  [ "${part:-}" != live ] || [ ! -d "$MNT/A.app" ] || hdiutil detach "$MNT" -quiet || { sleep 1; hdiutil detach "$MNT" -force -quiet; } || true
+  [ "${part:-}" != live ] || eject
   [ "${part:-}" != old_settings ] || { defaults delete "$ID.settings"; rm -f "$HOME/Library/Preferences/$ID.settings.plist"; } >/dev/null 2>&1 || true
 }
 
@@ -83,7 +87,7 @@ two() { # <название> <первая> <вторая> <одна за дру
 disk() {
   local n; for n in 1 2 3 4 5; do
     hdiutil "$@" >"$OUT/disk.txt" 2>&1 && return 0
-    echo "  hdiutil $1, попытка $n: $(tail -1 "$OUT/disk.txt")"; sleep 3
+    echo "  hdiutil $1, попытка $n: $(tail -1 "$OUT/disk.txt")"; eject; sleep 3
   done
   echo "  СБОЙ  hdiutil $1 не сработал 5 раз, до проверки копий дело не дошло"; return 1
 }
