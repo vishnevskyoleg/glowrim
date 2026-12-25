@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <sub>macOS 13+ · Apple silicon &amp; Intel · Not notarized yet: <a href="#first-launch">first launch needs one click in System Settings</a> · <a href="CHANGELOG.md">What's new in 1.0.1</a></sub>
+  <sub>macOS 13+ · Apple silicon &amp; Intel · Not notarized yet: <a href="#first-launch">you allow the first launch in System Settings</a> · <a href="CHANGELOG.md">What's new in 1.1.0</a></sub>
 </p>
 
 <p align="center">
@@ -52,7 +52,7 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 - **Stays out of the way.** Clicks pass through. The garland turns translucent under the pointer, stops above the Dock, hides in full-screen apps ([a few setups](#faq) can confuse it) and while Zoom, Teams or FaceTime is in front.
 - **Calmer while you type.** After about 3 seconds of typing the lights switch to Breathe, and about 10 seconds after your last key press your mode comes back. On by default; the switch is in Settings › Behavior.
 - **Respects Reduce Motion.** With Reduce Motion on, the lights stay steady.
-- **Every display.** Each screen gets its own garland, corners included.
+- **Several displays.** Each screen gets its own garland, corners included. Light all of them, only the main one, or the ones you pick; a monitor you unplug keeps your choice for when it comes back.
 - **Light on the battery.** Bulbs update 15 times a second instead of 120, and on battery or in Low Power Mode the app switches to a lighter energy saver mode by itself.
 - **Lives in the menu bar.** The menu shows whether the lights are on, hides them for an hour or until morning, and switches garlands. **⌃⌥⌘G** hides the garland, **⌃⌥⌘,** opens settings.
 - **Optional lights around the camera notch** on MacBooks that have one.
@@ -79,13 +79,17 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 
 1. Download **[Glowrim.dmg](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg)** (always the latest version, from [Releases](https://github.com/vishnevskyoleg/glowrim/releases/latest)).
 2. Open it and drag **Glowrim** onto **Applications**.
-3. Open Glowrim from Applications and follow [First launch](#first-launch). You repeat it after each update.
+3. Open Glowrim from Applications and follow [First launch](#first-launch).
+
+Start it from Applications, not from the disk image or Downloads: Launch at login does not work from there.
+
+**Update.** Click **Check for Updates** in Settings › About, download the new DMG, quit Glowrim, drag the new version onto Applications and choose Replace. Your settings stay. macOS treats every version as a new app, so you allow the first launch again.
 
 Requirements: macOS 13 Ventura or later, Apple silicon or Intel (one universal app).
 
 ## First launch
 
-Glowrim is signed ad hoc but **not notarized by Apple** (notarization costs USD 99 a year). macOS blocks such apps on the first launch. You allow each version once, it takes about a minute, and the code is right here if you want to check it or build it yourself.
+Glowrim is signed ad hoc but **not notarized by Apple** (notarization costs USD 99 a year). macOS blocks such apps on the first launch. Apple has not checked this app for malware, so allow it only if you downloaded it from this repository. The code is here to read or build yourself. You allow each version once.
 
 <table>
   <tr>
@@ -94,7 +98,7 @@ Glowrim is signed ad hoc but **not notarized by Apple** (notarization costs USD 
   </tr>
   <tr>
     <td><b>1.</b> Drag Glowrim to Applications and open it.</td>
-    <td><b>2.</b> macOS says it could not verify the app. Click <b>Done</b> (not Move to Trash).</td>
+    <td><b>2.</b> macOS says it could not verify the app. Click <b>Done</b> (not Move to Trash). On macOS 13 and 14 the button may be <b>Cancel</b> or <b>OK</b>.</td>
   </tr>
   <tr>
     <td><img src="docs/images/first-launch-3.png" alt="Privacy and Security: Open Anyway"></td>
@@ -109,9 +113,11 @@ Glowrim is signed ad hoc but **not notarized by Apple** (notarization costs USD 
 <sub>The pictures are simplified diagrams; the real windows look slightly different on each macOS version.</sub>
 
 <details>
-<summary>No Open Anyway button? Terminal fallback</summary>
+<summary>No Open Anyway button?</summary>
 
-Only if the button does not appear. This removes the download quarantine flag from this one app:
+Open Glowrim from Applications once more and go back to Privacy &amp; Security. On a work Mac your administrator may have turned the button off: ask them.
+
+If the button still does not appear, this command removes the download mark from this one app, and macOS stops checking it. Use it only for a file whose checksum matches the `.sha256` on the release page:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Glowrim.app
@@ -155,7 +161,7 @@ Festivitas is the pick if you want lights on the Dock and menu bar and falling s
 The app updates the bulbs 15 times a second and stops when the garland is hidden or the display sleeps. On battery and in Low Power Mode Glowrim switches to a lighter mode automatically.
 
 **Does it work with several displays, the notch, Spaces?**
-Several displays: yes, each gets its own garland. Notch: the top garland hangs below the menu bar, so the notch and menu bar icons stay clear; an optional string of lights can follow the notch outline. Spaces: the garland is on every Space.
+Several displays: yes, each gets its own garland, and in Settings you choose which ones light up. Notch: the top garland hangs below the menu bar, so the notch and menu bar icons stay clear; an optional string of lights can follow the notch outline. Spaces: the garland is on every Space.
 
 **It covers something I need.**
 Move the pointer there: that part of the garland turns translucent. Or press ⌃⌥⌘G, or pick Hide for 1 hour / Hide until morning in the menu bar icon.
@@ -168,6 +174,12 @@ Glowrim recognizes full screen by window size and the menu bar, and in version 1
 
 **Will it show up in my screen share?**
 It hides while Zoom, Teams or FaceTime is the app in front. If you share from another app, press ⌃⌥⌘G.
+
+**Check for Updates does not work.**
+The alert says why: no internet, a GitHub limit on requests from your network, or an unclear answer. The latest version is always on the [releases page](https://github.com/vishnevskyoleg/glowrim/releases/latest).
+
+**I opened a second copy.**
+Only one keeps running: the newer version, or the one in Applications if the versions match.
 
 **How do I quit or uninstall?**
 Quit from the menu bar icon (⌘Q). To uninstall, first turn off **Launch at login** in Settings › Behavior (or remove Glowrim in System Settings › General › Login Items), then drag Glowrim from Applications to the Trash.
@@ -216,13 +228,15 @@ Glowrim is source available, not open source: you can read, change and share it 
 
 **Glowrim** вешает фотореалистичную гирлянду по краям экрана Mac. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов мигания, macOS 13+, Apple silicon и Intel. Исходный код открыт для просмотра, некоммерческое использование бесплатно, для коммерческого нужно [письменное разрешение](COMMERCIAL.md).
 
-**Установка.** Скачайте DMG из [Releases](https://github.com/vishnevskyoleg/glowrim/releases/latest), перетащите Glowrim в «Программы».
+**Установка.** Скачайте DMG из [Releases](https://github.com/vishnevskyoleg/glowrim/releases/latest), перетащите Glowrim в «Программы» и открывайте оттуда.
 
-**Первый запуск.** Приложение не нотаризовано Apple (это стоит 99 USD в год), поэтому запуск каждой версии нужно один раз разрешить:
+**Первый запуск.** Приложение не нотаризовано Apple (это стоит 99 USD в год): Apple не проверяла его на вредоносный код. Разрешайте запуск, только если скачали файл отсюда. Для каждой версии это делается один раз:
 
-1. Откройте Glowrim из «Программ». macOS скажет, что не может проверить приложение: нажмите «Готово».
+1. Откройте Glowrim из «Программ». macOS скажет, что не может проверить приложение: нажмите «Готово» (в macOS 13 и 14 там может быть «Отменить» или «ОК»).
 2. Откройте «Системные настройки › Конфиденциальность и безопасность» и пролистайте до раздела «Безопасность».
 3. Нажмите «Все равно открыть» рядом с Glowrim. Кнопка появляется примерно на час после шага 1.
-4. Еще раз «Все равно открыть» и пароль Mac. Дальше эта версия открывается как обычно. После обновления macOS спросит снова.
+4. Еще раз «Все равно открыть» и пароль Mac. Дальше эта версия открывается как обычно.
+
+**Обновление.** «Настройки › О программе › Проверить обновления», скачайте новый DMG, выйдите из Glowrim, перетащите новую версию в «Программы» и выберите «Заменить». Настройки сохранятся. Первый запуск macOS попросит разрешить снова.
 
 Спрятать гирлянду: ⌃⌥⌘G.
