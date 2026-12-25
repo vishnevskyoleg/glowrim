@@ -8,7 +8,7 @@ $Setup = (Resolve-Path -LiteralPath $Setup).ProviderPath
 $Zip = (Resolve-Path -LiteralPath $Zip).ProviderPath
 [void](New-Item -ItemType Directory -Force -Path $Out)
 $Out = (Resolve-Path -LiteralPath $Out).ProviderPath
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text;
 public static class Win {
@@ -51,28 +51,36 @@ public static class Win {
     [StructLayout(LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Box b);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+    static string Plain(string s) { return s.Replace("&", "").Replace(">", "").Trim(); }
     static IntPtr Button(IntPtr window, string text) {
         IntPtr found = IntPtr.Zero;
         EnumChildWindows(window, delegate(IntPtr h, IntPtr l) {
-            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || Text(h).Replace("&", "") != text) return true;
+            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || Plain(Text(h)) != text) return true;
             found = h; return false;
         }, IntPtr.Zero);
         return found;
     }
-    // The visible window of Setup or of the uninstaller that has this button. Both run as a copy with a name of its own.
+    // The visible window with this button, whatever process it belongs to: Setup and the uninstaller run as copies.
     public static IntPtr Asks(string button) {
         IntPtr found = IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr l) {
-            uint pid; GetWindowThreadProcessId(h, out pid);
-            if (!IsWindowVisible(h) || !IsWindowEnabled(h)) return true;
-            string name; try { name = Process.GetProcessById((int)pid).ProcessName; } catch (ArgumentException) { return true; }
-            if (!name.StartsWith("Glowrim-") && !name.StartsWith("unins") && !name.StartsWith("_")) return true;
-            if (Button(h, button) == IntPtr.Zero) return true;
+            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || Button(h, button) == IntPtr.Zero) return true;
             found = h; return false;
         }, IntPtr.Zero);
         return found;
     }
     public static void Push(IntPtr window, string button) { PostMessageW(Button(window, button), 0xF5, IntPtr.Zero, IntPtr.Zero); }
+    // Every visible window with a title: its process and what it shows.
+    public static string Seen() {
+        var s = new StringBuilder();
+        EnumWindows(delegate(IntPtr h, IntPtr l) {
+            if (!IsWindowVisible(h) || Text(h) == "") return true;
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            string name; try { name = Process.GetProcessById((int)pid).ProcessName; } catch (ArgumentException) { name = "gone"; }
+            s.Append(name + ": " + State(h) + "; "); return true;
+        }, IntPtr.Zero);
+        return s.ToString();
+    }
     // What is left of a window, for the note of a failed check.
     public static string State(IntPtr h) {
         if (!IsWindow(h)) return "the window is destroyed";
@@ -122,7 +130,12 @@ function Walk([string]$name, [string[]]$buttons) {
     $n = 0
     foreach ($button in $buttons) {
         $n++
-        if (-not (Until { ($script:form = [Win]::Asks($button)) -ne [IntPtr]::Zero } 30)) { return "no window with the button '$button', step $n" }
+        if (-not (Until { ($script:form = [Win]::Asks($button)) -ne [IntPtr]::Zero } 15)) {
+            $s = [Windows.Forms.SystemInformation]::VirtualScreen
+            $image = [Drawing.Bitmap]::new($s.Width, $s.Height); $g = [Drawing.Graphics]::FromImage($image)
+            try { $g.CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); $image.Save("$Out\$name-screen.png") } finally { $g.Dispose(); $image.Dispose() }
+            return "no window with the button '$button', step $n. On the screen: $([Win]::Seen())"
+        }
         Start-Sleep -Milliseconds 700
         Save-Picture $script:form "$Out\$name-$n.png"
         [Win]::Push($script:form, $button)
@@ -182,8 +195,8 @@ try {
     Check 'Default folder is gone' (Until { -not (Test-Path $default) })
 
     # The same by hand, in both languages: every window of Setup and of the removal, Glowrim running at the end of Setup.
-    foreach ($way in @(@{n='ru'; setup='Далее >', 'Установить', 'Завершить'; remove='Да', 'Нет', 'OK'; keeps=$true},
-                       @{n='en'; setup='Next >', 'Install', 'Finish'; remove='Yes', 'Yes', 'OK'; keeps=$false})) {
+    foreach ($way in @(@{n='ru'; setup='Далее', 'Установить', 'Завершить'; remove='Да', 'Нет', 'OK'; keeps=$true},
+                       @{n='en'; setup='Next', 'Install', 'Finish'; remove='Yes', 'Yes', 'OK'; keeps=$false})) {
         $wizard = Start-Process -FilePath $Setup -ArgumentList "/LANG=$($way.n) /NORESTART $(Log "wizard-$($way.n)")" -PassThru
         [void]$wizard.Handle
         $why = Walk "wizard-$($way.n)" $way.setup
