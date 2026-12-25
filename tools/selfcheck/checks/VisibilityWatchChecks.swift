@@ -15,11 +15,11 @@ import AppKit
     let g = GarlandController(settings: settings)
     g.watch.locked = false; g.watch.switchedOut = false       // проверка идет и при заблокированном Mac
     g.rebuild()
-    until { LightDriver.shared.isTicking }
+    until { !LightDriver.shared.paused }
     guard !g.screens.isEmpty else { print("  экранов нет, контроллер не проверен"); return }
     let panels = g.screens.reduce(0) { $0 + $1.panels.count }
     Check.equal("запуск: каждое окно показано один раз", shown, panels)
-    Check.ok("видна: опрос и указатель работают", g.watch.pollTimer != nil && g.mouseMonitor != nil && LightDriver.shared.isTicking)
+    Check.ok("видна: опрос и указатель работают", g.watch.pollTimer != nil && g.mouseMonitor != nil && !LightDriver.shared.paused)
 
     let wnc = NSWorkspace.shared.notificationCenter
     func post(_ n: Notification.Name) { wnc.post(name: n, object: nil) }
@@ -55,7 +55,7 @@ import AppKit
     Check.ok("другой пользователь: все остановлено", quiet())
     post(NSWorkspace.sessionDidBecomeActiveNotification)
     until { g.isShowing }
-    Check.ok("вернулись: горит", g.isShowing && LightDriver.shared.isTicking)
+    Check.ok("вернулись: горит", g.isShowing && !LightDriver.shared.paused)
 
     // пачка событий
     let before = g.watch.windowQueries
@@ -73,7 +73,7 @@ import AppKit
     Check.equal("пауза: список окон не спрашиваем", g.watch.windowQueries, paused)
     settings.hiddenUntil = nil
     until { g.isShowing }
-    Check.ok("пауза снята: горит", g.isShowing && LightDriver.shared.isTicking)
+    Check.ok("пауза снята: горит", g.isShowing && !LightDriver.shared.paused)
 
     // выключили в окне (волна), включили клавишами: огни не остаются темными
     GarlandController.viaSwitch = true
@@ -91,7 +91,7 @@ import AppKit
     wait(0.5)
     settings.enabled = true
     wait(1.4)       // за это время сработало бы устаревшее скрытие
-    Check.ok("выключили и сразу включили: горит", g.isShowing && LightDriver.shared.isTicking && dimmest() > 0.3)
+    Check.ok("выключили и сразу включили: горит", g.isShowing && !LightDriver.shared.paused && dimmest() > 0.3)
 
     // пересборка не показывает гирлянду там, где она спрятана
     settings.enabled = false
