@@ -1,0 +1,126 @@
+// Texts, the layout of the settings window and what its controls do.
+#include "tests/support/test.hpp"
+#include "core/form.hpp"
+#include <cmath>
+#include <cstring>
+#include <set>
+using namespace glow;
+
+namespace {
+// Rough widths, a bit wider than Segoe UI on average.
+Extent rough(const std::string& s, Style style, int maxWidth, double scale) {
+    int letters = 0;
+    for (unsigned char c : s) letters += (c & 0xC0) != 0x80;
+    const double size = (style == Style::Title ? 20 : style == Style::Small ? 12 : 14)*scale;
+    const int w = int(std::ceil(letters*size*.56)), line = int(std::ceil(size*1.34));
+    if (!maxWidth || w <= maxWidth) return {w,line};
+    return {maxWidth,line*int(std::ceil(double(w)/(maxWidth*.9)))};
+}
+bool overlap(Rect a, Rect b) { return !intersect(a,b).empty(); }
+
+void checkForm(const FormState& state, double scale) {
+    const Form f = form(state,scale,[=](const std::string& s, Style st, int w) { return rough(s,st,w,scale); });
+    std::set<int> ids;
+    for (const Item& i : f.items) {
+        CHECK(ids.insert(i.id).second);
+        CHECK(i.rect.x >= 0 && i.rect.y >= 0 && i.rect.right() <= f.width && i.rect.bottom() <= f.height);
+        CHECK(!i.rect.empty());
+        if (i.kind != Kind::Label) CHECK(i.rect.h >= int(31*scale) && i.rect.w >= int(40*scale));
+        for (const Item& j : f.items) if (&i != &j && overlap(i.rect,j.rect)) {
+            std::fprintf(stderr,"overlap: %s / %s\n",i.text.c_str(),j.text.c_str());
+            ++failures;
+        }
+        if (i.kind == Kind::Combo) CHECK(i.value >= 0 && i.value < int(i.lines.size()));
+    }
+    // Full HD at 150% leaves 1280 x 672 for a window with a 32 px title: no scrolling there.
+    if (scale == 1) CHECK(f.width <= 960 && f.height <= 636);
+}
+
+// Writes the form for a sketch of the window.
+int dump(int argc, char** argv) {
+    FormState s;
+    s.page = Page(std::atoi(argv[2]));
+    s.russian = argc > 3 && !std::strcmp(argv[3],"ru");
+    s.status = text(Text::LightsOn,s.russian);
+    s.version = "0.2.0";
+    s.hotkeyTaken = s.launchFailed = argc > 4;
+    const Form f = form(s,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); });
+    std::printf("%d\t%d\n",f.width,f.height);
+    for (const Item& i : f.items)
+        std::printf("%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n",i.id,int(i.kind),i.rect.x,i.rect.y,i.rect.w,i.rect.h,int(i.style),
+                    i.on,i.right,i.value,(i.kind == Kind::Combo && i.value >= 0 ? i.lines[std::size_t(i.value)] : i.text).c_str(),i.note.c_str());
+    return 0;
+}
+}
+
+int main(int argc, char** argv) {
+    if (argc > 2 && !std::strcmp(argv[1],"--dump")) return dump(argc,argv);
+    for (int i = 0; i < int(Text::Count); ++i) {
+        const std::string en = text(Text(i),false), ru = text(Text(i),true);
+        CHECK(!en.empty() && !ru.empty());
+        CHECK(ru.find("ё") == ru.npos && ru.find("Ё") == ru.npos);
+        for (unsigned char c : en) CHECK(c != 0xD0 && c != 0xD1); // no Cyrillic in English
+    }
+    for (Mode m : orderedModes) for (bool ru : {false,true}) CHECK(*title(m,ru) && *caption(m,ru));
+    CHECK(!std::strcmp(title(Mode::Festive,true),"Новогодняя") && !std::strcmp(title(Model::Spruce,false),"Spruce & Copper Dew"));
+    CHECK(russian(Language::Auto,true) && !russian(Language::Auto,false) && russian(Language::Russian,false) && !russian(Language::English,true));
+
+    CHECK(keyName({}) == "Ctrl+Alt+G" && keyName({7,'5'}) == "Ctrl+Alt+Shift+5" && keyName({3,0x79}) == "Ctrl+Alt+F10");
+    CHECK(keyName({3,0}).empty() && keyName({8,0xBC}) == "Win+#188");
+    CHECK(hotkeyChoices({}).size() == 5 && !hotkeyChoices({}).back().key);
+    CHECK(hotkeyChoices({2,'Q'}).size() == 6 && hotkeyChoices({2,'Q'}).front() == (Hotkey{2,'Q'}));
+
+    for (double scale : {1.,1.25,1.5,1.75,2.}) for (int page = 0; page < 4; ++page) for (int bits = 0; bits < 8; ++bits) {
+        FormState s;
+        s.page = Page(page);
+        s.russian = bits & 1;
+        s.hidden = bits & 2;
+        s.status = text(s.hidden ? Text::HiddenFullScreen : Text::LightsOn,s.russian);
+        s.version = "0.2.0";
+        s.hotkeyTaken = s.launchFailed = bits & 4;
+        checkForm(s,scale);
+    }
+    FormState own;
+    own.page = Page::Behavior;
+    own.settings.hotkey = {2,'Q'};
+    checkForm(own,1);
+    own.settings.hotkey = {3,0}; // off in the file, whatever the modifiers are
+    checkForm(own,1);
+
+    // Every line of every combo box is a different setting and comes back selected.
+    for (int item : {id::Size,id::Speed,id::Edges,id::Displays,id::Backdrop,id::Hotkey,id::Language}) {
+        const int lines = item == id::Displays ? 2 : item == id::Hotkey ? 5 : 3;
+        for (int v = 0; v < lines; ++v) {
+            FormState s;
+            CHECK(applyItem(s.settings,item,v) && validate(s.settings) == s.settings);
+            bool found = false;
+            for (Page page : {Page::Garland,Page::Behavior}) {
+                s.page = page;
+                for (const Item& i : form(s,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); }).items)
+                    if (i.id == item) { found = true; CHECK(i.value == v && int(i.lines.size()) == lines); }
+            }
+            CHECK(found);
+        }
+        Settings s;
+        CHECK(!applyItem(s,item,-1) && !applyItem(s,item,9) && s == Settings{});
+    }
+    Settings s;
+    CHECK(applyItem(s,id::Model+5,0) && s.model == Model::SpruceCluster);
+    CHECK(applyItem(s,id::Mode+8,0) && s.mode == Mode::Festive);
+    CHECK(!applyItem(s,id::Mode+7,0) && !applyItem(s,id::Model+6,0) && !applyItem(s,id::Reset,1));
+    CHECK(applyItem(s,id::Brightness,5) && s.brightness == .3 && applyItem(s,id::Brightness,64) && s.brightness == .64);
+    CHECK(applyItem(s,id::Autostart,1) && s.autostart && applyItem(s,id::FullScreen,0) && !s.hideInFullScreen);
+
+    Image canvas(40,30);
+    for (Pixel& p : canvas.px) p = {10,20,30,255};
+    fillRound(canvas,{4,4,32,22},6,0xCC272B);
+    CHECK(canvas.at(20,15).r == 0xCC && canvas.at(20,15).g == 0x27 && canvas.at(20,15).b == 0x2B);
+    CHECK(canvas.at(4,4).r == 30 && canvas.at(3,15).r == 30 && canvas.at(4,15).r == 0xCC && canvas.at(35,15).r == 0xCC && canvas.at(36,15).r == 30);
+    Image flat(90,50);
+    for (Pixel& p : flat.px) p = {77,88,99,255};
+    drawPicture(canvas,flat,{0,0,40,30},0);
+    for (const Pixel& p : canvas.px) CHECK(p.b == 77 && p.g == 88 && p.r == 99);
+    drawPicture(canvas,Image{},{0,0,40,30},0);
+    fillRound(canvas,{-5,-5,100,100},3,0); // outside of the image is safe
+    return DONE("strings");
+}
