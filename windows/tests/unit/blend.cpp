@@ -38,17 +38,17 @@ Canvas random(int w, int h) {
     return c;
 }
 
-// The definition: glow, needles, embers, cores, dimming.
-void put(Pixel& q, Pixel p, double k) {
-    const unsigned m = unsigned(std::clamp(k,0.,1.)*255+.5);
-    const unsigned rest = 255u-multiply(p.a,m);
-    auto f = [&](unsigned a, unsigned b) { return std::uint8_t(multiply(a,m)+multiply(b,rest)); };
-    q = {f(p.b,q.b),f(p.g,q.g),f(p.r,q.r),f(p.a,q.a)};
+// The definition: glow, needles, embers, cores, dimming, rounded once at the end.
+struct Exact { double b = 0, g = 0, r = 0, a = 0; };
+double lit(double k) { return int(std::clamp(k,0.,1.)*255+.5)/255.; }
+void put(Exact& q, Pixel p, double k) {
+    const double m = lit(k), rest = 1-p.a/255.*m;
+    q = {p.b*m+q.b*rest,p.g*m+q.g*rest,p.r*m+q.r*rest,p.a*m+q.a*rest};
 }
 std::vector<Pixel> plain(const Canvas& c, const std::vector<float>& lamps, const std::vector<float>& buckets, const Hover& hover) {
     const PanelCanvas& p = c.panels[0];
-    std::vector<Pixel> out(p.still.px.size());
-    auto at = [&](int x, int y) -> Pixel& { return out[std::size_t(y)*std::size_t(p.rect.w)+std::size_t(x)]; };
+    std::vector<Exact> out(p.still.px.size());
+    auto at = [&](int x, int y) -> Exact& { return out[std::size_t(y)*std::size_t(p.rect.w)+std::size_t(x)]; };
     for (const auto& b : p.buckets) for (int y = b.rect.y; y < b.rect.bottom(); ++y) for (int x = b.rect.x; x < b.rect.right(); ++x)
         put(at(x,y),p.glow.at(x,y),buckets[std::size_t(b.bucket)]);
     for (std::size_t i = 0; i < out.size(); ++i) put(out[i],p.still.px[i],1);
@@ -58,13 +58,15 @@ std::vector<Pixel> plain(const Canvas& c, const std::vector<float>& lamps, const
         for (int y = 0; y < s.h; ++y) for (int x = 0; x < s.w; ++x)
             if (Rect{0,0,p.rect.w,p.rect.h}.contains(x0+x,y0+y)) put(at(x0+x,y0+y),s.at(x,y),lamps[std::size_t(l.lamp)]);
     }
+    std::vector<Pixel> rounded;
     for (int y = 0; y < p.rect.h; ++y) for (int x = 0; x < p.rect.w; ++x) {
         const double d = (p.rect.w > p.rect.h ? x-hover.x : y-hover.y)/hover.scale;
-        const auto k = unsigned((1-(1-hoverOpacity(d))*hover.strength)*255+.5);
-        Pixel& q = at(x,y);
-        q = {multiply(q.b,k),multiply(q.g,k),multiply(q.r,k),multiply(q.a,k)};
+        const double k = lit(1-(1-hoverOpacity(d))*hover.strength);
+        const Exact q = at(x,y);
+        auto f = [&](double v) { return std::uint8_t(v*k+.5); };
+        rounded.push_back({f(q.b),f(q.g),f(q.r),f(q.a)});
     }
-    return out;
+    return rounded;
 }
 int difference(const std::vector<Pixel>& a, const std::vector<Pixel>& b) {
     int most = 0;
@@ -82,7 +84,8 @@ void frames(int w, int h) {
     values(lamps); values(buckets);
     Hover hover;
     CHECK(blender.draw(out,lamps,buckets,hover) == (Rect{0,0,w,h}));
-    CHECK(difference(out,plain(c,lamps,buckets,hover)) == 0);
+    CHECK(difference(out,plain(c,lamps,buckets,hover)) <= 1);
+    for (const Pixel q : out) CHECK(q.b <= q.a && q.g <= q.a && q.r <= q.a);
     CHECK(blender.draw(out,lamps,buckets,hover).empty());
     for (int n = 0; n < 60; ++n) {
         const auto before = out;
@@ -106,7 +109,7 @@ void frames(int w, int h) {
 }
 
 void small() {
-    // Fully transparent stays transparent, one lamp repaints one tile, faint steps of the glow do not repaint.
+    // Fully transparent stays transparent, one lamp repaints one block, faint steps of the glow do not repaint.
     Canvas c;
     c.sprites.push_back(Image(10,10));
     std::ranges::fill(c.sprites[0].px,Pixel{10,20,30,40});
@@ -123,9 +126,37 @@ void small() {
     b.draw(out,std::vector<float>{0},std::vector<float>{0.f},{});
     CHECK(std::ranges::all_of(out,[](Pixel q) { return !q.a && !q.r && !q.g && !q.b; }));
     b.draw(out,std::vector<float>{0},std::vector<float>{.5f},{});
-    CHECK(b.draw(out,std::vector<float>{1},std::vector<float>{.53f},{}) == (Rect{192,0,64,20}));
+    CHECK(b.draw(out,std::vector<float>{1},std::vector<float>{.53f},{}) == (Rect{192,0,32,16}));
     CHECK(out[5*640+200].r == 30 && out[5*640+199].a == 0);
-    CHECK(b.draw(out,std::vector<float>{1},std::vector<float>{.7f},{}) == (Rect{0,0,640,20}));
+    CHECK(b.draw(out,std::vector<float>{1},std::vector<float>{.7f},{}) == (Rect{0,0,32,16}));
+}
+
+// Steps too small to see are put off, but they must not add up, and a lamp that goes out leaves nothing.
+void drift() {
+    const Canvas c = random(300,80);
+    std::vector<float> lamps(40,.5f), buckets(c.panels[0].buckets.size(),.5f);
+    std::vector<Pixel> out(300*80);
+    Blender blender(c,0);
+    for (int n = 0; n < 100; ++n) {
+        for (std::size_t i = 0; i < 40; ++i) lamps[i] += float(i % 3)/600;
+        for (float& b : buckets) b -= 1/300.f;
+        blender.draw(out,lamps,buckets,{});
+        if (n % 5 == 0) CHECK(difference(out,plain(c,lamps,buckets,{})) <= 1);
+    }
+    Canvas dark;
+    dark.sprites.push_back(Image(8,8));
+    std::ranges::fill(dark.sprites[0].px,Pixel{40,40,40,40});
+    PanelCanvas p;
+    p.rect = {0,0,100,20};
+    p.still = p.glow = Image(100,20);
+    p.lamps.push_back({0,0,-1,50,5,0,0});
+    dark.panels.push_back(p);
+    Blender one(dark,0);
+    std::vector<Pixel> screen(100*20);
+    one.draw(screen,std::vector<float>{4/255.f},{},{});
+    CHECK(screen[5*100+50].a == 1);
+    CHECK(one.draw(screen,std::vector<float>{0},{},{}) == (Rect{32,0,32,16}));
+    CHECK(std::ranges::all_of(screen,[](Pixel q) { return !q.a && !q.r && !q.g && !q.b; }));
 }
 
 void hover() {
@@ -147,6 +178,7 @@ void hover() {
 int main() {
     hover();
     small();
+    drift();
     frames(700,90);
     frames(70,500);
     frames(333,41);

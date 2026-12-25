@@ -7,7 +7,7 @@ A photoreal garland along the edges of every display on Windows 11. Clicks, drag
 ## What it does
 
 - Six garlands and eight light modes from the Mac app. Three sizes, three speeds, brightness, a choice of edges.
-- Every display, only the main one, or the ones you choose, at the scale set in Windows.
+- One garland on every display, at the scale set in Windows. The settings are shared, and a new display gets its garland by itself.
 - An optional New Year sign at the top: marquee letters, neon or wire.
 - Hides on the display where an app is full screen, and while Zoom or Teams is in front. A call in a browser is not detected. Dims near the pointer.
 - Calmer light while you type. Glowrim sees only the time of the last input and whether the pointer moves, never the keys.

@@ -1,6 +1,5 @@
 #include "core/blend.hpp"
 #include <cmath>
-#include <tuple>
 #include <utility>
 #if defined(__SSE2__) || defined(_M_X64)
 #include <immintrin.h>
@@ -15,40 +14,40 @@
 
 namespace glow {
 namespace {
-constexpr int tileSize = 64;
+constexpr int blockWidth = 32, blockHeight = 16;
+// A block is drawn again when its layers together have moved by three quarters of a unit of 255.
+// Most lamps change on most frames, but far from a bulb its light is too faint to show that.
+constexpr int visibleStep = 191;
 std::uint8_t level(double v) { return std::uint8_t(std::clamp(v,0.,1.)*255+.5); }
 
-// Every operation rounds c*a/255 to the nearest number, like multiply() in models.hpp. The SSE2
-// and AVX2 paths do 4 and 8 pixels at a time and give the same bytes, tests/unit/blend.cpp compares them.
-Pixel scaled(Pixel p, unsigned k) { return {multiply(p.b,k),multiply(p.g,k),multiply(p.r,k),multiply(p.a,k)}; }
-Pixel over(Pixel p, Pixel q) {
-    const unsigned rest = 255u-p.a;
-    auto add = [&](unsigned a, unsigned b) { return std::uint8_t(std::min(255u,a+multiply(b,rest))); };
-    return {add(p.b,q.b),add(p.g,q.g),add(p.r,q.r),add(p.a,q.a)};
-}
-#ifdef GLOW_SSE2
-__m128i divide(__m128i x) { // rounded x / 255 for 16-bit lanes
-    x = _mm_add_epi16(x,_mm_set1_epi16(128));
-    return _mm_srli_epi16(_mm_add_epi16(x,_mm_srli_epi16(x,8)),8);
-}
-__m128i scaled(__m128i p, __m128i k) {
-    const __m128i zero = _mm_setzero_si128();
-    return _mm_packus_epi16(divide(_mm_mullo_epi16(_mm_unpacklo_epi8(p,zero),k)),
-                            divide(_mm_mullo_epi16(_mm_unpackhi_epi8(p,zero),k)));
-}
-__m128i over(__m128i p, __m128i q) {
-    const __m128i zero = _mm_setzero_si128(), full = _mm_set1_epi16(255);
-    auto rest = [&](__m128i half) {
-        const __m128i a = _mm_shufflehi_epi16(_mm_shufflelo_epi16(half,0xFF),0xFF);
-        return _mm_sub_epi16(full,a);
-    };
-    const __m128i lo = divide(_mm_mullo_epi16(_mm_unpacklo_epi8(q,zero),rest(_mm_unpacklo_epi8(p,zero))));
-    const __m128i hi = divide(_mm_mullo_epi16(_mm_unpackhi_epi8(q,zero),rest(_mm_unpackhi_epi8(p,zero))));
-    return _mm_adds_epu8(p,_mm_packus_epi16(lo,hi));
-}
-__m128i load(const Pixel* p) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(p)); }
-void store(Pixel* p, __m128i v) { _mm_storeu_si128(reinterpret_cast<__m128i*>(p),v); }
+// Layers are put together in 16 bits per channel, 65535 is one, and rounded to 8 bits once at the end.
+// The scalar, SSE2 and AVX2 paths give the same bytes.
+using Wide = std::uint16_t;
+constexpr int stride = (blockWidth+4)*4; // rows of a layer may end 3 zero pixels behind the block
+constexpr unsigned high(unsigned a, unsigned b) { return a*b >> 16; }
 
+// Kernels: a layer times k over the sum. Its rows are w pixels long, a multiple of 4.
+#ifdef GLOW_SSE2
+void overSse2(Wide* q, const Pixel* p, unsigned k, int w, int h) {
+    const __m128i m = _mm_set1_epi16(short(k));
+    for (; h > 0; --h, q += stride, p += w) for (int x = 0; x < w; x += 2) {
+        const auto to = reinterpret_cast<__m128i*>(q+4*x);
+        __m128i v = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p+x));
+        v = _mm_mulhi_epu16(_mm_unpacklo_epi8(v,v),m);
+        const __m128i a = _mm_shufflehi_epi16(_mm_shufflelo_epi16(v,0xFF),0xFF), under = _mm_loadu_si128(to);
+        _mm_storeu_si128(to,_mm_adds_epu16(_mm_sub_epi16(under,_mm_mulhi_epu16(under,a)),v));
+    }
+}
+void finishSse2(Pixel* to, const Wide* q, int n) {
+    const __m128i half = _mm_set1_epi16(128);
+    for (int i = 0; i < n; i += 4) {
+        __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(q+4*i));
+        __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(q+4*i+8));
+        a = _mm_srli_epi16(_mm_add_epi16(_mm_sub_epi16(a,_mm_srli_epi16(a,8)),half),8);
+        b = _mm_srli_epi16(_mm_add_epi16(_mm_sub_epi16(b,_mm_srli_epi16(b,8)),half),8);
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(to+i),_mm_packus_epi16(a,b));
+    }
+}
 // Every processor on the Windows 11 list has AVX2, but Windows also starts on older ones.
 bool wideRegisters() {
 #ifdef _MSC_VER
@@ -64,60 +63,46 @@ bool wideRegisters() {
     return __builtin_cpu_supports("avx2");
 #endif
 }
-const bool avx2 = wideRegisters();
 
-// The same as over(scaled(p,k),q) without packing in between. Returns the number of pixels done.
-GLOW_AVX2 int rowOver8(Pixel* q, const Pixel* p, unsigned k, int n) {
-    const __m256i zero = _mm256_setzero_si256(), half = _mm256_set1_epi16(128), full = _mm256_set1_epi16(255);
+GLOW_AVX2 void overAvx2(Wide* q, const Pixel* p, unsigned k, int w, int h) {
     const __m256i m = _mm256_set1_epi16(short(k));
-    const __m256i alpha = _mm256_setr_epi8(6,-1,6,-1,6,-1,6,-1,14,-1,14,-1,14,-1,14,-1,6,-1,6,-1,6,-1,6,-1,14,-1,14,-1,14,-1,14,-1);
-    int i = 0;
-    for (; i+8 <= n; i += 8) {
-        const __m256i a = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(p+i));
-        const __m256i b = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q+i));
-        __m256i lo = _mm256_add_epi16(_mm256_mullo_epi16(_mm256_unpacklo_epi8(a,zero),m),half);
-        __m256i hi = _mm256_add_epi16(_mm256_mullo_epi16(_mm256_unpackhi_epi8(a,zero),m),half);
-        lo = _mm256_srli_epi16(_mm256_add_epi16(lo,_mm256_srli_epi16(lo,8)),8);
-        hi = _mm256_srli_epi16(_mm256_add_epi16(hi,_mm256_srli_epi16(hi,8)),8);
-        __m256i u = _mm256_mullo_epi16(_mm256_unpacklo_epi8(b,zero),_mm256_sub_epi16(full,_mm256_shuffle_epi8(lo,alpha)));
-        __m256i v = _mm256_mullo_epi16(_mm256_unpackhi_epi8(b,zero),_mm256_sub_epi16(full,_mm256_shuffle_epi8(hi,alpha)));
-        u = _mm256_add_epi16(u,half);
-        v = _mm256_add_epi16(v,half);
-        u = _mm256_add_epi16(lo,_mm256_srli_epi16(_mm256_add_epi16(u,_mm256_srli_epi16(u,8)),8));
-        v = _mm256_add_epi16(hi,_mm256_srli_epi16(_mm256_add_epi16(v,_mm256_srli_epi16(v,8)),8));
-        _mm256_storeu_si256(reinterpret_cast<__m256i*>(q+i),_mm256_packus_epi16(u,v));
+    const __m256i twice = _mm256_setr_epi8(0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15);
+    const __m256i alpha = _mm256_setr_epi8(6,7,6,7,6,7,6,7,14,15,14,15,14,15,14,15,6,7,6,7,6,7,6,7,14,15,14,15,14,15,14,15);
+    for (; h > 0; --h, q += stride, p += w) for (int x = 0; x < w; x += 4) {
+        const __m256i four = _mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+x)));
+        const __m256i v = _mm256_mulhi_epu16(_mm256_shuffle_epi8(four,twice),m);
+        const auto to = reinterpret_cast<__m256i*>(q+4*x);
+        const __m256i under = _mm256_loadu_si256(to);
+        const __m256i left = _mm256_sub_epi16(under,_mm256_mulhi_epu16(under,_mm256_shuffle_epi8(v,alpha)));
+        _mm256_storeu_si256(to,_mm256_adds_epu16(left,v));
     }
-    return i;
+}
+GLOW_AVX2 void finishAvx2(Pixel* to, const Wide* q, int n) {
+    const __m256i half = _mm256_set1_epi16(128);
+    for (int i = 0; i < n; i += 8) {
+        __m256i a = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q+4*i));
+        __m256i b = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(q+4*i+16));
+        a = _mm256_srli_epi16(_mm256_add_epi16(_mm256_sub_epi16(a,_mm256_srli_epi16(a,8)),half),8);
+        b = _mm256_srli_epi16(_mm256_add_epi16(_mm256_sub_epi16(b,_mm256_srli_epi16(b,8)),half),8);
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(to+i),_mm256_permute4x64_epi64(_mm256_packus_epi16(a,b),0xD8));
+    }
+}
+const bool avx2 = wideRegisters();
+const auto over = avx2 ? overAvx2 : overSse2;
+const auto finish = avx2 ? finishAvx2 : finishSse2;
+#else
+std::uint8_t narrow(unsigned v) { return std::uint8_t((v-(v >> 8)+128) >> 8); } // rounded v / 257
+void over(Wide* q, const Pixel* p, unsigned k, int w, int h) {
+    for (; h > 0; --h, q += stride, p += w) for (int x = 0; x < w; ++x) {
+        const unsigned a = high(p[x].a*257u,k);
+        const auto put = [&](Wide& to, unsigned v) { to = Wide(std::min(65535u,to-high(to,a)+high(v*257u,k))); };
+        put(q[4*x],p[x].b); put(q[4*x+1],p[x].g); put(q[4*x+2],p[x].r); put(q[4*x+3],p[x].a);
+    }
+}
+void finish(Pixel* to, const Wide* q, int n) {
+    for (int i = 0; i < n; ++i) to[i] = {narrow(q[4*i]),narrow(q[4*i+1]),narrow(q[4*i+2]),narrow(q[4*i+3])};
 }
 #endif
-
-// q = top over glow * k
-void rowGround(Pixel* q, const Pixel* top, const Pixel* glow, unsigned k, int n) {
-    int i = 0;
-#ifdef GLOW_SSE2
-    const __m128i m = _mm_set1_epi16(short(k));
-    for (; i+4 <= n; i += 4) store(q+i,over(load(top+i),scaled(load(glow+i),m)));
-#endif
-    for (; i < n; ++i) q[i] = over(top[i],scaled(glow[i],k));
-}
-// q = p * k over q
-void rowOver(Pixel* q, const Pixel* p, unsigned k, int n) {
-    int i = 0;
-#ifdef GLOW_SSE2
-    if (avx2) i = rowOver8(q,p,k,n);
-    const __m128i m = _mm_set1_epi16(short(k));
-    for (; i+4 <= n; i += 4) store(q+i,over(scaled(load(p+i),m),load(q+i)));
-#endif
-    for (; i < n; ++i) q[i] = over(scaled(p[i],k),q[i]);
-}
-void rowScale(Pixel* q, unsigned k, int n) {
-    int i = 0;
-#ifdef GLOW_SSE2
-    const __m128i m = _mm_set1_epi16(short(k));
-    for (; i+4 <= n; i += 4) store(q+i,scaled(load(q+i),m));
-#endif
-    for (; i < n; ++i) q[i] = scaled(q[i],k);
-}
 }
 double hoverOpacity(double d) {
     d = std::abs(d);
@@ -132,99 +117,121 @@ double HoverFade::update(bool close, double t) {
     return value_;
 }
 
-Blender::Blender(const Canvas& canvas, int panel) : canvas_(&canvas), panel_(panel) {
+Blender::Blender(const Canvas& canvas, int panel) {
     const PanelCanvas& p = canvas.panels[std::size_t(panel)];
+    size_ = {0,0,p.rect.w,p.rect.h};
+    for (const BucketDraw& b : p.buckets) bucketOf_.push_back(b.bucket);
+    for (const LampDraw& l : p.lamps) lampOf_.push_back(l.lamp);
     alongX_ = p.rect.w > p.rect.h;
-    const int length = alongX_ ? p.rect.w : p.rect.h;
-    for (int at = 0; at < length; at += tileSize) {
-        const int n = std::min(tileSize,length-at);
-        tiles_.push_back({alongX_ ? Rect{at,0,n,p.rect.h} : Rect{0,at,p.rect.w,n},{},{}});
+    const int needles = int(p.buckets.size()), columns = (p.rect.w+blockWidth-1)/blockWidth;
+    levels_.resize(p.buckets.size()+1+p.lamps.size());
+    levels_[std::size_t(needles)] = 255;
+    for (int y = 0; y < p.rect.h; y += blockHeight) for (int x = 0; x < p.rect.w; x += blockWidth)
+        blocks_.push_back({{x,y,std::min(blockWidth,p.rect.w-x),std::min(blockHeight,p.rect.h-y)},0,0});
+    // Drawing order: all embers, then all cores.
+    struct Sprite { const Image* image; int x, y, source; };
+    std::vector<std::vector<Sprite>> sprites(blocks_.size());
+    std::size_t area = 2*p.still.px.size();
+    for (bool core : {false,true}) for (std::size_t i = 0; i < p.lamps.size(); ++i) {
+        const LampDraw& l = p.lamps[i];
+        const int id = core ? l.core : l.ember;
+        if (id < 0) continue;
+        const Image& image = canvas.sprites[std::size_t(id)];
+        const int x = core ? l.coreX : l.emberX, y = core ? l.coreY : l.emberY;
+        const Rect r = intersect({x,y,image.w,image.h},size_);
+        if (r.empty()) continue;
+        area += std::size_t(r.w)*std::size_t(r.h);
+        for (int row = r.y/blockHeight; row <= (r.bottom()-1)/blockHeight; ++row)
+            for (int column = r.x/blockWidth; column <= (r.right()-1)/blockWidth; ++column)
+                sprites[std::size_t(row*columns+column)].push_back({&image,x,y,needles+1+int(i)});
     }
-    lampLevel_.resize(p.lamps.size());
-    bucketLevel_.resize(p.buckets.size());
-    for (const BucketDraw& b : p.buckets) {
-        int peak = 1;
-        for (int y = b.rect.y; y < b.rect.bottom(); ++y) for (int x = b.rect.x; x < b.rect.right(); ++x)
-            peak = std::max(peak,int(p.glow.at(x,y).a));
-        bucketPeak_.push_back(peak);
+    pixels_.reserve(area);
+    for (std::size_t i = 0; i < blocks_.size(); ++i) {
+        Block& block = blocks_[i];
+        block.first = layers_.size();
+        for (std::size_t b = 0; b < p.buckets.size(); ++b)
+            if (const Rect r = intersect(p.buckets[b].rect,block.rect); !r.empty())
+                add(p.glow,0,0,r,int(b),&p.still);
+        add(p.still,0,0,block.rect,needles);
+        for (const Sprite& s : sprites[i]) add(*s.image,s.x,s.y,block.rect,s.source);
+        block.last = layers_.size();
     }
-    for (Tile& tile : tiles_) {
-        for (std::size_t i = 0; i < p.buckets.size(); ++i)
-            if (!intersect(p.buckets[i].rect,tile.rect).empty()) tile.buckets.push_back(int(i));
-        // Drawing order: all embers, then all cores.
-        for (bool core : {false,true}) for (std::size_t i = 0; i < p.lamps.size(); ++i) {
-            const LampDraw& l = p.lamps[i];
-            const int id = core ? l.core : l.ember;
-            if (id < 0) continue;
-            const Image& image = canvas.sprites[std::size_t(id)];
-            const int x = core ? l.coreX : l.emberX, y = core ? l.coreY : l.emberY;
-            if (!intersect({x,y,image.w,image.h},tile.rect).empty()) tile.sprites.push_back({&image,x,y,int(i)});
+    layers_.shrink_to_fit();
+}
+
+// Copies what is visible of the image inside the part. Pixels under an opaque cover are not.
+void Blender::add(const Image& image, int x, int y, const Rect& part, int source, const Image* cover) {
+    const Rect r = intersect({x,y,image.w,image.h},part);
+    const auto visible = [&](int u, int v) { return cover && cover->at(u,v).a == 255 ? Pixel{} : image.at(u-x,v-y); };
+    int left = r.right(), top = r.bottom(), right = r.x, bottom = r.y, peak = 0;
+    for (int v = r.y; v < r.bottom(); ++v) for (int u = r.x; u < r.right(); ++u) {
+        const Pixel p = visible(u,v);
+        const int most = std::max({p.b,p.g,p.r,p.a});
+        if (!most) continue;
+        peak = std::max(peak,most);
+        left = std::min(left,u); right = std::max(right,u+1);
+        top = std::min(top,v); bottom = v+1;
+    }
+    if (!peak) return;
+    const int w = (right-left+3)/4*4;
+    layers_.push_back({std::uint32_t(pixels_.size()),source,std::uint8_t(left%blockWidth),std::uint8_t(top%blockHeight),
+        std::uint8_t(w),std::uint8_t(bottom-top),std::uint8_t(peak)});
+    for (int v = top; v < bottom; ++v) for (int u = left; u < left+w; ++u) pixels_.push_back(u < right ? visible(u,v) : Pixel{});
+}
+
+void Blender::paint(std::span<Pixel> out, Block& block, const Hover& hover) {
+    alignas(32) Wide sum[blockHeight*stride]{};
+    for (std::size_t i = block.first; i < block.last; ++i) {
+        Layer& l = layers_[i];
+        l.drawn = levels_[std::size_t(l.source)];
+        if (l.drawn) over(sum+l.y*stride+l.x*4,pixels_.data()+l.at,l.drawn*257u,l.w,l.h);
+    }
+    const Rect& r = block.rect;
+    if (hover.strength > 0) {
+        const auto opacity = [&](double d) { return level(1-(1-hoverOpacity(d/hover.scale))*hover.strength)*257u; };
+        unsigned column[blockWidth]{};
+        for (int x = 0; x < r.w; ++x) column[x] = opacity(r.x+x-hover.x);
+        for (int y = 0; y < r.h; ++y) {
+            const unsigned row = alongX_ ? 0 : opacity(r.y+y-hover.y);
+            for (int x = 0; x < r.w; ++x) {
+                const unsigned k = alongX_ ? column[x] : row;
+                if (k < 65535) for (int c = 0; c < 4; ++c) sum[y*stride+x*4+c] = Wide(high(sum[y*stride+x*4+c],k));
+            }
         }
     }
-}
-
-void Blender::mark(const Rect& r) {
-    const int from = alongX_ ? r.x : r.y, to = alongX_ ? r.right() : r.bottom();
-    if (to <= 0) return;
-    for (int i = std::max(0,from/tileSize); i <= (to-1)/tileSize && i < int(tiles_.size()); ++i) tiles_[std::size_t(i)].dirty = true;
-}
-
-void Blender::paint(std::span<Pixel> out, const Tile& tile, const Hover& hover) const {
-    const PanelCanvas& p = canvas_->panels[std::size_t(panel_)];
-    const Rect& t = tile.rect;
-    const auto at = [&](int x, int y) { return out.data()+std::size_t(y)*std::size_t(p.rect.w)+std::size_t(x); };
-    for (int y = t.y; y < t.bottom(); ++y) std::copy_n(&p.still.at(t.x,y),t.w,at(t.x,y));
-    for (int b : tile.buckets) {
-        const Rect r = intersect(p.buckets[std::size_t(b)].rect,t);
-        const unsigned k = bucketLevel_[std::size_t(b)];
-        for (int y = r.y; y < r.bottom(); ++y) rowGround(at(r.x,y),&p.still.at(r.x,y),&p.glow.at(r.x,y),k,r.w);
-    }
-    for (const Sprite& s : tile.sprites) {
-        const unsigned k = lampLevel_[std::size_t(s.draw)];
-        if (!k) continue;
-        const Rect r = intersect({s.x,s.y,s.image->w,s.image->h},t);
-        for (int y = r.y; y < r.bottom(); ++y) rowOver(at(r.x,y),&s.image->at(r.x-s.x,y-s.y),k,r.w);
-    }
-    if (hover.strength <= 0) return;
-    const auto opacity = [&](double d) { return unsigned(level(1-(1-hoverOpacity(d/hover.scale))*hover.strength)); };
-    if (alongX_) for (int x = t.x; x < t.right(); ++x) {
-        const unsigned k = opacity(x-hover.x);
-        if (k < 255) for (int y = t.y; y < t.bottom(); ++y) *at(x,y) = scaled(*at(x,y),k);
-    } else for (int y = t.y; y < t.bottom(); ++y) {
-        const unsigned k = opacity(y-hover.y);
-        if (k < 255) rowScale(at(t.x,y),k,t.w);
+    for (int y = 0; y < r.h; ++y) {
+        Pixel* to = out.data()+std::size_t(r.y+y)*std::size_t(size_.w)+std::size_t(r.x);
+        if (r.w == blockWidth) { finish(to,sum+y*stride,blockWidth); continue; }
+        Pixel row[blockWidth]; // the kernel would write behind the edge of the panel
+        finish(row,sum+y*stride,blockWidth);
+        std::copy_n(row,r.w,to);
     }
 }
 
 Rect Blender::draw(std::span<Pixel> out, std::span<const float> lamps, std::span<const float> buckets, const Hover& hover) {
-    const PanelCanvas& p = canvas_->panels[std::size_t(panel_)];
-    for (std::size_t i = 0; i < p.buckets.size(); ++i) {
-        const std::uint8_t v = level(buckets[std::size_t(p.buckets[i].bucket)]);
-        // The glow is faint: its alpha stays below 30, so most steps change no pixel by a whole unit.
-        if (!full_ && v != 0 && std::abs(v-bucketLevel_[i])*bucketPeak_[i] < 255) continue;
-        if (v != bucketLevel_[i]) mark(p.buckets[i].rect);
-        bucketLevel_[i] = v;
-    }
-    for (std::size_t i = 0; i < p.lamps.size(); ++i) {
-        const LampDraw& l = p.lamps[i];
-        const std::uint8_t v = level(lamps[std::size_t(l.lamp)]);
-        if (v == lampLevel_[i]) continue;
-        lampLevel_[i] = v;
-        for (auto [id,x,y] : {std::tuple{l.ember,l.emberX,l.emberY},{l.core,l.coreX,l.coreY}}) if (id >= 0) {
-            const Image& image = canvas_->sprites[std::size_t(id)];
-            mark(intersect({x,y,image.w,image.h},{0,0,p.rect.w,p.rect.h}));
-        }
-    }
+    for (std::size_t i = 0; i < bucketOf_.size(); ++i) levels_[i] = level(buckets[std::size_t(bucketOf_[i])]);
+    for (std::size_t i = 0; i < lampOf_.size(); ++i) levels_[bucketOf_.size()+1+i] = level(lamps[std::size_t(lampOf_[i])]);
     if (hover != lastHover_) for (const Hover* h : {&std::as_const(lastHover_),&hover}) if (h->strength > 0) {
-        const int reach = int(std::ceil(150*h->scale))+1, center = int(alongX_ ? h->x : h->y);
-        mark(alongX_ ? Rect{center-reach,0,2*reach,p.rect.h} : Rect{0,center-reach,p.rect.w,2*reach});
+        const double reach = 150*h->scale+1, center = alongX_ ? h->x : h->y;
+        for (Block& b : blocks_) {
+            const int from = alongX_ ? b.rect.x : b.rect.y, to = alongX_ ? b.rect.right() : b.rect.bottom();
+            if (from < center+reach && to > center-reach) b.dirty = true;
+        }
     }
     lastHover_ = hover;
     Rect changed;
-    for (Tile& tile : tiles_) if (tile.dirty || full_) {
-        paint(out,tile,hover);
-        changed = unite(changed,tile.rect);
-        tile.dirty = false;
+    for (Block& b : blocks_) {
+        int moved = full_ || b.dirty ? visibleStep : 0;
+        for (std::size_t i = b.first; i < b.last && moved < visibleStep; ++i) {
+            const Layer& l = layers_[i];
+            const int now = levels_[std::size_t(l.source)];
+            // A lamp that goes out leaves nothing behind.
+            moved += !now && l.drawn ? visibleStep : std::abs(now-l.drawn)*l.peak;
+        }
+        if (moved < visibleStep) continue;
+        paint(out,b,hover);
+        changed = unite(changed,b.rect);
+        b.dirty = false;
     }
     full_ = false;
     return changed;

@@ -22,7 +22,7 @@ private:
 
 class Blender {
 public:
-    // The canvas must outlive the blender. Panel is an index in Canvas::panels.
+    // Panel is an index in Canvas::panels. The pictures are not needed afterwards.
     Blender(const Canvas& canvas, int panel);
     // Draws into out (panel width x height, premultiplied BGRA, top-down, no padding) and returns the
     // changed rectangle, empty when nothing changed. Only the changed parts are drawn, so out must keep
@@ -32,17 +32,26 @@ public:
     // The next draw repaints the whole panel.
     void invalidate() { full_ = true; }
 private:
-    const Canvas* canvas_;
-    int panel_;
-    // The panel is cut into tiles along its longer side. A tile is drawn again as a whole.
-    struct Sprite { const Image* image; int x, y, draw; }; // draw is an index in PanelCanvas::lamps
-    struct Tile { Rect rect; std::vector<int> buckets; std::vector<Sprite> sprites; bool dirty = true; };
-    void mark(const Rect& r);
-    void paint(std::span<Pixel> out, const Tile& tile, const Hover& hover) const;
+    Rect size_;                         // of the panel, from 0, 0
+    std::vector<int> bucketOf_, lampOf_; // PanelCanvas to the arrays of draw()
+    std::vector<Pixel> pixels_;
+    // The panel is cut into blocks. A block is a stack of layers: glow, needles, embers, cores.
+    // The visible part of every layer is copied to pixels_ in drawing order: at 4K the pictures take
+    // tens of megabytes, more than a processor cache, and memory is read fast only in a row.
+    struct Layer {
+        std::uint32_t at;          // in pixels_, w * h pixels
+        int source;                // index in levels_
+        std::uint8_t x, y, w, h;   // inside the block, w is a multiple of 4
+        std::uint8_t peak;         // its largest channel
+        std::uint8_t drawn = 0;    // level on the screen now
+    };
+    struct Block { Rect rect; std::size_t first, last; bool dirty = true; }; // range in layers_
+    void add(const Image& image, int x, int y, const Rect& part, int source, const Image* cover = nullptr);
+    void paint(std::span<Pixel> out, Block& block, const Hover& hover);
     bool full_ = true, alongX_ = true;
-    std::vector<Tile> tiles_;
-    std::vector<std::uint8_t> lampLevel_, bucketLevel_; // last drawn, indexed like PanelCanvas
-    std::vector<int> bucketPeak_; // largest alpha of the glow in the bucket
+    std::vector<Layer> layers_;
+    std::vector<Block> blocks_;
+    std::vector<std::uint8_t> levels_; // glow, then the constant 255 of the needles, then lamps
     Hover lastHover_;
 };
 }
