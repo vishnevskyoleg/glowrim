@@ -81,10 +81,18 @@ struct Copy {
         let pids = running.map(\.copy.pid)
         if wait(pids, seconds: 4) { return true }
         running.forEach { if alive($0.copy.pid) { _ = $0.app.forceTerminate() } }
-        return wait(pids, seconds: 2)
+        // Остаемся в любом случае. Другая уже уступила или снята; выйти и этой значит не оставить ни одной.
+        _ = wait(pids, seconds: 2)
+        return true
     }
 
-    private static func alive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
+    /// Завершенный процесс, который родитель еще не забрал, отвечает на kill, поэтому смотрим его состояние.
+    private static func alive(_ pid: pid_t) -> Bool {
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return false }
+        return Int32(info.kp_proc.p_stat) != SZOMB
+    }
     private static func wait(_ pids: [pid_t], seconds: Double) -> Bool {
         let end = Date().addingTimeInterval(seconds)
         while pids.contains(where: alive) {
