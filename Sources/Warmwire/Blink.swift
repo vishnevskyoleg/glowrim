@@ -32,15 +32,15 @@ enum Blink {
         // точки стоят ровно по периоду: последняя совпадает с первой, цикл не растягивается и не дергается
         let every = max(1, Int(240 / rate)), points = max(2, Int((period * 240 / Double(every)).rounded()))
         let n = points * every, dt = period / Double(n)
+        let up = 1 - exp(-dt / attack), down = 1 - exp(-dt / decay)
         var L = target(0)
         var out: [Float] = []
         out.reserveCapacity(points + 1)
         for pass in 0..<2 {                       // второй проход — цикл замыкается без скачка
             for i in 0..<n {
                 let T = target(Double(i) * dt)
-                let tau = T > L ? attack : decay
-                L += (T - L) * (1 - exp(-dt / tau))
-                if pass == 1, i % every == 0 { out.append(Float(pow(max(0, L), power))) }
+                L += (T - L) * (T > L ? up : down)
+                if pass == 1, i % every == 0 { out.append(Float(power == 1 ? L : pow(max(0, L), power))) }
             }
         }
         out.append(out[0])
