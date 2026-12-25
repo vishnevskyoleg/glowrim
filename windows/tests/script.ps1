@@ -55,7 +55,7 @@ $jobs = foreach ($name in $cases.Keys) {
         [IO.File]::WriteAllLines("$dir/SHA256SUMS.txt", [string[]]$sums)
         if ($name -eq 'tampered') { [IO.File]::WriteAllText("$dir/Glowrim.exe", 'x') }
         $quoted = "$dir/test/Test.ps1".Replace("'", "''")
-        # В 5.1 строгий режим ругается на .Count у одиночных объектов, у коллеги его нет.
+        # В 5.1 строгий режим ругается на .Count у одиночных объектов, в самом Test.ps1 его нет.
         $strict = if ($old) { '' } else { 'Set-StrictMode -Version 2; ' }
         $i = New-Object Diagnostics.ProcessStartInfo $shell
         foreach ($a in '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', "$strict& '$quoted' -Agent; exit `$LASTEXITCODE") { $i.ArgumentList.Add($a) }

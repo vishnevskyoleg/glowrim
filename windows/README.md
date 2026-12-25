@@ -9,7 +9,7 @@ A spruce branch with warm bulbs in the top left corner of the main display. Clic
 - One branch, 512 × 224 physical pixels, always on top.
 - Clicks, drags and scrolling go to the window underneath. The branch never takes focus.
 - Steady or twinkling light, 15 frames a second by design. No drawing while hidden.
-- A tray icon with Steady, Twinkle, Hide and Exit.
+- A tray icon with Steady, Twinkle, Hide and Exit. Windows 11 may keep it under the arrow next to the clock.
 - No network, no settings file, no administrator rights, no autostart.
 
 ## What is missing
@@ -38,4 +38,4 @@ The app appears in `windows/build/msvc/Release/Glowrim.exe`. The images come fro
 
 ## License
 
-Everything in `windows/` is under the [PolyForm Noncommercial License 1.0.0](LICENSE), whatever license the rest of the repository carries. See [NOTICE](NOTICE), the [artwork license](package/license/LICENSE-ART.md), [commercial use](package/license/COMMERCIAL.md) and [name rules](package/license/TRADEMARKS.md).
+Everything in `windows/` is under the [PolyForm Noncommercial License 1.0.0](LICENSE), in every version starting with 0.1.2. See [NOTICE](NOTICE), the [artwork license](package/license/LICENSE-ART.md), [commercial use](package/license/COMMERCIAL.md) and [name rules](package/license/TRADEMARKS.md).

@@ -1,6 +1,6 @@
 # Garland artwork license
 
-Applies to Glowrim 1.0.1 and later. Artwork by Oleg Vishnevsky, 2026. To the extent the law gives rights in the Artwork, they are reserved, except as granted below.
+Applies to Glowrim for Mac 1.0.1 and later and to every version of Glowrim for Windows, starting with 0.1.2. Artwork by Oleg Vishnevsky, 2026. To the extent the law gives rights in the Artwork, they are reserved, except as granted below.
 
 "Artwork" means the garland images and everything derived from them: `assets-src/` (close-up source images), the prepared sprites, thumbnails and signs in `Sources/*/Resources/` (`*.png`, `*.jpg`), the app icon `AppIcon.icns`, and the screenshots, GIFs and videos in `docs/` and the press kit.
 

@@ -80,6 +80,13 @@ jobs:
         timeout-minutes: 5
         run: powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/desktop.ps1 -Package windows/build/package -Out out/desktop
 
+      # Real mouse clicks on the tray icon, its overflow arrow and the menu.
+      - name: Tray icon and menu on the runner desktop
+        id: tray
+        if: always() && steps.desktop.outcome != 'skipped'
+        timeout-minutes: 5
+        run: ./windows/tests/tray.ps1 -Exe windows/build/msvc/Release/Glowrim.exe -Out out/tray
+
       - name: Collect the build
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -90,11 +97,14 @@ jobs:
           $exe = Get-Item out/app/Glowrim.exe
           $hash = (Get-FileHash $exe).Hash.ToLower()
           "$hash  Glowrim.exe" | Set-Content out/app/SHA256SUMS.txt
-          "### Glowrim.exe`n`n$($exe.Length) bytes, SHA-256 ``$hash``. Unsigned.`n`nDesktop step: ${{ steps.desktop.outcome }}, for information only.`n" >> $env:GITHUB_STEP_SUMMARY
+          "### Glowrim.exe`n`n$($exe.Length) bytes, SHA-256 ``$hash``. Unsigned.`n`nDesktop step: ${{ steps.desktop.outcome }}, for information only. Tray menu: ${{ steps.tray.outcome }}.`n" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Desktop results in the summary
         if: always()
-        run: if (Test-Path out/desktop/desktop.md) { Get-Content out/desktop/desktop.md >> $env:GITHUB_STEP_SUMMARY }
+        run: |
+          foreach ($f in 'out/desktop/desktop.md', 'out/tray/tray.md') {
+            if (Test-Path $f) { Get-Content $f >> $env:GITHUB_STEP_SUMMARY; '' >> $env:GITHUB_STEP_SUMMARY }
+          }
 
       - name: Upload the build and pictures
         if: always()

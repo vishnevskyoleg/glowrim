@@ -1,5 +1,5 @@
 ﻿# Короткий прогон настоящего Harness.cs без человека: окно, снимок, клики, команды, выход.
-# Нужен рабочий стол Windows. Только Windows PowerShell 5.1, как у коллеги:
+# Нужен рабочий стол Windows. Только Windows PowerShell 5.1, как на обычном ПК:
 # powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/desktop.ps1 -Package <распакованный архив> -Out <папка>
 # -CompileOnly собирает Harness и выходит. Сервер GitHub не заменяет обычный ПК: результат справочный.
 param([string]$Package, [string]$Out, [switch]$CompileOnly)
