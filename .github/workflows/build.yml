@@ -1,14 +1,14 @@
-# Builds the app on every pull request and push to main or mac-next. Signing, notarization and release uploads on v* tags
+# Builds the app on every pull request and push to main. Signing, notarization and release uploads on v* tags
 # come after a Developer ID (secrets: p12 certificate and an App Store Connect API key).
 name: Build
 on:
   pull_request:
   push:
-    branches: [main, mac-next]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: mac-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:

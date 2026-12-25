@@ -25,6 +25,7 @@ enum Fake {
 
 /// Искусственные экраны сами должны быть верными: на них держатся остальные проверки.
 func supportChecks() {
+    Check.ok("настройки проверок отдельно от установленного Glowrim", Bundle.main.bundleIdentifier?.hasPrefix("com.glowrim.selfcheck.") == true)
     Check.group("Искусственные экраны")
     let plain = Fake.display("A", x: -1920, y: 100, 1920, 1080, scale: 1, dock: 70)
     Check.equal("строка меню 25 pt сверху", plain.frame.maxY - plain.visibleFrame.maxY, 25)
