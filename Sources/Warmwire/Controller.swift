@@ -12,10 +12,11 @@ final class GarlandController {
     var powerSource: CFRunLoopSource?
     var eco = false
     private var ignitePending = true
-    private var shuffleTimer: Timer?, hiddenTimer: Timer?, topTimer: Timer?
+    private var shuffleTimer: Timer?, hiddenTimer: Timer?
     private var shuffleIndex = Int.random(in: 0..<6)
     var onBatteryLow: (() -> Void)?
-    private(set) var mouseMonitor: Any?
+    /// Видимость: сон, блокировка, опрос окон, слежение за указателем (Visibility.swift).
+    let watch = VisibilityWatch()
 
     /// Режим съемки (⌃⌥⌘R, только с ключом запуска -testReplay YES): заново проиграть зажигание волной — чистый кадр для ролика.
     func replayIgnition() {
@@ -45,7 +46,7 @@ final class GarlandController {
         // склейка: при подключении монитора уведомления идут пачкой — пересобираем один раз через 300 мс
         nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.screenWork?.cancel()
-            let w = DispatchWorkItem { self?.rebuild() }
+            let w = DispatchWorkItem { self?.screenWork = nil; self?.rebuild() }
             self?.screenWork = w
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
         }
@@ -55,13 +56,6 @@ final class GarlandController {
         observeWorkspace()
         observePower()
         eco = GarlandController.computeEco()
-        // Полупрозрачность под указателем: глобальный монитор движения мыши (только чтение, клики не перехватываются).
-        let handler: (NSEvent) -> Void = { [weak self] _ in self?.mouseMoved(NSEvent.mouseLocation) }
-        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: handler)
-        NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { e in handler(e); return e }
-
-        topTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.checkTopWindow(); self?.checkTyping() }
-        topTimer?.tolerance = 0.5
         shuffleTimer = Timer.scheduledTimer(withTimeInterval: 240, repeats: true) { [weak self] _ in
             guard let self, self.settings.mode == .shuffle else { return }
             self.shuffleIndex += 1
@@ -82,7 +76,7 @@ final class GarlandController {
     /// Полупрозрачен только участок ~300 pt около указателя; возвращается через 0,6 с после ухода.
     private static let noHover = UserDefaults.standard.bool(forKey: "testNoHover")   // кадры для пресс-кита
 
-    private func mouseMoved(_ p: NSPoint) {
+    func mouseMoved(_ p: NSPoint) {
         if Self.noHover { return }
         for s in screens where !s.suppressed {
             for (panel, r) in s.hoverRects {
@@ -124,7 +118,7 @@ final class GarlandController {
     func rebuild() {
         // Пересборка без гашения: новые окна показываются сразу, старые закрываются после.
         let old = screens
-        let wasVisible = old.contains { !$0.suppressed }
+        let shown = Set(old.filter { !$0.suppressed }.map(\.display.id))
         let first = old.isEmpty
         screens.removeAll()
         let pieces = assets.pieces(for: settings.effectiveModel)
@@ -136,11 +130,13 @@ final class GarlandController {
         dockKey = currentDockKey()
         builtKey = buildKey
         appliedKey = ""
-        if !first && wasVisible {
-            // применить мигание и показать новые окна мгновенно, затем убрать старые
+        if !first {
+            // Применить мигание и показать новые окна мгновенно, затем убрать старые. Показываем только там, где гирлянда
+            // уже горела: экран с фильмом и только что подключенный решает checkVisibility, вспышки поверх фильма нет.
             for s in screens {
                 Blink.apply(key: s, mode: shownMode, speed: settings.speed, units: s.units, glows: s.glowBuckets, perimeter: s.perimeter, eco: eco,
                             reduceMotion: reduceMotion, ignite: false)
+                guard shown.contains(s.display.id) else { continue }
                 s.suppressed = false
                 s.setVisible(true, animated: false)
             }
@@ -179,12 +175,6 @@ final class GarlandController {
         }
         checkVisibility(force: force)
     }
-
-    /// Экран погашен: гирлянду не показываем и огни не считаем, даже если сменилось активное приложение.
-    var displaysAsleep = false
-    /// Когда начали печатать («Тише, пока печатаю»).
-    var typingSince: Date?
-
 
     /// Почему гирлянда сейчас не видна (для выключателя в окне).
     enum HiddenReason { case until(Date), call, fullScreen }
