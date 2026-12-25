@@ -19,6 +19,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var backdropWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        DockContents.ownIconStays = AppDelegate.needsDockIcon(chosen: settings.dockIcon, menuIconVisible: settings.menuBarIcon, windowOpen: false)
         garland = GarlandController(settings: settings)
         menus = MenuBuilder(settings: settings, models: garland.assets.models) { [weak self] in self?.showSettings() }
         menus.onMenuOpen = { [weak self] in self?.hideMenuBarTip() }
@@ -199,6 +200,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let need = AppDelegate.needsDockIcon(chosen: settings.dockIcon, menuIconVisible: statusVisible, windowOpen: hasOpenWindow)
         let want: NSApplication.ActivationPolicy = need ? .regular : .accessory
         if NSApp.activationPolicy() != want { NSApp.setActivationPolicy(want) }
+        garland?.ownDockIcon(stays: AppDelegate.needsDockIcon(chosen: settings.dockIcon, menuIconVisible: statusVisible, windowOpen: false))
     }
 
     /// Открыты настройки или приветствие. Свернутое окно тоже открыто, хотя isVisible у него false.

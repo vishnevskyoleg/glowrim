@@ -210,7 +210,7 @@ final class VisibilityWatch: NSObject {
         return w
     }
 
-    private func dockMayChange() {
+    func dockMayChange() {
         dock?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self, !self.displaysAsleep, !self.sessionAway else { return }
@@ -243,7 +243,7 @@ final class VisibilityWatch: NSObject {
 
         // Полупрозрачность под указателем: движение мыши только читаем, щелчки не перехватываем
         if d.animate, pointer.isEmpty {
-            let moved: () -> Void = { [weak self] in self?.garland?.mouseMoved(NSEvent.mouseLocation) }
+            let moved: () -> Void = { [weak self] in self?.garland?.refreshHover() }
             pointer = [NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { _ in moved() },
                        NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { e in moved(); return e }].compactMap { $0 }
         } else if !d.animate, !pointer.isEmpty {

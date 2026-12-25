@@ -54,10 +54,15 @@ import AppKit
             // точка в этой полосе, но не в соседней
             let at = [CGPoint(x: arm.minX + 3, y: arm.minY + 3), CGPoint(x: arm.maxX - 3, y: arm.maxY - 3)].first { !other.contains($0) }
             guard let at, let mask = s.hoverMasks[p] else { Check.ok("точка в полосе угла есть", false); continue }
-            g.mouseMoved(at)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            // место указателя задаем сами: иначе настоящая мышь за эти доли секунды уведет его с угла
+            g.pointerLocation = { at }
+            g.refreshHover()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            g.refreshHover()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.7))
             Check.ok("указатель стоит на углу, полоса \(n + 1): угол прозрачный", mask.active)
-            g.mouseMoved(CGPoint(x: 500, y: 320))
+            g.pointerLocation = { CGPoint(x: 500, y: 320) }
+            g.refreshHover()
             RunLoop.main.run(until: Date().addingTimeInterval(0.8))
             Check.ok("указатель ушел с угла, полоса \(n + 1): угол снова плотный", !mask.active)
         }

@@ -88,7 +88,8 @@ final class GarlandController {
         }
     }
 
-    /// Пока гирлянда была спрятана, движения мыши не читались: прозрачное место могло остаться там, где указателя уже нет.
+    /// Мышь сдвинули или гирлянда вернулась: пока она была спрятана, движения не читались, и прозрачное место могло остаться там,
+    /// где указателя уже нет.
     func refreshHover() { mouseMoved(pointerLocation()) }
     var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
 
@@ -148,6 +149,13 @@ final class GarlandController {
 
     /// Запустили или закрыли программу: Dock мог стать шире. Экраны с прежней раскладкой не трогаем.
     func rebuildIfDockChanged() { rebuild() }
+
+    /// Значок Glowrim в Dock включили или убрали насовсем: Dock стал другой длины, а macOS об этом не сообщает.
+    func ownDockIcon(stays: Bool) {
+        guard DockContents.ownIconStays != stays else { return }
+        DockContents.ownIconStays = stays
+        watch.dockMayChange()
+    }
 
     /// Только по списку macOS: CGDisplayIsOnline для отключенного монитора возвращает -1, а для номера 0 говорит «подключен».
     nonisolated static func isOnline(_ id: UInt32) -> Bool {

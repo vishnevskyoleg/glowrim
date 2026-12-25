@@ -31,6 +31,7 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - Breathe has no seam in the top left corner. Lights around the camera notch follow its rounded shape.
 - Opening a new version replaces the old one that is still running. Of two copies opened together, one stays.
 - Check for Updates tells apart no internet, a GitHub limit and an unclear answer.
+- The gap for the Dock is the right width from the start, so the garland no longer shifts the first time you connect a display or open an app.
 - Moving Glowrim to another folder while it is running no longer crashes it.
 - Garland corners stay see-through while the pointer rests on them.
 - Changes from the menu and sliders show at once, without closing the menu or letting go.
@@ -64,6 +65,7 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - В «Дыхании» нет шва в левом верхнем углу, огни у выреза повторяют его скругление.
 - Новая версия сменяет работающую старую. Из двух копий, открытых разом, остается одна.
 - Проверка обновлений различает: нет сети, лимит GitHub, непонятный ответ.
+- Место под Dock сразу нужной ширины: гирлянда не сдвигается, когда вы впервые подключаете монитор или открываете программу.
 - Glowrim больше не падает, если перенести ее в другую папку во время работы.
 - Угол гирлянды остается прозрачным, пока на нем стоит указатель.
 - Изменения из меню и ползунков видны сразу, меню закрывать не нужно.

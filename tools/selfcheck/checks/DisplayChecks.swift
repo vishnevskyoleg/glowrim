@@ -330,6 +330,26 @@ private func near(_ a: CGRect, _ b: CGRect) -> Bool {
     g.isConnected = { GarlandController.isOnline($0) }
     t.connect([a, b, c])
 
+    // значок самого Glowrim: временный гирлянду не сдвигает, постоянный сдвигает без событий macOS
+    let own = "com.glowrim.app", others = ["com.apple.finder", "a.pinned", "b.open"]
+    func extra(_ run: [String], _ stays: Bool) -> Set<String> { DockContents.extraIcons(running: run, pinned: ["a.pinned"], own: own, ownStays: stays) }
+    Check.equal("значок на время запуска в длину Dock не входит", extra(others + [own], false), extra(others, false))
+    Check.equal("постоянный значок входит, даже если еще не появился", extra(others, true), ["b.open", own])
+    Check.equal("закрепленный Glowrim не считается дважды", DockContents.extraIcons(running: [own], pinned: [own], own: own, ownStays: true), [])
+    let stays = DockContents.ownIconStays, dock = g.readDock
+    DockContents.ownIconStays = false
+    g.readDock = { DockContents(tile: 48, icons: DockContents.ownIconStays ? 6 : 5, separators: 1) }
+    t.connect([Fake.display("D", 1000, 640, scale: 1, main: true, dock: 70)])
+    let short = g.slots.map(\.dock.length), still = g.screens.first
+    g.ownDockIcon(stays: false); t.wait(1.3)
+    Check.ok("значок только на время: окна те же", g.screens.first === still && (short.first ?? 0) > 0)
+    g.ownDockIcon(stays: true); t.wait(1.3)
+    Check.ok("постоянный значок включили: место под Dock стало шире само", (g.slots.first?.dock.length ?? 0) > (short.first ?? 0))
+    g.ownDockIcon(stays: false); t.wait(1.3)
+    Check.equal("значок убрали: место под Dock прежнее", g.slots.map(\.dock.length), short)
+    DockContents.ownIconStays = stays; g.readDock = dock
+    t.connect([a, b, c])
+
     // все экраны пропали на время переключения
     t.connect([])
     Check.ok("экранов нет, окон тоже", g.screens.isEmpty && g.slots.isEmpty)

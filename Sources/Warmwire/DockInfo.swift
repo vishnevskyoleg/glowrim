@@ -9,6 +9,17 @@ struct DockContents: Equatable {
     /// Оценка длины Dock вдоль края, pt.
     var length: CGFloat { icons == 0 ? 0 : CGFloat(icons) * tile * 1.04 + CGFloat(separators) * tile * 0.38 + tile * 0.4 }
 
+    /// Стоит ли значок самого Glowrim в Dock надолго. При запуске и при открытых настройках он появляется на время,
+    /// и macOS о его уходе не сообщает: гирлянда на такой значок не рассчитывает.
+    static var ownIconStays = false
+
+    /// Программы вне закрепленных, у которых сейчас есть значок в Dock.
+    static func extraIcons(running: [String], pinned: Set<String>, own: String?, ownStays: Bool) -> Set<String> {
+        var ids = Set(running)
+        if let own { if ownStays { ids.insert(own) } else { ids.remove(own) } }
+        return ids.subtracting(pinned).subtracting(["com.apple.finder"])
+    }
+
     static func read() -> DockContents {
         guard let d = UserDefaults(suiteName: "com.apple.dock") else { return DockContents() }
         let tile = CGFloat(d.double(forKey: "tilesize") > 0 ? d.double(forKey: "tilesize") : 48)
@@ -19,7 +30,7 @@ struct DockContents: Equatable {
         func bid(_ x: Any) -> String? { ((x as? [String: Any])?["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
         let pids = Set(pa.compactMap(bid))
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { $0.bundleIdentifier }
-        let extra = Set(running.filter { !pids.contains($0) && $0 != "com.apple.finder" })
+        let extra = extraIcons(running: running, pinned: pids, own: Bundle.main.bundleIdentifier, ownStays: ownIconStays)
         let recents = showRecents ? ra.compactMap(bid).filter { !pids.contains($0) && !extra.contains($0) }.count : 0
         return DockContents(tile: tile, icons: 1 + pa.count + extra.count + recents + po.count + 1,      // Finder … корзина
                             separators: 1 + ((extra.count + recents) > 0 ? 1 : 0))
