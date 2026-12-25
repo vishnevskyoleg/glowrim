@@ -75,18 +75,54 @@ struct Copy {
     static func claim() -> Bool {
         let pid = ProcessInfo.processInfo.processIdentifier
         let me = Copy(pid: pid, version: AppName.version, place: .current, started: startTime(of: pid))
-        let running = others()
-        if running.contains(where: { !me.beats($0.copy) }) { return false }
-        running.forEach { _ = $0.app.terminate() }
-        let pids = running.map(\.copy.pid)
-        if wait(pids, seconds: 4) { return true }
-        running.forEach { if alive($0.copy.pid) { _ = $0.app.forceTerminate() } }
-        // Остаемся в любом случае. Другая уже уступила или снята; выйти и этой значит не оставить ни одной.
-        _ = wait(pids, seconds: 2)
+        var running = others().map(\.copy)
+        // Список программ macOS обновляет с опозданием, и только что открытой копии в нем может не быть. Файл не опаздывает.
+        if !Lock.take(me), let holder = Lock.holder(), !running.contains(where: { $0.pid == holder.pid }) { running.append(holder) }
+        if running.contains(where: { !me.beats($0) }) { Lock.release(); return false }
+        let pids = running.map(\.pid)
+        pids.forEach { if NSRunningApplication(processIdentifier: $0)?.terminate() != true { kill($0, SIGTERM) } }
+        if !wait(pids, seconds: 4) {
+            pids.forEach { if alive($0) { kill($0, SIGKILL) } }
+            // Остаемся в любом случае. Другая уже уступила или снята; выйти и этой значит не оставить ни одной.
+            _ = wait(pids, seconds: 2)
+        }
+        _ = Lock.take(me)
         return true
     }
 
-    /// Завершенный процесс, который родитель еще не забрал, отвечает на kill, поэтому смотрим его состояние.
+    /// Файл, который держит работающая копия, с записью о ней. Ядро отпускает его само, когда программа выходит или падает.
+    enum Lock {
+        private static var file: Int32 = -1
+        private static var path: String { NSTemporaryDirectory() + (Bundle.main.bundleIdentifier ?? "glowrim") + ".lock" }
+
+        /// true — файл у этой копии.
+        static func take(_ c: Copy) -> Bool {
+            if file >= 0 { return true }
+            let f = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+            guard f >= 0 else { return false }
+            guard flock(f, LOCK_EX | LOCK_NB) == 0 else { close(f); return false }
+            file = f
+            let text = Array("\(c.pid) \(c.place == .permanent ? 1 : 0) \(c.version)\n".utf8)
+            ftruncate(f, 0)
+            pwrite(f, text, text.count, 0)
+            return true
+        }
+
+        /// Чей файл. Запись появляется сразу после захвата, поэтому недолго ждем ее; nil — файл освободился или не читается.
+        static func holder() -> Copy? {
+            for _ in 0..<20 {
+                let p = ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").split(whereSeparator: \.isWhitespace)
+                if p.count == 3, let pid = pid_t(p[0]), pid != getpid(), alive(pid) {
+                    return Copy(pid: pid, version: String(p[2]), place: p[1] == "1" ? .permanent : .diskImage, started: startTime(of: pid))
+                }
+                usleep(50_000)
+            }
+            return nil
+        }
+
+        static func release() { if file >= 0 { close(file); file = -1 } }
+    }
+
     private static func alive(_ pid: pid_t) -> Bool {
         var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]

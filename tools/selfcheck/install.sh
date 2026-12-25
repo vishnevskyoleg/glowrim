@@ -57,19 +57,6 @@ done
 "$OUT/Rules.app/Contents/MacOS/check" net "http://127.0.0.1:$(cat "$OUT/port")/" -testLang en
 
 }
-live() {
-echo "== Образ диска"
-mkdir -p "$OUT/dmg" "$MNT"; bundle "$OUT/dmg/A.app" "$OUT/check" "$ID.copy" 1.1.0
-hdiutil create -volname GlowrimCheck -srcfolder "$OUT/dmg" -format UDZO -quiet "$OUT/check.dmg"
-hdiutil attach "$OUT/check.dmg" -nobrowse -readonly -noautoopen -mountpoint "$MNT" -quiet
-P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$MNT/A.app")"
-[ "$P" = diskImage ] && echo "  ок    настоящий образ опознан" || { echo "  СБОЙ  образ опознан как $P"; exit 1; }
-P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$OUT/Rules.app")"
-[ "$P" = permanent ] && echo "  ок    обычная папка" || { echo "  СБОЙ  папка опознана как $P"; exit 1; }
-
-echo "== Две живые копии, без окон"
-bundle "$OUT/Old.app" "$OUT/check" "$ID.copy" 1.0.1
-bundle "$OUT/New.app" "$OUT/check" "$ID.copy" 1.1.0
 start() { "$1/Contents/MacOS/check" copy "$PWD/$LOG" & PIDS+=($!); }
 left() { local n=0; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && n=$((n+1)); done; echo $n; }
 said() { grep -qE "^[^ ]+ $1 $2" "$LOG"; }
@@ -92,6 +79,19 @@ two() { # <название> <первая> <вторая> <одна за дру
   if [ "$n" = 1 ] && [ "$last" = "$5" ] && [ "$closed" -le "$6" ]; then echo "  ок    $1: осталась ${last}"
   else echo "  СБОЙ  $1: живых ${n}, осталась «${last}», закрыто ${closed}"; cat "$LOG"; exit 1; fi
 }
+live() {
+echo "== Образ диска"
+mkdir -p "$OUT/dmg" "$MNT"; bundle "$OUT/dmg/A.app" "$OUT/check" "$ID.copy" 1.1.0
+hdiutil create -volname GlowrimCheck -srcfolder "$OUT/dmg" -format UDZO -quiet "$OUT/check.dmg"
+hdiutil attach "$OUT/check.dmg" -nobrowse -readonly -noautoopen -mountpoint "$MNT" -quiet
+P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$MNT/A.app")"
+[ "$P" = diskImage ] && echo "  ок    настоящий образ опознан" || { echo "  СБОЙ  образ опознан как $P"; exit 1; }
+P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$OUT/Rules.app")"
+[ "$P" = permanent ] && echo "  ок    обычная папка" || { echo "  СБОЙ  папка опознана как $P"; exit 1; }
+
+echo "== Две живые копии, без окон"
+bundle "$OUT/Old.app" "$OUT/check" "$ID.copy" 1.0.1
+bundle "$OUT/New.app" "$OUT/check" "$ID.copy" 1.1.0
 two "работает 1.0.1, открыли 1.1.0" "$OUT/Old.app" "$OUT/New.app" подряд 1.1.0 1
 two "работает 1.1.0, открыли 1.0.1" "$OUT/New.app" "$OUT/Old.app" подряд 1.1.0 0
 two "работает 1.1.0 из образа, открыли установленную" "$MNT/A.app" "$OUT/New.app" подряд 1.1.0 1
@@ -118,6 +118,17 @@ print("  ок    осталась одна" if ok else "  СБОЙ  живых %
 sys.exit(not ok)
 PY
 python3 -I "$OUT/stuck.py" "$PWD/$OUT/Stuck.app/Contents/MacOS/check" "$PWD/$OUT/stuck.txt"
+}
+blind() {
+echo "== Список программ macOS опаздывает"
+# В копии исходников список всегда пуст: копии обязаны договориться через файл блокировки.
+mkdir -p "$OUT/blind/Sources"; cp -R Sources/Warmwire "$OUT/blind/Sources/"
+sed -i '' 's/guard let id = Bundle.main.bundleIdentifier else { return \[\] }/guard let id = Bundle.main.bundleIdentifier, id.isEmpty else { return [] }/' "$OUT/blind/Sources/Warmwire/Install.swift"
+grep -q 'id.isEmpty' "$OUT/blind/Sources/Warmwire/Install.swift" || { echo "  СБОЙ  список не подменен"; exit 1; }
+compile "$OUT/blind" "$OUT/blind/check" tools/selfcheck/installcheck.swift
+bundle "$OUT/Blind.app" "$OUT/blind/check" "$ID.blind" 1.1.0
+two "вторая копия не видит первую в списке" "$OUT/Blind.app" "$OUT/Blind.app" подряд 1.1.0 0
+for i in $(seq 5); do two "без списка, одновременно, раз $i" "$OUT/Blind.app" "$OUT/Blind.app" сразу 1.1.0 1; done
 }
 old_settings() {
 echo "== Настройки прежних версий"
@@ -150,9 +161,9 @@ done
 }
 
 # Части независимы и идут одновременно. Каждая в своем процессе и сама убирает за собой.
-J=(); for part in net live stuck old_settings; do
+J=(); for part in net live stuck blind old_settings; do
   ( trap cleanup EXIT; set -e; $part ) >"$OUT/$part.log" 2>&1 & J+=($!)
 done
 bad=0; i=0
-for part in net live stuck old_settings; do wait "${J[$i]}" || { bad=1; echo "СБОЙ части $part"; }; cat "$OUT/$part.log"; i=$((i+1)); done
+for part in net live stuck blind old_settings; do wait "${J[$i]}" || { bad=1; echo "СБОЙ части $part"; }; cat "$OUT/$part.log"; i=$((i+1)); done
 [ $bad = 0 ] && echo "ИТОГ УСТАНОВКИ: ок" || { echo "ИТОГ УСТАНОВКИ: есть сбои"; exit 1; }
