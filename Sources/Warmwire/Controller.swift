@@ -177,7 +177,10 @@ final class GarlandController {
             let s = ScreenGarland(display: slot.display, dock: slot.dock, pieces: pieces, settings: settings, lightBackdrop: lightBackdrop,
                                   hostsSign: true, seed: slot.display.seed)
             // Пересборка без гашения: новые окна встают на место видимых. Спрятанный экран (фильм, презентация) остается спрятанным.
-            if let was = old[slot.id], !was.suppressed { s.suppressed = false }
+            if let was = old[slot.id] {
+                if !was.suppressed { s.suppressed = false }
+                s.slideTop(up: was.topUp, animated: false)
+            }
             fresh.append(s)
             return s
         }
@@ -188,6 +191,7 @@ final class GarlandController {
             ignitePending = false
             if keep.isEmpty { appliedKey = applyKey }
             for s in fresh where !s.suppressed { present(s) }
+            for s in fresh where s.suppressed { LightDriver.shared.hide(key: s) }      // пока экран спрятан, его огни не считаются
         }
         for (id, s) in old where !keep.contains(id) { retire(s) }
         sync(force: old.isEmpty)      // добавленные экраны проявит проверка видимости
