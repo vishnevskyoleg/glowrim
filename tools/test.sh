@@ -16,18 +16,19 @@ JOBS="${JOBS:-2}"                       # сколько проверок сра
 speed_of() {                            # fast | slow | skip
   case "$1" in
     files|rules) echo fast ;;
-    build) echo slow ;;
+    build|displays) echo slow ;;
     logic|fast) echo fast ;;
     run|render) echo slow ;;
     *) local s; s="$(sed -n 's/^# test: \(slow\|skip\).*/\1/p; s/^# test: slow.*/slow/p; s/^# test: skip.*/skip/p' "tools/selfcheck/$1.sh" 2>/dev/null | head -1)"; echo "${s:-fast}" ;;
   esac
 }
-all_names() { printf 'files\nrules\nbuild\n'; for f in tools/selfcheck/*.sh; do basename "$f" .sh; done; }
+all_names() { printf 'files\nrules\nbuild\ndisplays\n'; for f in tools/selfcheck/*.sh; do basename "$f" .sh; done; }
 command_of() {
   case "$1" in
     files) echo "tools/ci/files.sh" ;;
     rules) echo "tools/ci/rules.sh" ;;
     build) echo "tools/ci/build-both.sh" ;;
+    displays) echo "tools/ci/displaycheck.sh --build" ;;       # только собирается, запуск есть лишь на GitHub
     render) echo "tools/selfcheck/render.sh $LOGS/frames/interface" ;;
     *) echo "tools/selfcheck/$1.sh" ;;
   esac
@@ -38,7 +39,7 @@ case "${1:-fast}" in
   list) for n in $(all_names); do printf '%-6s %s\n' "$(speed_of "$n")" "$n"; done; exit 0 ;;
   fast|slow|all) NAMES="$(pick "${1:-fast}")" ;;
   *) NAMES="$*"
-     for n in $NAMES; do all_names | grep -qx "$n" || { echo "нет проверки «$n», список: tools/test.sh list"; exit 64; }; done ;;
+     for n in $NAMES; do case " $(all_names | tr '\n' ' ') " in *" $n "*) ;; *) echo "нет проверки «${n}», список: tools/test.sh list"; exit 64 ;; esac; done ;;
 esac
 
 run_one() {
