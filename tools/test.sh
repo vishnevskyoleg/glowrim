@@ -38,7 +38,7 @@ case "${1:-fast}" in
   list) for n in $(all_names); do printf '%-6s %s\n' "$(speed_of "$n")" "$n"; done; exit 0 ;;
   fast|slow|all) NAMES="$(pick "${1:-fast}")" ;;
   *) NAMES="$*"
-     for n in $NAMES; do all_names | grep -qx "$n" || { echo "нет проверки «$n», список: tools/test.sh list"; exit 64; }; done ;;
+     for n in $NAMES; do all_names | grep -x "$n" >/dev/null || { echo "нет проверки «${n}», список: tools/test.sh list"; exit 64; }; done ;;
 esac
 
 run_one() {
