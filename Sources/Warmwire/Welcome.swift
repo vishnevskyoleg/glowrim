@@ -11,6 +11,8 @@ struct WelcomeView: View {
     @ObservedObject var settings: Settings
     let models: [ModelInfo]
     var onDone: (_ launchAtLogin: Bool) -> Void
+    /// Программа открыта из образа или «Загрузок»: запуск при входе отсюда не включить, говорим об этом сразу.
+    var refusal: String? = LoginItem.refusal(.current)
     @State private var loginOn = true
 
     /// Сочетание называем, только если оно работает.
@@ -36,7 +38,9 @@ struct WelcomeView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Toggle(L("Зажигать при входе в систему"), isOn: $loginOn)
+                Toggle(L("Зажигать при входе в систему"), isOn: Binding(get: { loginOn && refusal == nil }, set: { loginOn = $0 }))
+                    .disabled(refusal != nil)
+                if let r = refusal { Text(r).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 Label {
                     Text(hint)
                         .fixedSize(horizontal: false, vertical: true)
@@ -47,7 +51,7 @@ struct WelcomeView: View {
             }
             HStack {
                 Spacer()
-                Button(L("Готово")) { onDone(loginOn) }.keyboardShortcut(.defaultAction).controlSize(.large)
+                Button(L("Готово")) { onDone(loginOn && refusal == nil) }.keyboardShortcut(.defaultAction).controlSize(.large)
             }
         }
         .tint(Brand.accent)

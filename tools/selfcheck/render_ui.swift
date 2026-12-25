@@ -69,6 +69,8 @@ struct MenuMock: View {
             shot(SettingsView(settings: settings, models: models), size: ideal, dark: dark, "\(out)/settings-\(tab.rawValue + 1)-\(theme).png")
         }
         shot(WelcomeView(settings: settings, models: models) { _ in }, size: NSSize(width: 520, height: 470), dark: dark, "\(out)/welcome-\(theme).png")
+        shot(WelcomeView(settings: settings, models: models, onDone: { _ in }, refusal: LoginItem.refusal(.diskImage)), size: NSSize(width: 520, height: 530), dark: dark,
+             "\(out)/welcome-dmg-\(theme).png")
         // три монитора, один выключен, четвертый запомнен и отключен; надпись и занятые клавиши
         status.displays = three
         settings.displayMode = .chosen; settings.displaysOff = ["lg", "old"]; settings.displayNames = ["old": "Studio Display"]; settings.sign = .wire

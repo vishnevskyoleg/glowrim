@@ -144,7 +144,10 @@ final class Settings: ObservableObject {
     /// Сброс к заводским настройкам (окно и гирлянда меняются сразу).
     func resetToDefaults() {
         guard persists else { return }
+        // выбор «запускать при входе» и номер прошлой версии (LoginItem) сброс не трогает
+        let kept = ["launchAtLogin", "lastVersion"].compactMap { k in d.object(forKey: k).map { (k, $0) } }
         d.removePersistentDomain(forName: domain)
+        for (k, v) in kept { d.set(v, forKey: k) }
         d.set(true, forKey: "firstLaunchV3")
         d.set(true, forKey: "migratedFromWarmwire")
         previewMode = nil; previewModel = nil

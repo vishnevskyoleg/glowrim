@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 import SwiftUI
 
 /// Цвета бренда Glowrim.
@@ -556,31 +555,6 @@ struct EdgesSchematic: View {
             ctx.fill(Path(CGRect(x: r.maxX - t, y: r.minY, width: t, height: r.height)), with: .color(c))
         }
         .accessibilityHidden(true)
-    }
-}
-
-enum LoginItem {
-    static var isEnabled: Bool {
-        if #available(macOS 13.0, *) { return SMAppService.mainApp.status == .enabled }
-        return false
-    }
-    /// Приложение открыто из образа диска или из временной копии macOS: после перезагрузки по этому пути ничего нет.
-    static func isTemporary(path: String) -> Bool { path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") }
-
-    static func set(_ on: Bool) -> String? {
-        guard #available(macOS 13.0, *) else { return "macOS 13+" }
-        if on && isTemporary(path: Bundle.main.bundlePath) {
-            return L("Перетащите Glowrim в «Программы», откройте оттуда и включите запуск при входе в настройках. Из образа диска или «Загрузок» он не сработает.")
-        }
-        do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            if on && SMAppService.mainApp.status == .requiresApproval {
-                return Loc.english ? "Allow it in System Settings → General → Login Items" : "Разрешите в Системных настройках → Основные → Объекты входа"
-            }
-            return nil
-        } catch {
-            return (Loc.english ? "Failed: " : "Не получилось: ") + error.localizedDescription
-        }
     }
 }
 

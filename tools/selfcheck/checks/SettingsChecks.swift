@@ -48,7 +48,9 @@ private func snapshot(_ s: Settings) -> [String] {
         }
         a.previewMode = .festive; a.previewModel = "fir"
         Check.equal("предпросмотр не сохраняется", snapshot(Settings(suite: suite)), want)
+        UserDefaults(suiteName: suite)?.set(true, forKey: "launchAtLogin")
         a.resetToDefaults()
+        Check.ok("сброс не меняет запуск при входе", UserDefaults(suiteName: suite)?.bool(forKey: "launchAtLogin") == true)
         Check.equal("сброс возвращает исходные", snapshot(a), fresh)
         Check.equal("сброс переживает перезапуск", snapshot(Settings(suite: suite)), fresh)
         Check.ok("после сброса приветствие не повторяется", Settings(suite: suite).firstLaunchDone)
