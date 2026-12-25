@@ -315,6 +315,21 @@ private func near(_ a: CGRect, _ b: CGRect) -> Bool {
     Check.ok("дребезг: главный не тронут", g.screens[0] === a1)
     Check.ok("окна отключенного монитора освобождены из памяти", leaving() == nil)
 
+    // подключают второй такой же монитор: на миг у обоих одни координаты, и первый выпадает из списка, хотя он на месте
+    let kept = t.ids.compactMap { id in g.screens.first { $0.display.id == id } }
+    g.isConnected = { _ in true }
+    t.now = [b, c]; g.screensChanged()
+    Check.equal("живой монитор на миг выпал из списка: окна на месте", t.ids, ["A", "B", "C"])
+    t.now = [a, b, c]; g.screensChanged(); t.wait(0.6)
+    Check.ok("живой монитор вернулся в список: окна те же", g.screens.count == 3 && zip(g.screens, kept).allSatisfy { $0 === $1 })
+    Check.ok("номер отключенного монитора не считается живым", [0, 77, 99999, 4_000_000_000].allSatisfy { !GarlandController.isOnline($0) })
+    Check.ok("главный экран этого Mac живой", GarlandController.isOnline(CGMainDisplayID()))
+    // не вернулся: пересборка в конце пачки все равно его убирает
+    t.connect([b, c])
+    Check.equal("монитора в списке так и нет: окна убраны", t.ids, ["B", "C"])
+    g.isConnected = { GarlandController.isOnline($0) }
+    t.connect([a, b, c])
+
     // все экраны пропали на время переключения
     t.connect([])
     Check.ok("экранов нет, окон тоже", g.screens.isEmpty && g.slots.isEmpty)

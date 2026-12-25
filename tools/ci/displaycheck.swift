@@ -127,7 +127,7 @@ var app = Process()
 func launch(_ extra: [String] = []) -> Bool {
     app = Process()
     app.executableURL = URL(fileURLWithPath: appPath + "/Contents/MacOS/Glowrim")
-    app.arguments = ["-testNoSettings", "YES", "-testLang", "en"] + extra
+    app.arguments = ["-testNoSettings", "YES", "-testLang", "en", "-testDebug", "YES"] + extra
     let log = outDir + "/приложение.log"
     if !FileManager.default.fileExists(atPath: log) { FileManager.default.createFile(atPath: log, contents: nil) }
     if let h = FileHandle(forWritingAtPath: log) { h.seekToEndOfFile(); app.standardError = h; app.standardOutput = h }
@@ -335,6 +335,9 @@ func displayScenarios() -> CGDirectDisplayID? {
     else if let was, let now, was != now { report(name, .ok, "пересобран по делу, экран изменился") }
     else { report(name, .bad, "окна новые, а экран прежний") }
     print("    было:  \(was?.text ?? "не прочитано")\n    стало: \(now?.text ?? "не прочитано")")
+    // что программа сама записала о событиях экранов: по этому видно причину пересборки
+    let own = ((try? String(contentsOfFile: outDir + "/приложение.log", encoding: .utf8)) ?? "").split(separator: "\n").filter { $0.hasPrefix("экраны ") || $0.hasPrefix("  было") || $0.hasPrefix("  стало") }
+    print("    журнал программы:\n" + own.suffix(24).map { "      \($0)" }.joined(separator: "\n"))
     reconnect(first)
     guard let a = plug(1, "Test A", 1920, 1080) else { report("Второй экран для остальных сценариев", .bad, "не создался"); return nil }
     expect("Подключен другой второй экран")

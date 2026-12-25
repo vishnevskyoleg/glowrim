@@ -102,6 +102,8 @@ final class GarlandController {
     var readDisplays: () -> [DisplayInfo] = DisplayInfo.current
     var readDock: () -> DockContents = DockContents.read
     var fingerprint: () -> [CGRect] = DisplayInfo.fingerprint
+    /// Монитор на месте и показывает свою картинку, даже если его сейчас нет в списке экранов.
+    var isConnected: (UInt32) -> Bool = { GarlandController.isOnline($0) }
     /// Показ пересобранного экрана на месте прежнего.
     var present: (ScreenGarland) -> Void = { $0.setVisible(true, animated: false) }
 
@@ -116,7 +118,11 @@ final class GarlandController {
     /// Подключили, отключили или подвинули монитор, сменили разрешение, Dock переехал.
     func screensChanged() {
         // Окна исчезнувшего монитора macOS переносит на оставшийся: убираем их сразу, не дожидаясь конца пачки событий
-        let here = Set(readDisplays().map(\.id))
+        // Живой монитор из списка на миг пропадает: пока подключается второй, у обоих бывают одни координаты. Его окна не трогаем,
+        // иначе гирлянда на нем мигнет. Что с ним стало на самом деле, решит пересборка.
+        let listed = Set(readDisplays().map(\.id))
+        let here = listed.union(slots.filter { !listed.contains($0.id) && isConnected($0.display.displayID) }.map(\.id))
+        trace("событие, в списке \(listed.count) из \(slots.count) построенных, убираем \(slots.count - slots.filter { here.contains($0.id) }.count)")
         let pairs = Array(zip(slots, screens))
         for (slot, s) in pairs where !here.contains(slot.id) { retire(s) }
         let left = pairs.filter { here.contains($0.0.id) }
@@ -136,6 +142,19 @@ final class GarlandController {
 
     /// Запустили или закрыли программу: Dock мог стать шире. Экраны с прежней раскладкой не трогаем.
     func rebuildIfDockChanged() { rebuild() }
+
+    /// Только по списку macOS: CGDisplayIsOnline для отключенного монитора возвращает -1, а для номера 0 говорит «подключен».
+    nonisolated static func isOnline(_ id: UInt32) -> Bool {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 32), n: UInt32 = 0
+        guard CGGetOnlineDisplayList(32, &ids, &n) == .success else { return false }
+        return ids.prefix(Int(n)).contains(id) && CGDisplayMirrorsDisplay(id) == 0
+    }
+
+    /// Журнал пересборок для проверок: ключ запуска -testDebug YES.
+    private func trace(_ s: @autoclosure () -> String) {
+        guard UserDefaults.standard.bool(forKey: "testDebug") else { return }
+        FileHandle.standardError.write(Data("экраны \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime)): \(s())\n".utf8))
+    }
 
     private func retire(_ s: ScreenGarland) {
         LightDriver.shared.remove(key: s)
@@ -159,6 +178,10 @@ final class GarlandController {
                                      dock: { DockInfo.make(display: $0, contents: dock) })
         let plan = DisplayPlan.diff(old: slots, new: next, contentChanged: buildKey != builtKey)
         builtKey = buildKey
+        if !plan.isEmpty {
+            trace("пересборка: оставлены \(plan.keep.count), новые \(plan.add.count), убраны \(plan.remove.count), заново \(plan.rebuild.count)")
+            for n in next where plan.rebuild.contains(n.id) { if let o = slots.first(where: { $0.id == n.id }) { trace("  было \(o.summary)\n  стало \(n.summary)") } }
+        }
 
         let old = Dictionary(uniqueKeysWithValues: zip(slots.map(\.id), screens))
         let keep = Set(plan.keep)

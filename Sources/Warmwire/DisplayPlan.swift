@@ -14,6 +14,10 @@ struct DisplaySlot: Equatable, Identifiable {
         guard a.colorSpace == b.colorSpace, layout == o.layout else { return false }
         return a.notchLeft == b.notchLeft && a.notchRight == b.notchRight
     }
+    /// То, от чего зависит looksSame, одной строкой для журнала.
+    var summary: String {
+        "\(display.frame), видно \(display.visibleFrame), масштаб \(display.scale), вырез \(display.safeTop), цвет \(display.colorSpace?.name as String? ?? "свой"), Dock \(dock), полос \(layout.strips.count)"
+    }
 }
 
 /// Какие экраны оставить, пересобрать, добавить и убрать. Чистые функции, проверки в tools/selfcheck/checks.
