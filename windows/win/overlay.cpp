@@ -4,14 +4,56 @@
 #include <stdexcept>
 
 namespace glow {
+namespace {
+// The lowest taskbar that is above normal windows, one per display. An auto-hidden taskbar slides
+// over the garland, as the Dock does on Mac.
+HWND taskbar() {
+    HWND found = nullptr;
+    EnumWindows([](HWND window, LPARAM data) -> BOOL {
+        wchar_t name[32]{};
+        if ((GetWindowLongPtrW(window,GWL_EXSTYLE) & WS_EX_TOPMOST) && IsWindowVisible(window) &&
+            GetClassNameW(window,name,ARRAYSIZE(name)) &&
+            (!lstrcmpW(name,L"Shell_TrayWnd") || !lstrcmpW(name,L"Shell_SecondaryTrayWnd")))
+            *reinterpret_cast<HWND*>(data) = window; // from top to bottom, the last one wins
+        return TRUE;
+    },reinterpret_cast<LPARAM>(&found));
+    return found;
+}
+}
+
+LRESULT CALLBACK Overlay::proc(HWND window, UINT m, WPARAM w, LPARAM l) noexcept {
+    auto self = reinterpret_cast<Overlay*>(GetWindowLongPtrW(window,GWLP_USERDATA));
+    if (self) switch (m) {
+    case WM_WINDOWPOSCHANGING: {
+        // Windows moves windows from a lost display to another one. The garland is rebuilt instead.
+        auto& p = *reinterpret_cast<WINDOWPOS*>(l);
+        if (!(p.flags & SWP_NOMOVE)) { p.x = self->rect_.x; p.y = self->rect_.y; }
+        if (!(p.flags & SWP_NOSIZE)) { p.cx = self->rect_.w; p.cy = self->rect_.h; }
+        return 0;
+    }
+    case WM_DISPLAYCHANGE:
+    case WM_DWMCOMPOSITIONCHANGED:
+        self->alpha_ = -1; // send the whole picture again, the owner hears these two itself
+        return 0;
+    case WM_DPICHANGED:    // but not about the scale of a display it is not on
+        self->alpha_ = -1;
+        SendMessageW(GetWindow(window,GW_OWNER),m,w,l);
+        return 0;
+    case WM_NCHITTEST: return HTTRANSPARENT;
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    }
+    return DefWindowProcW(window,m,w,l);
+}
+
 Overlay::Overlay(HINSTANCE instance, HWND owner, Rect rect) : rect_(rect) {
     static const ATOM registered = [&] {
         WNDCLASSW wc{};
         wc.hInstance = instance;
-        wc.lpfnWndProc = DefWindowProcW;
+        wc.lpfnWndProc = proc;
         wc.lpszClassName = overlayClass;
         return RegisterClassW(&wc);
     }();
+    if (rect.empty()) throw std::runtime_error("empty overlay");
     BITMAPINFO info{};
     info.bmiHeader = {sizeof(BITMAPINFOHEADER),rect.w,-rect.h,1,32,BI_RGB,0,0,0,0,0};
     void* data = nullptr;
@@ -27,14 +69,17 @@ Overlay::Overlay(HINSTANCE instance, HWND owner, Rect rect) : rect_(rect) {
         if (dc_) DeleteDC(dc_);
         throw std::runtime_error("no overlay window");
     }
+    SetWindowLongPtrW(window_,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
 }
 Overlay::~Overlay() {
-    if (window_) DestroyWindow(window_);
+    SetWindowLongPtrW(window_,GWLP_USERDATA,0);
+    DestroyWindow(window_);
     if (old_) SelectObject(dc_,old_);
     if (bitmap_) DeleteObject(bitmap_);
     if (dc_) DeleteDC(dc_);
 }
 bool Overlay::present(Rect dirty, double opacity) {
+    dirty = intersect(dirty,{0,0,rect_.w,rect_.h});
     const int alpha = int(std::lround(std::clamp(opacity,0.,1.)*255));
     if (dirty.empty() && alpha == alpha_) return true;
     POINT at{rect_.x,rect_.y}, zero{};
@@ -53,40 +98,57 @@ bool Overlay::present(Rect dirty, double opacity) {
 }
 void Overlay::show(bool visible) {
     visible_ = visible;
-    if (visible) SetWindowPos(window_,HWND_TOPMOST,0,0,0,0,SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_NOOWNERZORDER);
-    else ShowWindow(window_,SW_HIDE);
+    if (!visible) { ShowWindow(window_,SW_HIDE); return; }
+    constexpr UINT flags = SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_NOOWNERZORDER;
+    const HWND bar = taskbar();
+    // The taskbar may step down between the two calls and take the garland with it.
+    if (!bar || !SetWindowPos(window_,bar,0,0,0,0,flags) || !(GetWindowLongPtrW(window_,GWL_EXSTYLE) & WS_EX_TOPMOST))
+        SetWindowPos(window_,HWND_TOPMOST,0,0,0,0,flags);
 }
 
-DisplayWatch::DisplayWatch(Host& host) : host_(host) {}
-DisplayWatch::~DisplayWatch() { KillTimer(host_.window(),timer::Displays); }
-// STUB (displays): no automatic taskbar tracking.
+namespace {
+constexpr UINT_PTR firstLook = timer::Displays, secondLook = timer::Displays+1;
+}
+DisplayWatch::DisplayWatch(Host& host) : host_(host), taskbarCreated_(RegisterWindowMessageW(L"TaskbarCreated")) {}
+DisplayWatch::~DisplayWatch() {
+    KillTimer(host_.window(),firstLook);
+    KillTimer(host_.window(),secondLook);
+}
 bool DisplayWatch::message(UINT m, WPARAM w, LPARAM, LRESULT& result) {
-    if (m == WM_DISPLAYCHANGE || m == WM_DPICHANGED || (m == WM_SETTINGCHANGE && w == SPI_SETWORKAREA)) {
-        SetTimer(host_.window(),timer::Displays,300,nullptr);
+    // Any WM_SETTINGCHANGE counts: a new scale or taskbar comes with different codes.
+    // Reading the displays again is cheap, and nothing happens when they are the same.
+    if (m == WM_DISPLAYCHANGE || m == WM_DPICHANGED || m == WM_DWMCOMPOSITIONCHANGED || m == WM_SETTINGCHANGE || m == WM_WTSSESSION_CHANGE ||
+        (m == WM_POWERBROADCAST && (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND)) ||
+        (taskbarCreated_ && m == taskbarCreated_)) {
+        SetTimer(host_.window(),firstLook,UINT(settle_.event(seconds())*1000),nullptr);
         return false;
     }
-    if (m == WM_TIMER && w == timer::Displays) {
-        KillTimer(host_.window(),timer::Displays);
-        PostMessageW(host_.window(),msg::Displays,0,0);
-        result = 0;
-        return true;
+    if (m != WM_TIMER || (w != firstLook && w != secondLook)) return false;
+    KillTimer(host_.window(),w);
+    if (w == firstLook) {
+        settle_.done();
+        // Explorer may move the taskbar a moment after the display has changed.
+        SetTimer(host_.window(),secondLook,2000,nullptr);
     }
-    return false;
+    PostMessageW(host_.window(),msg::Displays,0,0);
+    result = 0;
+    return true;
 }
 std::vector<ScreenSpec> DisplayWatch::read() const {
     std::vector<ScreenSpec> out;
-    EnumDisplayMonitors(nullptr,nullptr,[](HMONITOR monitor,HDC,LPRECT,LPARAM data) -> BOOL {
+    EnumDisplayMonitors(nullptr,nullptr,[](HMONITOR monitor,HDC,LPRECT,LPARAM data) noexcept -> BOOL {
         auto& list = *reinterpret_cast<std::vector<ScreenSpec>*>(data);
         MONITORINFOEXW info{};
         info.cbSize = sizeof(info);
         if (!GetMonitorInfoW(monitor,&info)) return TRUE;
         auto rect = [](RECT r) { return Rect{int(r.left),int(r.top),int(r.right-r.left),int(r.bottom-r.top)}; };
         UINT dx = 96, dy = 96;
-        GetDpiForMonitor(monitor,MDT_EFFECTIVE_DPI,&dx,&dy);
-        list.push_back({rect(info.rcMonitor),rect(info.rcWork),dx/96.,int(list.size()),
+        if (FAILED(GetDpiForMonitor(monitor,MDT_EFFECTIVE_DPI,&dx,&dy)) || !dx) dx = 96;
+        list.push_back({rect(info.rcMonitor),rect(info.rcWork),dx/96.,0,
                         (info.dwFlags & MONITORINFOF_PRIMARY) != 0,info.szDevice});
         return TRUE;
     },reinterpret_cast<LPARAM>(&out));
+    number(out);
     return out;
 }
 }
