@@ -1,0 +1,295 @@
+#include "core/form.hpp"
+#include <cmath>
+
+namespace glow {
+namespace {
+constexpr unsigned edgeChoices[] = {EdgeAll, EdgeTop|EdgeLeft|EdgeRight, EdgeBottom|EdgeLeft|EdgeRight};
+constexpr int modelCount = 6;
+
+int indexOf(std::span<const unsigned> list, unsigned value) {
+    for (std::size_t i = 0; i < list.size(); ++i) if (list[i] == value) return int(i);
+    return -1;
+}
+
+class Builder {
+public:
+    Builder(const FormState& state, double scale, const Measure& measure) : s(state), scale_(scale), measure_(measure) {}
+    int px(double dip) const { return int(std::lround(dip*scale_)); }
+    std::string t(Text id) const { return text(id,s.russian); }
+    Extent size(const std::string& text, Style style, int width = 0) const { return measure_(text,style,width); }
+
+    Item& add(Kind kind, int id, Rect r, std::string text) {
+        Item item;
+        item.kind = kind;
+        item.id = id;
+        item.rect = r;
+        item.text = std::move(text);
+        out.items.push_back(std::move(item));
+        return out.items.back();
+    }
+    // Returns the y below the text.
+    int label(int x, int y, int width, const std::string& text, Style style = Style::Body, bool right = false) {
+        const int h = size(text,style,width).h;
+        Item& i = add(Kind::Label,id::Label+labels++,{x,y,width,h},text);
+        i.style = style;
+        i.right = right;
+        return y+h;
+    }
+    int combo(int id, int x, int y, int width, Text name, std::vector<std::string> lines, int value) {
+        y = label(x,y,width,t(name),Style::Strong)+px(6);
+        return bareCombo(id,x,y,width,std::move(lines),value);
+    }
+    int bareCombo(int id, int x, int y, int width, std::vector<std::string> lines, int value) {
+        Item& i = add(Kind::Combo,id,{x,y,width,px(32)},{});
+        i.lines = std::move(lines);
+        i.value = value;
+        return y+px(32);
+    }
+    int check(int id, int x, int y, int width, Text name, bool on) {
+        const std::string text = t(name);
+        const int w = std::min(width,size(text,Style::Body).w+px(40));
+        Item& i = add(Kind::Check,id,{x,y,w,px(32)},text);
+        i.on = on;
+        return y+px(32);
+    }
+    int buttonWidth(const std::string& text) const { return std::max(px(96),size(text,Style::Body).w+px(32)); }
+    int button(int id, int x, int y, Text name) {
+        const std::string text = t(name);
+        const int w = buttonWidth(text);
+        add(Kind::Button,id,{x,y,w,px(32)},text);
+        return x+w;
+    }
+    int cards(int x, int y, int width) {
+        const int gap = px(12), pad = px(4), w = (width-2*gap)/3;
+        int name = 0;
+        for (int m = 0; m < modelCount; ++m) name = std::max(name,size(title(Model(m),s.russian),Style::Small,w-2*pad).h);
+        const int picture = (w-2*pad)*202/360, h = picture+2*pad+px(4)+name+px(4);
+        for (int m = 0; m < modelCount; ++m) {
+            Item& i = add(Kind::Card,id::Model+m,{x+(m%3)*(w+gap),y+(m/3)*(h+px(8)),w,h},title(Model(m),s.russian));
+            i.style = Style::Small;
+            i.on = int(s.settings.model) == m;
+            i.first = !m;
+        }
+        return y+2*h+px(8);
+    }
+    int tiles(int x, int y, int width) {
+        const int gap = px(8), w = (width-3*gap)/4, h = px(56);
+        int n = 0;
+        for (Mode m : orderedModes) {
+            Item& i = add(Kind::Tile,id::Mode+int(m),{x+(n%4)*(w+gap),y+(n/4)*(h+gap),w,h},title(m,s.russian));
+            i.note = caption(m,s.russian);
+            i.on = s.settings.mode == m;
+            i.first = !n++;
+        }
+        return y+2*h+gap;
+    }
+    void finish(int width, int height) { out.width = width; out.height = height; }
+
+    const FormState& s;
+    Form out;
+    int labels = 0;
+private:
+    double scale_;
+    const Measure& measure_;
+};
+
+void header(Builder& b, int width) {
+    const int margin = b.px(24), y = b.px(16), h = b.px(36);
+    const Text names[] = {Text::PageGarland,Text::PageBehavior,Text::PageAbout};
+    int x = margin;
+    for (int i = 0; i < 3; ++i) {
+        const std::string name = b.t(names[i]);
+        const int w = b.size(name,Style::Strong).w+b.px(28);
+        Item& tab = b.add(Kind::Tab,id::Tab+i,{x,y,w,h},name);
+        tab.on = int(b.s.page) == i;
+        tab.first = !i;
+        x += w+b.px(4);
+    }
+    // The button keeps its width when Hide becomes Show.
+    const int button = std::max(b.buttonWidth(b.t(Text::Show)),b.buttonWidth(b.t(Text::Hide)));
+    const int left = width-margin-button;
+    const int text = b.size(b.s.status,Style::Body).h, start = x+b.px(12);
+    Item& status = b.add(Kind::Label,id::Status,{start,y+(h-text)/2,left-b.px(16)-start,text},b.s.status);
+    status.style = Style::Secondary;
+    status.right = true;
+    b.add(Kind::Button,id::Toggle,{left,y+b.px(2),button,b.px(32)},b.t(b.s.hidden ? Text::Show : Text::Hide));
+}
+
+int garlandPage(Builder& b, int top, int width) {
+    const Settings& s = b.s.settings;
+    const int margin = b.px(24), main = b.px(540);
+    int y = b.label(margin,top,main,b.t(Text::Look),Style::Strong)+b.px(6);
+    y = b.cards(margin,y,main)+b.px(16);
+    y = b.label(margin,y,main,b.t(Text::Pattern),Style::Strong)+b.px(6);
+    const int left = b.tiles(margin,y,main);
+
+    const int x = margin+main+b.px(36), w = width-margin-x, gap = b.px(16);
+    y = b.combo(id::Size,x,top,w,Text::Size,{b.t(Text::SizeSlim),b.t(Text::SizeMedium),b.t(Text::SizeLush)},int(s.thickness))+gap;
+    const int percent = int(std::lround(s.brightness*100)), number = b.px(56);
+    const int below = b.label(x,y,w-number,b.t(Text::Brightness),Style::Strong);
+    Item& slider = b.add(Kind::Slider,id::Brightness,{x,below+b.px(6),w,b.px(32)},b.t(Text::Brightness));
+    slider.value = percent;
+    b.label(x+w-number,y,number,std::to_string(percent)+"%",Style::Secondary,true);
+    y = below+b.px(38)+gap;
+    y = b.combo(id::Speed,x,y,w,Text::Speed,{b.t(Text::SpeedSlow),b.t(Text::SpeedNormal),b.t(Text::SpeedFast)},int(s.speed))+gap;
+    y = b.combo(id::Edges,x,y,w,Text::Edges,{b.t(Text::EdgesAll),b.t(Text::EdgesTop),b.t(Text::EdgesBottom)},indexOf(edgeChoices,s.edges))+gap;
+    y = b.combo(id::Displays,x,y,w,Text::Displays,{b.t(Text::DisplaysAll),b.t(Text::DisplaysMain)},!s.allDisplays)+gap;
+    y = b.combo(id::Backdrop,x,y,w,Text::Backdrop,{b.t(Text::BackdropAuto),b.t(Text::BackdropDark),b.t(Text::BackdropLight)},int(s.backdrop));
+    return std::max(left,y);
+}
+
+int behaviorPage(Builder& b, int top, int width) {
+    const Settings& s = b.s.settings;
+    const int x = b.px(24), w = width-2*x, combo = b.px(280), gap = b.px(20);
+    int y = b.label(x,top,w,b.t(Text::WhenToHide),Style::Strong)+b.px(4);
+    y = b.check(id::FullScreen,x,y,w,Text::HideInFullScreen,s.hideInFullScreen);
+    y = b.check(id::DimAtCursor,x,y,w,Text::DimAtCursor,s.dimAtCursor)+gap;
+    y = b.label(x,y,w,b.t(Text::Launch),Style::Strong)+b.px(4);
+    y = b.check(id::Autostart,x,y,w,Text::LaunchAtLogin,s.autostart);
+    if (b.s.launchFailed) y = b.label(x,y,w,b.t(Text::LaunchFailed),Style::Error);
+    y += gap;
+    std::vector<std::string> keys;
+    int chosen = 0;
+    for (const Hotkey& k : hotkeyChoices(s.hotkey)) {
+        if (k == s.hotkey || (!k.key && !s.hotkey.key)) chosen = int(keys.size());
+        keys.push_back(k.key ? keyName(k) : b.t(Text::HotkeyNone));
+    }
+    y = b.combo(id::Hotkey,x,y,combo,Text::HotkeyWhat,std::move(keys),chosen);
+    if (b.s.hotkeyTaken) y = b.label(x,y+b.px(6),w,b.t(Text::HotkeyTaken),Style::Error);
+    y += gap;
+    return b.combo(id::Language,x,y,combo,Text::Language,{b.t(Text::LanguageAuto),"Русский","English"},int(s.language));
+}
+
+int aboutPage(Builder& b, int top, int width) {
+    const int x = b.px(24), w = std::min(width-2*x,b.px(600)), gap = b.px(24);
+    int y = b.label(x,top,w,"Glowrim "+b.s.version,Style::Title)+b.px(4);
+    y = b.label(x,y,w,b.t(Text::About))+b.px(4);
+    y = b.label(x,y,w,b.t(Text::Author))+b.px(16);
+    y = b.label(x,y,w,b.t(Text::Network),Style::Secondary)+b.px(8);
+    y = b.label(x,y,w,b.t(Text::LicenseLine),Style::Secondary)+b.px(16);
+    int next = b.button(id::Releases,x,y,Text::Releases)+b.px(8);
+    next = b.button(id::Source,next,y,Text::Source)+b.px(8);
+    b.button(id::License,next,y,Text::LicenseOpen);
+    y = b.label(x,y+b.px(32)+gap,w,b.t(Text::Reset),Style::Strong)+b.px(4);
+    y = b.label(x,y,w,b.t(Text::ResetLine),Style::Secondary)+b.px(12);
+    b.button(id::Reset,x,y,Text::ResetButton);
+    return y+b.px(32);
+}
+
+void welcomePage(Builder& b) {
+    const int width = b.px(640), x = b.px(24), w = width-2*x;
+    int y = b.label(x,b.px(20),w,b.t(Text::WelcomeHead),Style::Title)+b.px(4);
+    y = b.label(x,y,w,b.t(Text::WelcomeLine),Style::Secondary)+b.px(16);
+    y = b.cards(x,y,w)+b.px(16);
+    y = b.label(x,y,w,b.t(Text::WelcomeWhere))+b.px(8);
+    const std::string key = keyName(b.s.settings.hotkey);
+    if (b.s.hotkeyTaken) y = b.label(x,y,w,b.t(Text::WelcomeNoKeys))+b.px(8);
+    else if (!key.empty()) y = b.label(x,y,w,b.t(Text::WelcomeKeys)+" "+key)+b.px(8);
+    const int done = b.buttonWidth(b.t(Text::Done));
+    const int bottom = b.check(id::Autostart,x,y+b.px(8),w-done-b.px(16),Text::LaunchAtLogin,b.s.settings.autostart);
+    if (b.s.launchFailed) b.label(x,bottom,w-done-b.px(16),b.t(Text::LaunchFailed),Style::Error);
+    b.button(id::Done,x+w-done,y+b.px(8),Text::Done);
+    b.out.items.back().main = true;
+    const Rect last = b.out.items[b.out.items.size()-2].rect;
+    b.finish(width,std::max(bottom,last.bottom())+b.px(20));
+}
+}
+
+Form form(const FormState& state, double scale, const Measure& measure) {
+    Builder b(state,scale,measure);
+    if (state.page == Page::Welcome) {
+        welcomePage(b);
+        return std::move(b.out);
+    }
+    const int width = b.px(880), top = b.px(72);
+    // One height for all pages: the window does not jump from page to page.
+    const int tall = [&] { Builder probe(state,scale,measure); return garlandPage(probe,top,width); }();
+    header(b,width);
+    const int bottom = state.page == Page::Garland ? garlandPage(b,top,width)
+                     : state.page == Page::Behavior ? behaviorPage(b,top,width) : aboutPage(b,top,width);
+    b.finish(width,std::max(tall,bottom)+b.px(24));
+    return std::move(b.out);
+}
+
+std::vector<Hotkey> hotkeyChoices(const Hotkey& current) {
+    std::vector<Hotkey> list(std::begin(offeredKeys),std::end(offeredKeys));
+    if (current.key && std::ranges::find(list,current) == list.end()) list.insert(list.begin(),current);
+    list.push_back({0,0});
+    return list;
+}
+
+bool applyItem(Settings& s, int item, int value) {
+    if (item >= id::Model && item < id::Model+modelCount) { s.model = Model(item-id::Model); return true; }
+    for (Mode m : orderedModes) if (item == id::Mode+int(m)) { s.mode = m; return true; }
+    if (value < 0) return false;
+    switch (item) {
+    case id::Brightness: s.brightness = std::clamp(value,30,100)/100.; return true;
+    case id::FullScreen: s.hideInFullScreen = value; return true;
+    case id::DimAtCursor: s.dimAtCursor = value; return true;
+    case id::Autostart: s.autostart = value; return true;
+    case id::Displays: if (value > 1) return false; s.allDisplays = !value; return true;
+    case id::Hotkey: {
+        const auto list = hotkeyChoices(s.hotkey);
+        if (value >= int(list.size())) return false;
+        s.hotkey = list[std::size_t(value)];
+        return true;
+    }
+    }
+    if (value > 2) return false;
+    switch (item) {
+    case id::Size: s.thickness = Thickness(value); return true;
+    case id::Speed: s.speed = Speed(value); return true;
+    case id::Edges: s.edges = edgeChoices[value]; return true;
+    case id::Backdrop: s.backdrop = Backdrop(value); return true;
+    case id::Language: s.language = Language(value); return true;
+    }
+    return false;
+}
+
+namespace {
+// 1 inside, 0 outside, the border pixels in between.
+double coverage(double x, double y, const RectF& r, double radius) {
+    const double cx = r.x+r.w/2, cy = r.y+r.h/2;
+    const double dx = std::abs(x-cx)-(r.w/2-radius), dy = std::abs(y-cy)-(r.h/2-radius);
+    const double outside = std::hypot(std::max(dx,0.),std::max(dy,0.))+std::min(std::max(dx,dy),0.)-radius;
+    return std::clamp(.5-outside,0.,1.);
+}
+void mix(Pixel& p, double b, double g, double r, double a) {
+    auto channel = [a](std::uint8_t under, double over) { return std::uint8_t(std::lround(under+(over-under)*a)); };
+    p = {channel(p.b,b),channel(p.g,g),channel(p.r,r),255};
+}
+template<class Draw> void eachPixel(Image& image, const RectF& r, Draw draw) {
+    const int x0 = std::max(0,int(std::floor(r.x))), x1 = std::min(image.w,int(std::ceil(r.x+r.w)));
+    const int y0 = std::max(0,int(std::floor(r.y))), y1 = std::min(image.h,int(std::ceil(r.y+r.h)));
+    for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) draw(x,y);
+}
+}
+
+void fillRound(Image& image, RectF rect, double radius, unsigned rgb) {
+    eachPixel(image,rect,[&](int x, int y) {
+        const double a = coverage(x+.5,y+.5,rect,radius);
+        if (a > 0) mix(image.at(x,y),rgb&255,(rgb>>8)&255,(rgb>>16)&255,a);
+    });
+}
+
+void drawPicture(Image& image, const Image& picture, Rect rect, double radius) {
+    if (picture.w <= 0 || picture.h <= 0 || rect.empty()) return;
+    const RectF area{double(rect.x),double(rect.y),double(rect.w),double(rect.h)};
+    const double kx = double(picture.w)/rect.w, ky = double(picture.h)/rect.h;
+    // Shrinking averages the covered pixels, growing blends the neighbours: one tent filter for both.
+    const double rx = std::max(1.,kx), ry = std::max(1.,ky);
+    eachPixel(image,area,[&](int x, int y) {
+        const double a = coverage(x+.5,y+.5,area,radius);
+        if (a <= 0) return;
+        const double sx = (x-rect.x+.5)*kx-.5, sy = (y-rect.y+.5)*ky-.5;
+        double b = 0, g = 0, r = 0, sum = 0;
+        for (int v = int(std::ceil(sy-ry)); v <= int(std::floor(sy+ry)); ++v)
+            for (int u = int(std::ceil(sx-rx)); u <= int(std::floor(sx+rx)); ++u) {
+                const double k = (1-std::abs(u-sx)/rx)*(1-std::abs(v-sy)/ry);
+                const Pixel& p = picture.at(std::clamp(u,0,picture.w-1),std::clamp(v,0,picture.h-1));
+                b += p.b*k; g += p.g*k; r += p.r*k; sum += k;
+            }
+        if (sum > 0) mix(image.at(x,y),b/sum,g/sum,r/sum,a);
+    });
+}
+}
