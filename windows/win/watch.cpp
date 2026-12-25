@@ -10,6 +10,7 @@ namespace {
 constexpr GUID sessionDisplay{0x2B84C20E,0xAD23,0x4DDF,{0x93,0xDB,0x05,0xFF,0xBD,0x7E,0xFC,0xA5}};
 constexpr GUID batterySaver{0xE00958C0,0xC213,0x4ACE,{0xAC,0x77,0xFE,0xCC,0xED,0x2E,0xEE,0xA5}};
 constexpr GUID energySaver{0x550E8400,0xE29B,0x41D4,{0xA7,0x16,0x44,0x66,0x55,0x44,0x00,0x00}}; // Windows 11 24H2
+constexpr GUID batteryLeft{0xA7AD8041,0xB45A,0x4CAE,{0x87,0xA3,0xEE,0xCB,0xB4,0x68,0xA9,0xE1}};
 constexpr GUID powerSource{0x5D3E9A59,0xE9D5,0x4B00,{0xA6,0xBD,0xFF,0x34,0xFF,0x51,0x65,0x48}};
 
 enum : UINT_PTR { Settle = timer::Visibility, Recheck, Pause, Unlock };
@@ -77,6 +78,7 @@ struct VisibilityWatch::State {
     bool session = false;
     bool displayOff = false, asleep = false, locked = false, detached = false, saver = false;
     bool settling = false;
+    unsigned testPower = 255;
 
     static State* current; // a hook gets no pointer of ours
     static void CALLBACK event(HWINEVENTHOOK, DWORD id, HWND w, LONG object, LONG child, DWORD, DWORD) noexcept {
@@ -121,7 +123,7 @@ VisibilityWatch::VisibilityWatch(Host& host) : host_(host), state_(std::make_uni
     s.window = host.window();
     State::current = &s;
     // Each registration answers at once with the present value.
-    for (const GUID* id : {&sessionDisplay,&batterySaver,&energySaver,&powerSource})
+    for (const GUID* id : {&sessionDisplay,&batterySaver,&energySaver,&batteryLeft,&powerSource})
         if (HPOWERNOTIFY p = RegisterPowerSettingNotification(s.window,id,DEVICE_NOTIFY_WINDOW_HANDLE)) s.power.push_back(p);
     s.session = WTSRegisterSessionNotification(s.window,NOTIFY_FOR_THIS_SESSION) != 0;
     // After an update Windows may sign in, start the programs and lock the screen before we listen.
@@ -185,6 +187,11 @@ bool VisibilityWatch::message(UINT m, WPARAM w, LPARAM l, LRESULT& result) {
         } else if (w != PBT_APMPOWERSTATUSCHANGE) return false;
         s.ask();
         return false;
+    case msg::TestPower:
+        s.testPower = unsigned(std::min<WPARAM>(w,255));
+        s.ask();
+        result = 1;
+        return true;
     case WM_TIMECHANGE:
         updated();
         s.ask();
@@ -221,6 +228,12 @@ SystemState VisibilityWatch::read(std::span<const Rect> screens) const {
     if (GetSystemPowerStatus(&power)) {
         s.onBattery = power.ACLineStatus == 0;
         s.energySaver = power.SystemStatusFlag == 1;
+        const bool battery = power.BatteryFlag == 255 || !(power.BatteryFlag & 128); // 128: there is none
+        if (battery && power.BatteryLifePercent <= 100) s.batteryPercent = power.BatteryLifePercent;
+    }
+    if (own.testPower < 255) {
+        s.onBattery = own.testPower <= 100;
+        s.batteryPercent = int(std::min(own.testPower,100u));
     }
     s.energySaver = s.energySaver || own.saver;
     BOOL on = TRUE;

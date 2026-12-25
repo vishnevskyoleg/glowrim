@@ -3,6 +3,9 @@
 #include "win/host.hpp"
 
 namespace glow {
+// For tests on a PC without a battery. wParam: percent on battery, 101 means a charger, 255 the real state.
+namespace msg { inline constexpr UINT TestPower = WM_APP + 30; }
+
 class VisibilityWatch : public Module {
 public:
     // Registers hooks and notifications. Posts msg::Visibility after a change.

@@ -24,19 +24,27 @@ struct SystemState {
     bool locked = false;        // also: another person is signed in, or remote desktop was closed
     bool remote = false;        // remote desktop session
     bool energySaver = false, onBattery = false;
+    int batteryPercent = -1;    // -1: no battery or Windows does not know
+    bool callInFront = false;   // a call program is in front and the person wants to hide then
     bool animations = true;     // the Windows animation setting
     std::int64_t now = 0;       // Unix seconds
 };
-enum class Reason { None, Off, Paused, FullScreen, Locked, DisplayOff, Asleep };
+enum class Reason { None, Off, Paused, FullScreen, Locked, DisplayOff, Asleep, Call }; // tests know the numbers
 struct Decision {
     std::vector<bool> visible;  // per display
     Reason reason = Reason::None; // why all are hidden, None if at least one is visible
     bool eco = false, reduceMotion = false;
+    bool lowBattery = false;    // below 20% without a charger while the garland is lit
     std::int64_t wakeAt = 0;    // Unix seconds to decide again without an event, 0 is never
     int recheck = 0;            // ms until the windows are looked at again without an event, 0 is never
     bool operator==(const Decision&) const = default;
 };
 Decision decide(const Settings& settings, const SystemState& state);
+
+inline constexpr int lowBatteryPercent = 20;
+inline constexpr std::int64_t calmOnBattery = 3*3600; // seconds, the answer "Turn on" to the hint
+// Whether to offer the calm light. Once in a lifetime of the settings, and only if it changes something.
+bool offerCalm(const Decision& decision, Mode shown, bool offeredBefore);
 
 bool isDesktopClass(std::wstring_view windowClass);
 bool isShellClass(std::wstring_view windowClass);

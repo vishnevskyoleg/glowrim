@@ -115,6 +115,8 @@ static void decisionTable() {
         {"films on both, option off",[](Settings& s, SystemState& st) { s.hideInFullScreen = false; st.windows = {filmOn(0),filmOn(1)}; },
             {1,1},Reason::None},
         {"remote desktop",[](Settings&, SystemState& st) { st.remote = true; },{1,1},Reason::None,2000},
+        {"a call program in front",[](Settings&, SystemState& st) { st.callInFront = true; },{0,0},Reason::Call},
+        {"locked during a call",[](Settings&, SystemState& st) { st.callInFront = st.locked = true; },{0,0},Reason::Locked},
         {"no displays",[](Settings&, SystemState& st) { st.screens.clear(); },{},Reason::None},
     };
     for (const auto& c : cases) {
@@ -154,6 +156,35 @@ static void decisionTable() {
     CHECK(decide(s,st).reduceMotion);
     st.animations = st.remote = true;
     CHECK(decide(s,st).reduceMotion);
+}
+
+static void battery() {
+    struct Case { const char* name; void (*change)(Settings&, SystemState&); bool eco, low; };
+    const Case cases[] = {
+        {"desktop PC",[](Settings&, SystemState&) {},false,false},
+        {"charger, 5%",[](Settings&, SystemState& st) { st.batteryPercent = 5; },false,false},
+        {"battery, 20%",[](Settings&, SystemState& st) { st.onBattery = true; st.batteryPercent = 20; },true,false},
+        {"battery, 19%",[](Settings&, SystemState& st) { st.onBattery = true; st.batteryPercent = 19; },true,true},
+        {"battery, 0%",[](Settings&, SystemState& st) { st.onBattery = true; st.batteryPercent = 0; },true,true},
+        {"battery, charge unknown",[](Settings&, SystemState& st) { st.onBattery = true; },true,false},
+        {"energy saver with a charger",[](Settings&, SystemState& st) { st.energySaver = true; st.batteryPercent = 10; },true,false},
+        {"19%, switched off",[](Settings& s, SystemState& st) { s.enabled = false; st.onBattery = true; st.batteryPercent = 19; },true,false},
+        {"19%, locked",[](Settings&, SystemState& st) { st.locked = st.onBattery = true; st.batteryPercent = 19; },true,false},
+        {"19%, a call",[](Settings&, SystemState& st) { st.callInFront = st.onBattery = true; st.batteryPercent = 19; },true,false},
+        {"19%, film on both displays",[](Settings&, SystemState& st) {
+            st.onBattery = true; st.batteryPercent = 19; st.windows = {filmOn(0),filmOn(1)}; },true,false},
+        {"19%, film on one display",[](Settings&, SystemState& st) {
+            st.onBattery = true; st.batteryPercent = 19; st.windows = {filmOn(0)}; },true,true},
+    };
+    for (const auto& c : cases) {
+        Settings s;
+        SystemState st = twoScreens();
+        c.change(s,st);
+        const Decision d = decide(s,st);
+        if (d.eco != c.eco || d.lowBattery != c.low) { std::fprintf(stderr,"battery: %s\n",c.name); ++failures; }
+        CHECK(offerCalm(d,Mode::Twinkle,false) == c.low && !offerCalm(d,Mode::Twinkle,true));
+        CHECK(!offerCalm(d,Mode::Steady,false) && !offerCalm(d,Mode::Breathe,false));
+    }
 }
 
 static std::int64_t local(int y, int m, int d, int h, int min) {
@@ -203,6 +234,6 @@ static void fades() {
 }
 
 int main() {
-    fullScreenTable(); decisionTable(); morning(); fades();
+    fullScreenTable(); decisionTable(); battery(); morning(); fades();
     return DONE("visibility");
 }
