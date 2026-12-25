@@ -97,7 +97,7 @@ final class ScreenGarland {
         }
     }
     private(set) var hoverMasks: [GarlandPanel: HoverMask] = [:]
-    /// Отсвет на экран: корзины по ~260 pt вдоль края, каждая мигает вместе с ближними огнями (разбор командой 24.12, п. 1).
+    /// Отсвет на экран: корзины по ~260 pt вдоль края, каждая мигает вместе с ближними огнями.
     struct GlowBucket { let layer: CALayer; let members: [Int] }
     private(set) var glowBuckets: [GlowBucket] = []
     /// Контейнеры отсвета на панель: им ставится яркость из настроек, как и огням.
@@ -133,7 +133,7 @@ final class ScreenGarland {
         F = (Hs * settings.thickness.fraction).rounded()           // полная толщина, кончик–кончик
         k = F / pieces.hOut                                         // pt на px детали
         let margin: CGFloat = 44                                    // запас под ореол, отсвет и тень
-        // Как на эскизе: тело в экране, за край уходят только кончики иголок.
+        // Тело в экране, за край уходят только кончики иголок.
         let ovTop = (0.08 * F).rounded(), ovSide = (0.04 * F).rounded(), ovBottom = (0.10 * F).rounded()
         let dock = DockInfo.read(screen: screen)
         let topY = Hs - menuH                                       // низ строки меню (локально)
@@ -498,7 +498,7 @@ final class ScreenGarland {
         var embers: [CALayer] = [], cores: [CALayer] = []
         let famBase = Int(rng.next() * 1e6)
         for (i, sp) in p.info.sprites.enumerated() {
-            // Повтор участков: на прямых участках ~8% ламп не горят, у каждого участка свой рисунок (разбор 24.12, п. 8)
+            // Повтор участков: на прямых участках ~8% ламп не горят, у каждого участка свой рисунок
             if gate && rng.next() < 0.08 { continue }
             let r = sp.ember, rc = light ? sp.lcore : sp.core
             let off = (light ? sp.lcoreOff : sp.coreOff) ?? [0, 0]

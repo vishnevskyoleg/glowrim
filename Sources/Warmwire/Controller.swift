@@ -18,7 +18,7 @@ final class GarlandController {
     var onBatteryLow: (() -> Void)?
     private(set) var mouseMonitor: Any?
 
-    /// Режим съемки (⌃⌥⌘R): заново проиграть зажигание волной — чистый кадр для ролика.
+    /// Режим съемки (⌃⌥⌘R, только с ключом запуска -testReplay YES): заново проиграть зажигание волной — чистый кадр для ролика.
     func replayIgnition() {
         // чистый кадр: курсор прячется до первого движения мыши (для этого приложение на миг становится активным, окон не открывает)
         NSApp.activate(ignoringOtherApps: true)
@@ -60,6 +60,8 @@ final class GarlandController {
                 self?.checkVisibility()
                 self?.checkTopWindow()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { self?.checkVisibility(); self?.checkTopWindow() }
+                // переход в полный экран анимируется: после него строка меню уже точно убрана
+                if n == NSWorkspace.activeSpaceDidChangeNotification { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.checkVisibility() } }
                 if n == NSWorkspace.didLaunchApplicationNotification || n == NSWorkspace.didTerminateApplicationNotification {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self?.rebuildIfDockChanged() }   // ширина Dock
                 }
@@ -70,9 +72,13 @@ final class GarlandController {
             self?.sync()
         }
         wnc.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.screens.forEach { $0.setVisible(false, animated: false); $0.suppressed = true }
+            guard let self else { return }
+            self.displaysAsleep = true
+            self.screens.forEach { $0.setVisible(false, animated: false); $0.suppressed = true }
+            LightDriver.shared.paused = true
         }
         wnc.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.displaysAsleep = false
             self?.checkVisibility(force: true)
         }
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
@@ -265,25 +271,21 @@ final class GarlandController {
     static let callApps: Set<String> = ["us.zoom.xos", "com.microsoft.teams", "com.microsoft.teams2", "com.apple.FaceTime",
                                         "com.cisco.webexmeetingsapp"]
 
+    /// Экран погашен: гирлянду не показываем и огни не считаем, даже если сменилось активное приложение.
+    private(set) var displaysAsleep = false
+
     /// Видимость: выключатель, «спрятать на время», полноэкранное приложение на этом экране, созвон.
     func checkVisibility(force: Bool = false) {
         var fullScreens = Set<Int>()
         let front = NSWorkspace.shared.frontmostApplication
-        if settings.autoHideFullScreen, let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+        if settings.autoHideFullScreen,
            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
-            let mainH = NSScreen.screens.first?.frame.height ?? 0
-            for w in list {
-                guard (w[kCGWindowOwnerPID as String] as? pid_t) == front.processIdentifier,
-                      (w[kCGWindowLayer as String] as? Int) == 0,
-                      let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
-                let r = CGRect(x: b["X"] ?? 0, y: mainH - (b["Y"] ?? 0) - (b["Height"] ?? 0), width: b["Width"] ?? 0, height: b["Height"] ?? 0)
-                for (i, s) in screens.enumerated() where abs(r.minX - s.screen.frame.minX) < 1 && abs(r.minY - s.screen.frame.minY) < 1
-                    && abs(r.width - s.screen.frame.width) < 1 && abs(r.height - s.screen.frame.height) < 1 {
-                    fullScreens.insert(i)
-                }
-            }
+            fullScreens = FullScreen.covered(
+                screens: screens.map { FullScreen.Screen(frame: $0.screen.frame, safeTop: $0.screen.safeAreaInsets.top) },
+                windows: FullScreen.windows(from: list, mainHeight: NSScreen.screens.first?.frame.height ?? 0),
+                frontPID: front?.processIdentifier, ownPID: ProcessInfo.processInfo.processIdentifier)
         }
-        // Проверено на машине Олега: Zoom держит большое окно на экране и вне звонка, а камера включена постоянно,
+        // Проверено: Zoom держит большое окно на экране и вне звонка, а камера включена постоянно,
         // поэтому надежно определяется только «приложение созвона впереди». Подпись галочки говорит именно это.
         reason = nil
         let inCall = settings.hideOnCalls && GarlandController.callApps.contains(front?.bundleIdentifier ?? "")
@@ -296,7 +298,7 @@ final class GarlandController {
         let wave = GarlandController.viaSwitch
         GarlandController.viaSwitch = false
         for (i, s) in screens.enumerated() {
-            let want = !userHidden && !fullScreens.contains(i) && !inCall
+            let want = !displaysAsleep && !userHidden && !fullScreens.contains(i) && !inCall
             guard force || want == s.suppressed else { continue }
             let wasHidden = s.suppressed
             s.suppressed = !want
@@ -326,7 +328,7 @@ final class GarlandController {
                 guard let self, self.screens.allSatisfy({ $0.suppressed }) else { return }
                 LightDriver.shared.paused = true
             }
-        } else if LightDriver.shared.paused {
+        } else if LightDriver.shared.paused && !displaysAsleep {
             LightDriver.shared.paused = false
             LightDriver.shared.tick()
         }

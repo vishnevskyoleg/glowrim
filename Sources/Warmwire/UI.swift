@@ -2,7 +2,7 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// Цвета бренда Glowrim — те же токены, что в `бренд/tokens/glowrim-tokens.json` (разбор командой 24.12, бренд п. 7).
+/// Цвета бренда Glowrim.
 /// Красный — знак и главное действие; янтарь и свет — только лампы.
 enum Brand {
     /// brand/red-600 oklch(0.55 0.20 26) = #CC272B
@@ -19,7 +19,7 @@ enum SettingsTab: Int, CaseIterable, Identifiable {
     var title: String { L(["Гирлянда", "Поведение", "О программе"][rawValue]) }
 }
 
-/// Предпросмотр при наведении — через 200 мс неподвижного наведения, а не на каждый проход курсора (этап 6).
+/// Предпросмотр при наведении — через 200 мс неподвижного наведения, а не на каждый проход курсора.
 enum HoverDelay {
     private static var work: DispatchWorkItem?
     static func run(after delay: Double, _ f: @escaping () -> Void) {
@@ -99,9 +99,8 @@ struct GarlandTab: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(186), spacing: 27), count: 3), spacing: 8) {
                 ForEach(models, id: \.id) { m in
                     let selected = settings.model == m.id
-                    let locked = settings.isLocked(model: m.id)
-                    ModelCard(model: m, selected: selected, locked: locked) {
-                        settings.preview(model: nil); if locked { status.showStore = true } else { settings.model = m.id }
+                    ModelCard(model: m, selected: selected) {
+                        settings.preview(model: nil); if !settings.isLocked(model: m.id) { settings.model = m.id }
                     }
                     .onHover { inside in
                         HoverDelay.run(after: inside && !selected ? 0.2 : 0) { settings.preview(model: inside && !selected ? m.id : nil) }
@@ -116,9 +115,8 @@ struct GarlandTab: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(BlinkMode.ordered) { m in
                     let selected = (settings.isLocked(mode: settings.mode) ? BlinkMode.twinkle : settings.mode) == m
-                    let locked = settings.isLocked(mode: m)
-                    ModeTile(mode: m, selected: selected, locked: locked) {
-                        settings.preview(mode: nil); if locked { status.showStore = true } else { settings.mode = m }
+                    ModeTile(mode: m, selected: selected) {
+                        settings.preview(mode: nil); if !settings.isLocked(mode: m) { settings.mode = m }
                     }
                     .onHover { inside in
                         HoverDelay.run(after: inside && !selected ? 0.2 : 0) { settings.preview(mode: inside && !selected ? m : nil) }
@@ -150,7 +148,6 @@ struct GarlandTab: View {
                             EdgesSchematic(edges: settings.effectiveEdges).frame(width: 40, height: 26)
                             Picker(L("Края"), selection: $settings.edges) { ForEach(Edges.allCases) { Text($0.title).tag($0) } }
                                 .pickerStyle(.menu).labelsHidden().fixedSize().disabled(settings.edgesLocked)
-                            if settings.edgesLocked { Button { status.showStore = true } label: { LockBadge(small: true) }.buttonStyle(.plain) }
                         }
                     }
                 }
@@ -177,12 +174,11 @@ struct CalmButton: View {
     }
 }
 
-/// Превью угла без рамки карточки: картинка 16:9 со скруглением 9 и тонкой обводкой изображения,
-/// выбор — кольцом 2 pt с зазором 2 pt и галочкой (разбор 24.12, п. 5: «белая каемка»).
+/// Превью модели (горизонтальный отрезок гирлянды, без угла) без рамки карточки: картинка 16:9 со скруглением 9 и тонкой обводкой изображения,
+/// выбор — кольцом 2 pt с зазором 2 pt и галочкой.
 struct ModelCard: View {
     let model: ModelInfo
     let selected: Bool
-    let locked: Bool
     var compact = false
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -190,7 +186,7 @@ struct ModelCard: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(nsImage: Icons.corner(model.id)).resizable().aspectRatio(16 / 9, contentMode: .fill)
+                Image(nsImage: Icons.preview(model.id)).resizable().aspectRatio(16 / 9, contentMode: .fill)
                     .frame(minWidth: 0, maxWidth: .infinity)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -202,8 +198,6 @@ struct ModelCard: View {
                     .overlay(alignment: .topTrailing) {
                         if selected {
                             Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.white, Brand.accent).padding(8)
-                        } else if locked {
-                            LockBadge().padding(10)
                         }
                     }
                 Text(L(model.title)).font(compact ? .caption : .callout).lineLimit(2).multilineTextAlignment(.center)
@@ -222,7 +216,6 @@ struct ModelCard: View {
 struct ModeTile: View {
     let mode: BlinkMode
     let selected: Bool
-    let locked: Bool
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -237,7 +230,6 @@ struct ModeTile: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(selected ? Brand.accent : Color.clear, lineWidth: 1.5))
             .foregroundStyle(Color.primary)
-            .overlay(alignment: .topTrailing) { if locked { LockBadge(small: true).padding(4) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -294,7 +286,7 @@ struct BehaviorTab: View {
     }
 }
 
-/// Вкладка «О программе»: версия, обновления, сайт, код, поддержка, сброс с подтверждением.
+/// Вкладка «О программе»: версия, обновления, сайт, код, автор, поддержка, сброс с подтверждением.
 struct AboutTab: View {
     @ObservedObject var settings: Settings
     @ObservedObject var status = GarlandStatus.shared
@@ -308,7 +300,7 @@ struct AboutTab: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(AppName.value).font(.title3.weight(.semibold))
                         Text("\(L("Версия")) \(AppName.version)").foregroundStyle(.secondary)
-                        Text(L("Бесплатно, с открытым кодом. Без разрешений и без аналитики.")).font(.caption).foregroundStyle(.secondary)
+                        Text(L("Бесплатно, исходный код открыт для просмотра. Без разрешений и без аналитики.")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)
@@ -318,21 +310,25 @@ struct AboutTab: View {
                     Button(L("Проверить обновления…")) { Links.Handler.shared.checkUpdates() }
                 }
                 LabeledContent(L("Сайт")) {
-                    Button("lovelyfriendly.com/garland") { Links.Handler.shared.website() }.buttonStyle(.link)
+                    Button(Links.siteTitle) { Links.Handler.shared.website() }.buttonStyle(.link)
                 }
                 LabeledContent(L("Исходный код")) {
-                    Button(Links.published ? "github.com/\(Links.owner)/\(Links.repoName)" : L("Скоро на GitHub")) { Links.Handler.shared.source() }
+                    Button("github.com/\(Links.owner)/\(Links.repoName)") { Links.Handler.shared.source() }
                         .buttonStyle(.link)
                 }
-                LabeledContent(L("Понравилась гирлянда?")) {
-                    Button(L("Поддержать автора")) { Links.Handler.shared.support() }
+                LabeledContent(L("Автор")) {
+                    Button(L("Олег Вишневский")) { Links.Handler.shared.author() }.buttonStyle(.link)
+                }
+                if Links.support != nil {
+                    LabeledContent(L("Понравилась гирлянда?")) {
+                        Button(L("Поддержать автора")) { Links.Handler.shared.support() }
+                    }
                 }
             }
             Section {
                 LabeledContent(L("Все настройки по умолчанию")) {
                     Button(L("Сбросить настройки…")) { confirmReset = true }
                 }
-                if Store.paidEnabled { Button(L("Все гирлянды")) { status.showStore = true } }
             }
         }
         .formStyle(.grouped)
@@ -401,8 +397,6 @@ final class GarlandStatus: ObservableObject {
     @Published var hotkeyFailed = false
     /// Открытая вкладка окна настроек («О программе» из меню).
     @Published var settingsTab: SettingsTab = .garland
-    /// Открыть экран «Все гирлянды» (листом на окне настроек — показывает AppDelegate).
-    @Published var showStore = false { didSet { if showStore { NotificationCenter.default.post(name: .init("GlowrimShowStore"), object: nil) } } }
 }
 
 /// Виден ли значок в строке меню (строка может быть забита, значок уходит за вырез).
@@ -510,8 +504,14 @@ enum LoginItem {
         if #available(macOS 13.0, *) { return SMAppService.mainApp.status == .enabled }
         return false
     }
+    /// Приложение открыто из образа диска или из временной копии macOS: после перезагрузки по этому пути ничего нет.
+    static func isTemporary(path: String) -> Bool { path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") }
+
     static func set(_ on: Bool) -> String? {
         guard #available(macOS 13.0, *) else { return "macOS 13+" }
+        if on && isTemporary(path: Bundle.main.bundlePath) {
+            return L("Перетащите Glowrim в «Программы», откройте оттуда и включите запуск при входе в настройках. Из образа диска или «Загрузок» он не сработает.")
+        }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             if on && SMAppService.mainApp.status == .requiresApproval {
@@ -527,16 +527,49 @@ enum LoginItem {
 // MARK: - Значки
 
 enum Icons {
+    /// Силуэт елочки из значка приложения (три яруса и звезда, как в упрощенном AppIcon-small), 18×18 pt, y вниз.
+    /// Стоит в строке меню и в приветствии: один рисунок на оба места.
+    static let treePath: NSBezierPath = {
+        let p = NSBezierPath()
+        func at(_ dx: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: 9 + dx, y: y) }
+        for i in 0..<10 {      // звезда
+            let a = -CGFloat.pi / 2 + CGFloat(i) * .pi / 5, r: CGFloat = i % 2 == 0 ? 2.8 : 1.2
+            let q = at(r * cos(a), 3.3 + r * sin(a))
+            if i == 0 { p.move(to: q) } else { p.line(to: q) }
+        }
+        p.close()
+        // Ярусы: плечи, скругленные кончики, волнистый низ. Кончики подогнаны к пикселям, чтобы ступени были видны и в 1x.
+        let tiers: [(top: CGFloat, neck: CGFloat, tip: CGFloat, half: CGFloat)] =
+            [(5.1, 0.3, 7.35, 3.4), (7.2, 1.2, 11.35, 4.95), (11, 1.65, 15.35, 6.45)]
+        for t in tiers {
+            let low = t.tip + 0.4, foot = t.half - 0.65
+            let c1 = t.neck + (t.half - t.neck) * 0.3, y1 = t.top + (t.tip - t.top) * 0.45
+            p.move(to: at(-t.neck, t.top))
+            p.curve(to: at(-t.half + 0.1, t.tip - 0.6), controlPoint1: at(-c1, y1), controlPoint2: at(-t.half + 1.05, t.tip - 1.4))
+            p.curve(to: at(-foot, low), controlPoint1: at(-t.half - 0.35, t.tip - 0.15), controlPoint2: at(-t.half - 0.1, low))
+            p.curve(to: at(-foot / 3, low + 0.2), controlPoint1: at(-foot * 0.87, low + 0.9), controlPoint2: at(-foot * 0.47, low + 1.1))
+            p.curve(to: at(foot / 3, low + 0.2), controlPoint1: at(-foot * 0.2, low + 1.1), controlPoint2: at(foot * 0.2, low + 1.1))
+            p.curve(to: at(foot, low), controlPoint1: at(foot * 0.47, low + 1.1), controlPoint2: at(foot * 0.87, low + 0.9))
+            p.curve(to: at(t.half - 0.1, t.tip - 0.6), controlPoint1: at(t.half + 0.1, low), controlPoint2: at(t.half + 0.35, t.tip - 0.15))
+            p.curve(to: at(t.neck, t.top), controlPoint1: at(t.half - 1.05, t.tip - 1.4), controlPoint2: at(c1, y1))
+            p.close()
+        }
+        p.windingRule = .nonZero
+        return p
+    }()
+
+    /// Шаблонный значок: система сама красит его под светлую и темную строку меню. На 2x — вектор,
+    /// на 1x звезда ставится по пикселям с просветом до елки, иначе сливается с верхушкой.
     static func statusIcon() -> NSImage {
-        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             NSColor.black.set()
-            let wire = NSBezierPath()
-            wire.move(to: NSPoint(x: 1, y: 14))
-            wire.curve(to: NSPoint(x: 17, y: 14), controlPoint1: NSPoint(x: 6, y: 10), controlPoint2: NSPoint(x: 12, y: 10))
-            wire.lineWidth = 1.3
-            wire.stroke()
-            NSBezierPath(ovalIn: NSRect(x: 5.5, y: 2, width: 7, height: 8.5)).fill()
-            NSBezierPath(rect: NSRect(x: 7.3, y: 9.5, width: 3.4, height: 2.6)).fill()
+            if let c = NSGraphicsContext.current?.cgContext, abs(c.userSpaceToDeviceSpaceTransform.a) < 1.5 {
+                for r in [(8, 0, 2, 1), (6, 1, 6, 1), (7, 2, 4, 1), (7, 3, 1, 1), (10, 3, 1, 1)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+                    NSRect(x: r.0, y: r.1, width: r.2, height: r.3).fill()
+                }
+                NSBezierPath(rect: NSRect(x: 0, y: 5, width: 18, height: 13)).addClip()
+            }
+            treePath.fill()
             return true
         }
         img.isTemplate = true
@@ -552,11 +585,11 @@ enum Icons {
         return NSImage(size: NSSize(width: size, height: size))
     }
 
-    private static var corners: [String: NSImage] = [:]
-    /// Превью угла 16:9 (360×202) для окна и приветствия — `tools/make_corner_thumbs.py`.
-    static func corner(_ model: String) -> NSImage {
-        if let i = corners[model] { return i }
-        if let url = Bundle.main.url(forResource: "corner-\(model)", withExtension: "jpg"), let i = NSImage(contentsOf: url) { corners[model] = i; return i }
+    private static var previews: [String: NSImage] = [:]
+    /// Превью 16:9 (360×202) для окна и приветствия: горизонтальный отрезок гирлянды крупно — `tools/make_previews.py`.
+    static func preview(_ model: String) -> NSImage {
+        if let i = previews[model] { return i }
+        if let url = Bundle.main.url(forResource: "preview-\(model)", withExtension: "jpg"), let i = NSImage(contentsOf: url) { previews[model] = i; return i }
         return thumb(model)
     }
     /// Превью 54×18 pt для подменю «Вид».
@@ -581,7 +614,7 @@ enum Icons {
 
 // MARK: - Быстрое меню (значок в строке меню и правый клик по значку в Dock)
 //
-// Разбор командой 24.12, п. 6: первая строка — состояние с выключателем (из GarlandStatus, как и окно), дальше
+// Первая строка — состояние с выключателем (из GarlandStatus, как и окно), дальше
 // главное действие, затем «спрятать на время» с часами окончания, вид и мигание в подменю, настройки, о программе, выход.
 
 /// Строка состояния меню: «Гирлянда горит» / «Спрятана до 16:30» + выключатель, как у Wi-Fi и Bluetooth.
@@ -696,8 +729,7 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
         let gSub = NSMenu(title: L("Вид"))
         for (i, m) in models.enumerated() {
             let it = item(L(m.title), #selector(pickModel(_:)))
-            if settings.isLocked(model: m.id) { it.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: Store.price) }
-            else { it.image = Icons.menuPreview(m.id) }
+            it.image = Icons.menuPreview(m.id)
             it.tag = i
             it.state = m.id == settings.model ? .on : .off
             gSub.addItem(it)
@@ -708,7 +740,6 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
         let mSub = NSMenu(title: L("Мигание"))
         for m in BlinkMode.ordered {
             let it = item(m.title, #selector(pickMode(_:)))
-            if settings.isLocked(mode: m) { it.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: Store.price) }
             it.tag = m.rawValue
             it.state = m == settings.mode ? .on : .off
             mSub.addItem(it)
@@ -756,55 +787,5 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
     @objc func pickMode(_ s: NSMenuItem) {
         let m = BlinkMode(rawValue: s.tag)!
         if settings.isLocked(mode: m) { openSettings() } else { settings.mode = m }
-    }
-}
-
-// MARK: - Платная версия (заготовка): замок с ценой и экран «Все гирлянды»
-
-struct LockBadge: View {
-    var small = false
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "lock.fill")
-            Text(Store.price)
-        }
-        .font(small ? .caption2.weight(.semibold) : .caption.weight(.semibold))
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(Capsule().fill(Color.black.opacity(0.55)))
-        .foregroundStyle(Color(red: 1, green: 0.85, blue: 0.5))
-        .accessibilityLabel("\(L("Все гирлянды")): \(Store.price)")
-    }
-}
-
-struct StoreView: View {
-    @ObservedObject var settings: Settings
-    let models: [ModelInfo]
-    var onClose: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L("Все гирлянды")).font(.title2.weight(.semibold))
-            Text(L("Все гирлянды и режимы — одна покупка навсегда.")).foregroundStyle(.secondary)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
-                ForEach(models, id: \.id) { m in
-                    VStack(spacing: 4) {
-                        Image(nsImage: Icons.thumb(m.id)).resizable().aspectRatio(contentMode: .fill).frame(minWidth: 0, maxWidth: .infinity).frame(height: 44).clipped().cornerRadius(6)
-                        Text(L(m.title)).font(.caption)
-                    }
-                }
-            }
-            Text(BlinkMode.ordered.map(\.title).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text(L("Бесплатно: одна гирлянда, «Ровный свет» и «Мерцание», все удобства.")).font(.caption)
-            HStack {
-                Button("\(L("Открыть все за")) \(Store.price)") { settings.isUnlocked = true; onClose() }
-                    .keyboardShortcut(.defaultAction).controlSize(.large)
-                Button(L("Восстановить покупку")) { settings.isUnlocked = true; onClose() }
-                Spacer()
-                if settings.isUnlocked { Button(L("Отладка: закрыть снова")) { settings.isUnlocked = false } }
-                Button(L("Закрыть")) { onClose() }.keyboardShortcut(.cancelAction)
-            }
-            Text(L("Оплата еще не подключена — кнопка открывает все в отладочной сборке.")).font(.caption2).foregroundStyle(.tertiary)
-        }
-        .padding(22)
-        .frame(width: 560)
     }
 }

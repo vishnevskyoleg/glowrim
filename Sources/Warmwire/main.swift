@@ -1,4 +1,4 @@
-// Glowrim — прототип: фотореалистичная гирлянда по периметру всех экранов, поверх окон, клики насквозь.
+// Glowrim: фотореалистичная гирлянда по периметру всех экранов, поверх окон, клики насквозь.
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
@@ -59,9 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let hk = HotKeys()
         let okG = hk.register(key: kVK_ANSI_G, id: 1) { [weak self] in self?.menus.toggleEnabled() }
         GarlandStatus.shared.hotkeyFailed = !okG
-        let okR = hk.register(key: kVK_ANSI_R, id: 3) { [weak self] in self?.garland.replayIgnition() }   // режим съемки
+        // режим съемки: сочетание занимаем только с ключом запуска, у пользователей оно свободно
+        if UserDefaults.standard.bool(forKey: "testReplay") { hk.register(key: kVK_ANSI_R, id: 3) { [weak self] in self?.garland.replayIgnition() } }
         if UserDefaults.standard.bool(forKey: "testSelfCheck") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.selfCheck(hotkeyG: okG, hotkeyR: okR) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.selfCheck(hotkeyG: okG) }
         }
         // второй экземпляр просит показать настройки
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.glowrim.showSettings"), object: nil, queue: .main) { [weak self] _ in
@@ -102,16 +103,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             updateDockIcon()
         }
         garland.onBatteryLow = { [weak self] in self?.offerCalmMode() }
-        NotificationCenter.default.addObserver(forName: .init("GlowrimShowStore"), object: nil, queue: .main) { [weak self] _ in self?.showStore() }
         // Проверка: раскрыть меню значка в строке меню или быстрое меню Dock (то же, что отдает applicationDockMenu).
         if UserDefaults.standard.bool(forKey: "testStatusMenu") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.statusItem?.button?.performClick(nil) }
         }
         if UserDefaults.standard.bool(forKey: "testDockMenu") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                guard let self else { return }
+                guard let self, let s = NSScreen.screens.first?.visibleFrame else { return }
                 let m = self.applicationDockMenu(NSApp)!
-                let s = NSScreen.screens[0].visibleFrame
                 m.popUp(positioning: nil, at: NSPoint(x: s.maxX - 520, y: s.minY + 420), in: nil)
             }
         }
@@ -125,12 +124,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let line = "\(Date().timeIntervalSince1970) \(self.settings.enabled ? "on" : "off")\n"
                 if let h = try? FileHandle(forWritingTo: URL(fileURLWithPath: "/tmp/warmwire-toggle.log")) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile() }
                 else { try? line.write(toFile: "/tmp/warmwire-toggle.log", atomically: true, encoding: .utf8) }
-            }
-        }
-        if UserDefaults.standard.bool(forKey: "testStore") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                self?.showSettings()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { GarlandStatus.shared.showStore = true }
             }
         }
         if UserDefaults.standard.bool(forKey: "testBattery") {
@@ -151,11 +144,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Самопроверка возможностей (для сборки с песочницей): печатает в stderr и выходит.
-    func selfCheck(hotkeyG: Bool, hotkeyR: Bool) {
+    func selfCheck(hotkeyG: Bool) {
         var out: [String] = []
         let sandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
         out.append("песочница: \(sandboxed ? "да" : "нет")")
-        out.append("хоткей ⌃⌥⌘G: \(hotkeyG ? "работает" : "НЕ зарегистрирован"); ⌃⌥⌘R: \(hotkeyR ? "работает" : "НЕТ")")
+        out.append("хоткей ⌃⌥⌘G: \(hotkeyG ? "работает" : "НЕ зарегистрирован")")
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         let foreign = list.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) != ProcessInfo.processInfo.processIdentifier }
         let withBounds = foreign.filter { $0[kCGWindowBounds as String] != nil }.count
@@ -174,23 +167,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         out.append("огни: \(garland.unitCount), корзины отсвета: \(garland.glowBucketCount); уменьшить движение: \(garland.reduceMotion ? "да" : "нет")")
         FileHandle.standardError.write((out.joined(separator: "\n") + "\n").data(using: .utf8)!)
         NSApp.terminate(nil)
-    }
-
-    /// Экран «Все гирлянды»: лист на окне настроек.
-    func showStore() {
-        if settingsWindow?.isVisible != true { showSettings() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, let w = self.settingsWindow, w.attachedSheet == nil else {
-                return }
-            var sheet: NSWindow?
-            let view = StoreView(settings: self.settings, models: self.garland.assets.models) {
-                if let sh = sheet { w.endSheet(sh) }
-                GarlandStatus.shared.showStore = false
-            }
-            let sh = NSWindow(contentViewController: NSHostingController(rootView: view))
-            sheet = sh
-            w.beginSheet(sh) { _ in GarlandStatus.shared.showStore = false }
-        }
     }
 
     /// Экран, где сейчас указатель: окна открываются там, где смотрит человек.
@@ -217,12 +193,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         settings.previewMode = nil
         settings.previewModel = nil
+        // приветствие закрыли любым способом («Готово», красная кнопка, Esc, ⌘W): значок в Dock уходит, подсказка появляется
+        let welcomed = welcomeWindow != nil && (notification.object as? NSWindow) === welcomeWindow
+        if welcomed { welcomeWindow = nil }
         DispatchQueue.main.async { [weak self] in self?.updateDockIcon() }
+        if welcomed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showMenuBarTip() } }
     }
 
     private var tipPanel: NSPanel?
     /// После приветствия: подсказка со стрелкой на значок в строке меню. Держится, пока человек не откроет меню
-    /// значка или не закроет подсказку (разбор 24.12, п. 7; раньше — 6 с у окна настроек и только по ключу).
+    /// значка или не закроет подсказку.
     func showMenuBarTip() {
         hideMenuBarTip()
         let anchor = statusItem?.button?.window.flatMap { w -> NSRect? in
@@ -282,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func offerCalmMode() {
         // Не модально и не навсегда: плашка с кнопкой; «Включить» = спокойный режим на 3 часа, потом все возвращается.
         guard !settings.batteryHintShown, settings.mode != .steady, settings.mode != .breathe, batteryPanel == nil else { return }
+        guard let v = NSScreen.screens.first?.visibleFrame else { return }
         settings.batteryHintShown = true
         let label = NSTextField(labelWithString: L("Батарея ниже 20%. Включить спокойный режим?"))
         label.font = .systemFont(ofSize: 13, weight: .medium)
@@ -291,7 +272,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         yes.sizeToFit(); no.sizeToFit()
         let wdt = label.frame.width + yes.frame.width + no.frame.width + 48
         let size = NSSize(width: wdt, height: 40)
-        let v = NSScreen.screens[0].visibleFrame
         let p = NSPanel(contentRect: NSRect(x: v.midX - wdt / 2, y: v.maxY - 170, width: wdt, height: 40),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false; p.backgroundColor = .clear; p.level = AppDelegate.aboveGarland
@@ -312,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     // Окно настроек выше гирлянды, только пока Glowrim активен; при переключении на другое приложение — обычный уровень,
-    // чтобы окно не висело поверх чужих окон (замечание эксперта UI, этап 6)
+    // чтобы окно не висело поверх чужих окон
     func applicationDidBecomeActive(_ notification: Notification) {
         settingsWindow?.level = AppDelegate.aboveGarland
         welcomeWindow?.level = AppDelegate.aboveGarland
@@ -347,18 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Приветствие (первый запуск или -testWelcome YES): один экран, после «Готово» окон больше нет.
     func showWelcome() {
-        let host = NSHostingController(rootView: WelcomeView(settings: settings, models: garland.assets.models) { [weak self] login in
-            if login && !LoginItem.isEnabled { _ = LoginItem.set(true) }
-            self?.welcomeWindow?.close(); self?.welcomeWindow = nil
-            self?.updateDockIcon()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.showMenuBarTip() }
-        })
-        let w = SettingsWindow(contentViewController: host)
-        w.title = L("Добро пожаловать в Glowrim")
-        w.styleMask = [.titled, .closable]
-        w.isReleasedWhenClosed = false
-        w.level = AppDelegate.aboveGarland
-        welcomeWindow = w
+        let w = makeWelcomeWindow()
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         if let s = AppDelegate.screenUnderMouse {
             let v = s.visibleFrame
@@ -369,6 +338,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             w.makeKeyAndOrderFront(nil)
             w.orderFrontRegardless()
         }
+    }
+
+    /// Окно приветствия, еще не показанное. Запуск при входе включает только «Готово» с галочкой.
+    func makeWelcomeWindow() -> NSWindow {
+        let host = NSHostingController(rootView: WelcomeView(settings: settings, models: garland.assets.models) { [weak self] login in
+            if login && !LoginItem.isEnabled, let problem = LoginItem.set(true) {
+                let a = NSAlert()
+                a.messageText = L("Запуск при входе пока не включен")
+                a.informativeText = problem
+                a.window.level = AppDelegate.aboveGarland
+                a.runModal()
+            }
+            self?.welcomeWindow?.close()
+        })
+        let w = SettingsWindow(contentViewController: host)
+        w.title = L("Добро пожаловать в Glowrim")
+        w.styleMask = [.titled, .closable]
+        w.isReleasedWhenClosed = false
+        w.level = AppDelegate.aboveGarland
+        w.delegate = self
+        welcomeWindow = w
+        return w
     }
 
     func showSettings() {

@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Приветствие при первом запуске: один компактный экран, без лишних окон потом
 //
-// Разбор командой 24.12, п. 7: шесть видов крупными превью угла (без списка режимов: по умолчанию «Мерцание»),
+// Шесть видов крупными превью (горизонтальный отрезок гирлянды, без списка режимов: по умолчанию «Мерцание»),
 // «Зажигать при входе в систему» включено прямо здесь (видно и обратимо), текст говорит, где живет приложение.
 // После «Готово» — подсказка со стрелкой на значок в строке меню (AppDelegate.showMenuBarTip).
 
@@ -25,13 +25,13 @@ struct WelcomeView: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 8) {
                 ForEach(models, id: \.id) { m in
-                    ModelCard(model: m, selected: settings.model == m.id, locked: false, compact: true) { settings.model = m.id }
+                    ModelCard(model: m, selected: settings.model == m.id, compact: true) { settings.model = m.id }
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(L("Зажигать при входе в систему"), isOn: $loginOn)
                 Label {
-                    Text(L("Glowrim живет в строке меню: значок с лампочкой вверху справа. Спрятать и показать — ⌃⌥⌘G."))
+                    Text(L("Glowrim живет в строке меню: значок с елочкой вверху справа.\nСпрятать и показать — ⌃⌥⌘G."))
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(nsImage: Icons.statusIcon())

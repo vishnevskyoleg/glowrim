@@ -5,11 +5,11 @@
 #   release/make-release.sh                 → release/dist/Glowrim.{dmg,zip} + .sha256 (версия — в теге v<версия>)
 #   VERSION=1.0.0 release/make-release.sh   → своя версия (в Info.plist копии, исходники не трогаются)
 #   REF=<коммит|ветка> ...                  → собрать не HEAD, а другой коммит
-#   SMOKE=1 ...                             → пробный запуск из DMG (показывает гирлянду на экране, только по согласованию)
+#   SMOKE=1 ...                             → пробный запуск из DMG (показывает гирлянду на экране)
 #   GH_OWNER=<логин> GH_REPO=<репо> ...     → адреса загрузки в каске и ленте обновлений
 #   DEVELOPER_ID="Developer ID Application: Имя (TEAMID)" NOTARY_PROFILE=glowrim ...
 #                                           → подпись Developer ID (hardened runtime) и нотаризация Apple
-#                                             (заготовка по разбору 24.12, выпуск п. 1; включается после покупки
+#                                             (заготовка; включается после вступления в
 #                                             Apple Developer Program: xcrun notarytool store-credentials glowrim)
 #
 # Исходники берутся из git (git archive <REF>), а не из рабочей папки: незакоммиченные правки
@@ -178,6 +178,11 @@ hdiutil attach "$DMG" -nobrowse -readonly -noautoopen -mountpoint "$MNT" -quiet
 [ -L "$MNT/Applications" ] && [ "$(readlink "$MNT/Applications")" = "/Applications" ] || die "в DMG нет ярлыка Applications"
 [ -f "$MNT/.DS_Store" ] && echo "раскладка окна (.DS_Store): есть"
 codesign --verify --deep --strict "$MNT/$APP_NAME.app" && echo "подпись в DMG: ок"
+for f in LICENSE NOTICE LICENSE-ART.md COMMERCIAL.md TRADEMARKS.md; do
+  cmp -s "$WORK/src/$f" "$MNT/$APP_NAME.app/Contents/Resources/Licenses/$f" || die "в DMG нет $f"
+  unzip -p "$ZIP" "$APP_NAME.app/Contents/Resources/Licenses/$f" | cmp -s - "$WORK/src/$f" || die "в zip нет $f"
+done
+echo "лицензии в DMG и zip: ок"
 echo "архитектуры в DMG: $(lipo -archs "$MNT/$APP_NAME.app/Contents/MacOS/$EXE")"
 
 if [ "${SMOKE:-0}" = "1" ]; then

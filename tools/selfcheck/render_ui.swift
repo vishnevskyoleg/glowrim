@@ -62,6 +62,31 @@ struct MenuMock: View {
         shot(WelcomeView(settings: settings, models: models) { _ in }, size: NSSize(width: 520, height: 470), dark: dark,
              "\(out)/welcome-\(dark ? "dark" : "light").png")
     }
+    // Значок строки меню: SVG для макетов, снимки 1x/2x на светлой и темной строке
+    let f = { (p: NSPoint) in String(format: "%.3f %.3f", p.x, p.y) }
+    var d = "", pt = [NSPoint](repeating: .zero, count: 3)
+    for i in 0..<Icons.treePath.elementCount {
+        switch Icons.treePath.element(at: i, associatedPoints: &pt) {
+        case .moveTo: d += "M" + f(pt[0])
+        case .lineTo: d += "L" + f(pt[0])
+        case .closePath: d += "Z"
+        default: d += "C" + f(pt[0]) + " " + f(pt[1]) + " " + f(pt[2])
+        }
+    }
+    try! "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 18 18\"><path d=\"\(d)\" fill=\"#000\"/></svg>"
+        .write(toFile: "\(out)/status-icon.svg", atomically: true, encoding: .utf8)
+    for scale in [1, 2] {
+        for dark in [false, true] {
+            let bar = HStack(spacing: 14) {
+                Image(nsImage: Icons.statusIcon()); Image(systemName: "wifi"); Image(systemName: "battery.75percent"); Text("9:41")
+            }
+            .font(.system(size: 13)).padding(.horizontal, 10).frame(height: 24)
+            .foregroundStyle(dark ? Color.white : Color.black)
+            .background(dark ? Color(red: 0.12, green: 0.13, blue: 0.2) : Color(white: 0.93))
+            let r = ImageRenderer(content: bar); r.scale = CGFloat(scale)
+            if let c = r.cgImage { save(NSBitmapImageRep(cgImage: c), "\(out)/menubar-\(dark ? "dark" : "light")-\(scale)x.png") }
+        }
+    }
     let mb = MenuBuilder(settings: settings, models: models) {}
     let menu = mb.quickMenu(includeQuit: true)
     let subs = menu.items.compactMap { $0.submenu }

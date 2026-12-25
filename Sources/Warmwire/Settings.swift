@@ -45,11 +45,10 @@ enum Loc {
         "Сбросить настройки": "Reset to defaults", "Версия": "Version",
         "Значка в строке меню не видно — без значка в Dock настройки откроются только клавишами ⌃⌥⌘,":
             "The menu bar icon is hidden — without the Dock icon, Settings open only with ⌃⌥⌘,",
-        "Все гирлянды": "All Garlands", "Открыть все за": "Unlock everything for", "Восстановить покупку": "Restore Purchase",
-        "Отладка: закрыть снова": "Debug: lock again", "Предпросмотр": "Preview",
-        "Все гирлянды и режимы — одна покупка навсегда.": "All garlands and patterns — one purchase, forever.",
-        "Бесплатно: одна гирлянда, «Ровный свет» и «Мерцание», все удобства.": "Free: one garland, Steady and Twinkle, all comfort features.",
-        "Оплата еще не подключена — кнопка открывает все в отладочной сборке.": "Payment is not connected yet — the button unlocks everything in this debug build.",
+        "Предпросмотр": "Preview",
+        "Запуск при входе пока не включен": "Launch at login is not on yet",
+        "Перетащите Glowrim в «Программы», откройте оттуда и включите запуск при входе в настройках. Из образа диска или «Загрузок» он не сработает.":
+            "Drag Glowrim to Applications, open it from there and turn on Launch at login in Settings. It will not work from the disk image or Downloads.",
         "Meet в браузере не распознается": "Meet in a browser isn't detected",
         "Звонок в браузере не распознается: спрятать гирлянду можно клавишами ⌃⌥⌘G": "Browser calls aren't detected: hide the lights with ⌃⌥⌘G",
         "Спокойно до": "Calm until", "Тише, пока печатаю": "Calmer while I type",
@@ -57,39 +56,41 @@ enum Loc {
         "Спрятана: полноэкранное приложение": "Hidden: full-screen app",
         "Клавиши ⌃⌥⌘G заняты другой программой": "⌃⌥⌘G is taken by another app",
         "(виден, пока открыто окно)": "(shown while this window is open)",
-        // разбор командой 24.12: вкладки окна, меню со строкой состояния, приветствие, подсказка на значок
+        // вкладки окна, меню со строкой состояния, приветствие, подсказка на значок
         "О программе": "About", "О программе Glowrim": "About Glowrim", "Надпись и вырез": "Sign & notch",
         "Когда прятать": "When to hide", "Запуск и значки": "Launch & icons", "Клавиши": "Shortcuts",
         "Гирлянда горит": "Lights are on", "Гирлянда выключена": "Lights are off", "до": "until",
         "Спрятать до утра": "Hide until morning", "Обновления": "Updates", "Исходный код": "Source code",
-        "Скоро на GitHub": "Coming to GitHub", "Понравилась гирлянда?": "Enjoying the lights?",
+        "Автор": "Author", "Олег Вишневский": "Oleg Vishnevsky", "Понравилась гирлянда?": "Enjoying the lights?",
         "Все настройки по умолчанию": "Restore all defaults", "Сбросить настройки…": "Reset Settings…",
         "Сбросить все настройки Glowrim?": "Reset all Glowrim settings?", "Сбросить": "Reset", "Отмена": "Cancel",
         "Вид, мигание, размер и поведение вернутся к исходным.": "Lights, pattern, size and behavior go back to their defaults.",
-        "Бесплатно, с открытым кодом. Без разрешений и без аналитики.": "Free and open source. No permissions, no analytics.",
-        "Открыть сайт": "Open Website",
-        "Проверьте подключение к интернету. Последняя версия всегда есть на сайте.": "Check your internet connection. The latest version is always on the website.",
+        "Бесплатно, исходный код открыт для просмотра. Без разрешений и без аналитики.": "Free, source available. No permissions, no analytics.",
+        "Открыть GitHub": "Open GitHub", "Glowrim на GitHub": "Glowrim on GitHub",
+        "Проверьте подключение к интернету. Последняя версия всегда есть на GitHub.": "Check your internet connection. The latest version is always on GitHub.",
         "Выберите вид. Мигание и размер — потом в настройках.": "Pick your lights. Pattern and size are in Settings.",
         "Зажигать при входе в систему": "Light up at login",
-        "Glowrim живет в строке меню: значок с лампочкой вверху справа. Спрятать и показать — ⌃⌥⌘G.": "Glowrim lives in the menu bar: the bulb icon at the top right. Hide and show with ⌃⌥⌘G.",
+        "Glowrim живет в строке меню: значок с елочкой вверху справа.\nСпрятать и показать — ⌃⌥⌘G.": "Glowrim lives in the menu bar: the tree icon at the top right.\nHide and show with ⌃⌥⌘G.",
         "Glowrim здесь: щелкните значок, чтобы спрятать гирлянду, сменить вид или открыть настройки.": "Glowrim lives here: click the icon to hide the lights, change them or open Settings.",
         "Значок Glowrim не поместился в строку меню. Настройки: ⌃⌥⌘ и запятая. Спрятать гирлянду: ⌃⌥⌘G.": "The Glowrim icon didn't fit in the menu bar. Settings: ⌃⌥⌘ and comma. Hide the lights: ⌃⌥⌘G.",
     ]
 }
 
-func L(_ s: String) -> String { Loc.english ? (Loc.en[s] ?? s) : s }
+func L(_ s: String) -> String {
+    guard Loc.english else { return s }
+    return Loc.en[s] ?? s
+}
 
-/// Название приложения — в одной константе (Олег выбирает новое, вероятно «Jolly Lights»).
+/// Название приложения — в одной константе.
 enum AppName {
     static let value = "Glowrim"
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
 }
 
-/// Платная версия (заготовка, без оплаты): что открыто бесплатно и цена.
+/// Что открыто: сейчас все модели, режимы и «Края».
 enum Store {
-    static let paidEnabled = false                     // платная версия выключена: все модели, режимы и «Края» открыты
-    static let price = "$2.99"                         // 1,99 $ или 2,99 $ — решает Олег
-    static let freeModels: Set<String> = ["spruce", "fir", "cedar", "snowsilver", "whitesnow", "sprucecluster"]   // новые модели пока открыты
+    static let paidEnabled = false                     // ограничений нет, все открыто
+    static let freeModels: Set<String> = ["spruce", "fir", "cedar", "snowsilver", "whitesnow", "sprucecluster"]
     static let freeModes: Set<BlinkMode> = [.steady, .twinkle]
 }
 
@@ -97,7 +98,7 @@ enum Store {
 enum SignStyle: Int, CaseIterable, Identifiable {
     case none = 0, marquee, neon, wire
     var id: Int { rawValue }
-    /// «Буквы-лампочки» и «Неон» рисуют английскую надпись — в русском интерфейсе это подписано (разбор 24.12, п. 10).
+    /// «Буквы-лампочки» и «Неон» рисуют английскую надпись — в русском интерфейсе это подписано.
     var title: String { L(["Нет", "Буквы-лампочки (EN)", "Неон (EN)", "Проволока"][rawValue]) }
     /// Имя набора картинок: русская надпись есть только у «Проволоки».
     var assetName: String? {
@@ -120,7 +121,7 @@ enum BlinkMode: Int, CaseIterable, Identifiable {
         L(["горит ровно", "медленный вдох", "огни бегут по кругу", "группы вспыхивают", "волна по кругу",
            "редкие вспышки", "живое пламя", "меняется сам", "6 программ"][rawValue])
     }
-    /// Порядок в окне и меню: от спокойного к яркому; по умолчанию «Мерцание», «Новогодняя» последней (разбор 24.12, п. 3).
+    /// Порядок в окне и меню: от спокойного к яркому; по умолчанию «Мерцание», «Новогодняя» последней.
     static var ordered: [BlinkMode] { [.twinkle, .steady, .candle, .breathe, .wave, .sparks, .chase, .festive] }
     static let defaultMode: BlinkMode = .twinkle
     static var playable: [BlinkMode] { [.festive, .wave, .twinkle, .chase, .breathe, .sparks, .candle] }
@@ -130,7 +131,7 @@ enum Thickness: Int, CaseIterable, Identifiable {
     case thin = 0, medium, lush
     var id: Int { rawValue }
     var title: String { L(["Тонкая", "Средняя", "Пышная"][rawValue]) }
-    /// Полная толщина гирлянды от кончика до кончика иголок, доля высоты экрана (эскиз v9 ≈ 9,5%).
+    /// Полная толщина гирлянды от кончика до кончика иголок, доля высоты экрана.
     var fraction: CGFloat { [0.065, 0.095, 0.12][rawValue] }
 }
 
@@ -175,10 +176,8 @@ final class Settings: ObservableObject {
     @Published var dockIcon: Bool { didSet { save("dockIcon", dockIcon) } }
     @Published var enabled: Bool { didSet { save("enabled", enabled) } }
     @Published var sign: SignStyle { didSet { save("sign", sign.rawValue) } }
-    /// Полная версия открыта. Пока без оплаты: UserDefaults «unlocked» или ключ запуска -unlocked 1/0.
-    /// В прототипе у Олега по умолчанию открыто все (чтобы «Новогодняя» работала по умолчанию).
+    /// Сохраненный ключ «unlocked» из 1.0; при Store.paidEnabled = false ни на что не влияет.
     @Published var isUnlocked: Bool { didSet { save("unlocked", isUnlocked) } }
-    // Выпуск 1.0 бесплатный (оплата «сколько хочешь» снаружи): замки выключены, флаг и экран покупки остаются в коде.
     func isLocked(model m: String) -> Bool { Store.paidEnabled && !isUnlocked && !Store.freeModels.contains(m) }
     func isLocked(mode m: BlinkMode) -> Bool { Store.paidEnabled && !isUnlocked && !Store.freeModes.contains(m) }
     var edgesLocked: Bool { Store.paidEnabled && !isUnlocked }
@@ -243,7 +242,7 @@ final class Settings: ObservableObject {
     private var loading = true
 
     /// Тестовый запуск (-test…, -backdropTest): ничего не пишет в настройки пользователя
-    /// (раньше -testToggle в замере WindowServer сохранял «выключено» в настройки Олега).
+    /// (иначе -testToggle сохранил бы «выключено»).
     static let isTestRun = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-test") || $0 == "-backdropTest" }
 
     private func save(_ k: String, _ v: Any) {
@@ -273,7 +272,7 @@ final class Settings: ObservableObject {
         }
         store = d.persistentDomain(forName: id) ?? [:]
         let s = store
-        // 24.12: модели «Мех света» и «Пихта и мех света» убраны по комментарию Олега — выбор переводим на модель по умолчанию
+        // Моделей «Мех света» и «Пихта и мех света» больше нет — выбор переводим на модель по умолчанию
         let savedModel = s["model"] as? String ?? "spruce"
         model = Settings.removedModels.contains(savedModel) ? "spruce" : savedModel
         mode = BlinkMode(rawValue: s["mode"] as? Int ?? BlinkMode.defaultMode.rawValue) ?? BlinkMode.defaultMode
