@@ -8,6 +8,11 @@ import AppKit
     Check.ok("нагрев: обычный и умеренный не включают экономию", !GarlandController.isHot(.nominal) && !GarlandController.isHot(.fair))
     Check.ok("нагрев: сильный включает экономию", GarlandController.isHot(.serious) && GarlandController.isHot(.critical))
 
+    // уведомление о питании после освобождения контроллера
+    weak var freed: GarlandController?
+    autoreleasepool { let g = GarlandController(settings: Settings()); freed = g }
+    Check.ok("контроллер освобождается, питание его не держит", freed == nil)
+
     let assets = Assets(), settings = Settings()
     func build(_ d: DisplayInfo, seed: Int, model: String = "spruce", light: Bool = false) -> ScreenGarland {
         ScreenGarland(display: d, dock: DockInfo(), pieces: assets.pieces(for: model), settings: settings, lightBackdrop: light, hostsSign: false, seed: seed)
@@ -33,6 +38,7 @@ import AppKit
         Check.ok("другой размер: свои картинки", Set(bodies(a)).isDisjoint(with: bodies(d)))
         let e = build(left, seed: 0, light: true)
         Check.ok("светлый фон: свои картинки", Set(bodies(a)).isDisjoint(with: bodies(e)))
+        showHideChecks(a)
         gone = b; goneWindow = b.panels.first
         [a, b, c, d, e].forEach { $0.close() }
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
@@ -42,6 +48,59 @@ import AppKit
     Check.ok("закрытая гирлянда освобождена", gone == nil)
     Check.ok("закрытое окно освобождено", goneWindow == nil)
     Check.equal("картинки закрытых гирлянд освобождены", BakeCache.liveCount, 0)
+}
+
+/// Показ и скрытие окна: решает последнее желание. Окна не выходят на экран, GarlandPanel.probe только записывает.
+@MainActor private func showHideChecks(_ g: ScreenGarland) {
+    let was = GarlandPanel.probe
+    defer { GarlandPanel.probe = was }
+    var shown = Set<ObjectIdentifier>()
+    GarlandPanel.probe = { p, on in if on { shown.insert(ObjectIdentifier(p)) } else { shown.remove(ObjectIdentifier(p)) } }
+    // контроллер из проверок видимости может поставить общий таймер света на паузу: здесь он должен идти
+    func wait(_ s: Double) {
+        let end = Date().addingTimeInterval(s)
+        repeat { LightDriver.shared.paused = false; RunLoop.main.run(until: min(end, Date().addingTimeInterval(0.05))) } while Date() < end
+    }
+    func dimmest() -> Float { g.units.map { $0.ember.opacity }.min() ?? 0 }
+    func apply() {
+        Blink.apply(key: g, mode: .steady, speed: .normal, units: g.units, glows: g.glowBuckets, perimeter: g.perimeter, eco: false,
+                    reduceMotion: false, ignite: false)
+    }
+    let paused = LightDriver.shared.paused
+    LightDriver.shared.paused = false
+    defer { LightDriver.shared.remove(key: g); LightDriver.shared.paused = paused }
+    apply(); g.suppressed = false; g.setVisible(true, animated: false); wait(0.6)
+    Check.ok("огни горят до выключения", dimmest() > 0.5 && shown.count == g.panels.count)
+
+    // выключатель в окне: волна гашения, затем окна уходят
+    g.suppressed = true
+    LightDriver.shared.fadeOut(key: g)
+    // волна идет 1,5 с; на загруженном Mac такт может прийти позже, поэтому ждем темноты, но не дольше 4 с
+    let end = Date().addingTimeInterval(4)
+    while Date() < end, g.units.contains(where: { $0.ember.opacity >= 0.05 }) { wait(0.1) }
+    Check.ok("выключили в окне: огни погасли", (g.units.map { $0.ember.opacity }.max() ?? 1) < 0.05)
+    g.setVisible(false, animated: true, duration: 0.05); wait(0.3)
+    Check.ok("выключили в окне: окна убраны", shown.isEmpty)
+    // клавиши: быстрый показ без волны
+    g.suppressed = false; g.setVisible(true, animated: true, duration: 0.05); wait(0.7)
+    Check.ok("включили клавишами: огни горят, самый тусклый \(dimmest())", dimmest() > 0.5 && shown.count == g.panels.count)
+
+    // быстро спрятали и сразу показали: завершение ухода не убирает окно
+    g.suppressed = true; g.setVisible(false, animated: true, duration: 0.1); wait(0.03)
+    g.suppressed = false; g.setVisible(true, animated: true, duration: 0.1); wait(0.4)
+    Check.ok("спрятали и сразу показали: окна на месте", shown.count == g.panels.count && g.panels.allSatisfy { $0.alphaValue > 0.99 })
+
+    // спрятанный экран не считается
+    g.suppressed = true; g.setVisible(false, animated: false)
+    g.units[0].ember.opacity = 0.123; LightDriver.shared.tick(); wait(0.2)
+    Check.ok("огни спрятанного экрана не считаются", abs(g.units[0].ember.opacity - 0.123) < 0.001)
+
+    // верх под строкой меню: пересобранный экран встает сразу
+    let y = g.panels[0].frame.minY
+    g.slideTop(up: true, animated: false)
+    Check.ok("верх уезжает без анимации", g.panels[0].frame.minY > y && g.topUp)
+    g.slideTop(up: false, animated: false)
+    Check.ok("верх возвращается на место", abs(g.panels[0].frame.minY - y) < 0.01 && !g.topUp)
 }
 
 private func splitChecks() {

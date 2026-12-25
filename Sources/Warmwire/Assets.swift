@@ -40,6 +40,27 @@ final class Piece {
     private struct Sources { let base, glow, shadowContact, shadowWide: CGImage }
     private var sources: Sources?
 
+    /// Плотность хвои крупной сеткой (клетка 6 px): по ней видно, какие огни накрыты соседним участком.
+    private static let cell = 6
+    private lazy var cover: (w: Int, h: Int, a: [UInt8]) = {
+        let w = max(1, info.width / Piece.cell), h = max(1, info.height / Piece.cell)
+        var a = [UInt8](repeating: 0, count: w * h)
+        a.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return }
+            ctx.interpolationQuality = .medium
+            ctx.draw(base, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return (w, h, a)
+    }()
+
+    /// Точка детали (доли ширины и высоты, y вниз) закрыта хвоей.
+    func covers(_ u: CGFloat, _ v: CGFloat) -> Bool {
+        guard u >= 0, u < 1, v >= 0, v < 1 else { return false }
+        let c = cover
+        return c.a[Int(v * CGFloat(c.h)) * c.w + Int(u * CGFloat(c.w))] > 150
+    }
+
     init(info: PieceInfo, dir: URL) {
         self.info = info
         self.dir = dir
@@ -89,7 +110,8 @@ final class ModelPieces {
     /// Размеры для раскладки (Layout.swift).
     var metrics: ModelMetrics {
         ModelMetrics(hOut: hOut, arm: CGFloat(corner?.info.arm ?? 0), overlap: CGFloat(strips.first?.info.overlap ?? 120),
-                     corner: corner.map { CGFloat($0.info.width) })
+                     corner: corner.map { CGFloat($0.info.width) },
+                     strips: strips.map { CGFloat($0.info.width) }, end: CGFloat(end?.info.width ?? 0))
     }
     init(strips: [Piece], end: Piece?, corner: Piece?, hOut: CGFloat) {
         self.strips = strips; self.end = end; self.corner = corner; self.hOut = hOut
