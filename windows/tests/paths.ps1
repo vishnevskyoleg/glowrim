@@ -52,6 +52,8 @@ foreach ($name in $Folders) {
     $i = New-Object Diagnostics.ProcessStartInfo 'cmd.exe'
     $i.Arguments = '/d /c ""' + (Join-Path $dir 'Start-Test.cmd') + '" agent"'
     $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+    # Самый плохой случай: и временная папка пользователя с буквами не из кодовой страницы.
+    if ($name -match '日') { $t = Join-Path $dir 'temp'; [void][IO.Directory]::CreateDirectory($t); $i.Environment['TEMP'] = $i.Environment['TMP'] = $t }
     $i.StandardOutputEncoding = $i.StandardErrorEncoding = [Text.Encoding]::UTF8
     # У человека тест стартует из Проводника, без настроек PowerShell 7.
     [void]$i.Environment.Remove('PSModulePath')
@@ -72,5 +74,7 @@ foreach ($name in $Folders) {
     "$(if ($ok) { 'OK' } else { 'ОШИБКА' }) «$name»: код $($p.ExitCode), нажато: $($pressed -join ', ')"
     if ($Full -or -not $ok) { $text.Trim() }
 }
+$left = @([IO.Path]::GetTempPath(), $env:ProgramData | ForEach-Object { [IO.Directory]::GetDirectories($_, 'GlowrimTest-*') })
+if ($left.Count) { $bad++; "ОШИБКА: осталось временных папок $($left.Count)" }
 if ($bad) { "Папок с ошибкой: $bad"; exit 1 }
 exit 0

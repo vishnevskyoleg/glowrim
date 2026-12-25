@@ -1,6 +1,7 @@
 # Автотест Glowrim для Windows 11. Запуск: Start-Test.cmd в корне папки.
 # Работает во встроенном Windows PowerShell 5.1, без установки программ и прав администратора.
-# Ничего не отправляет в сеть. Пишет только в папку Result рядом с Start-Test.cmd.
+# Ничего не отправляет в сеть. Пишет в папку Result рядом с Start-Test.cmd.
+# Если путь к ней не подходит компилятору Windows, на время сборки создает папку GlowrimTest-… во временной и удаляет ее.
 param([switch]$Agent, [switch]$CheckFiles)
 
 $ErrorActionPreference = 'Stop'
@@ -50,6 +51,7 @@ foreach ($row in @(
     @('eye5',     'Глазами', 'Клик сквозь огоньки в своей программе')
 )) { $checks += @{ id = $row[0]; group = $row[1]; title = $row[2]; done = $false; status = $NONE; detail = 'До этого пункта тест не дошел' } }
 
+$build = ''
 $run = @{ closed = $false; warning = $false; clickRuns = 0; altRule = $false; mark = 0; memory = 0; w = 0; h = 0; gw = 0; gh = 0; black = $null; system = @(); images = @(); clicks = @(); usage = @(); note = ''; stop = ''; alpha = $null; started = (Get-Date) }
 
 function Set-Check([string]$id, [string]$status, [string]$detail) {
@@ -542,15 +544,15 @@ function Test-Exit {
     else { Test-Check 'exit' ($code -eq 0 -and $left -eq 0) "Код $code, процессов Glowrim осталось $left" }
 }
 
-# Папку для сборки передаем явно. Свою временную папку .NET создает через кодовую страницу Windows
-# и падает, если в пути к TEMP есть буквы не из нее, например кириллица в английской Windows.
-function Add-Harness([string[]]$code) {
-    $how = New-Object System.CodeDom.Compiler.CompilerParameters
-    $how.GenerateInMemory = $true
-    $how.TempFiles = New-Object System.CodeDom.Compiler.TempFileCollection $tmp
-    $how.ReferencedAssemblies.AddRange([string[]]@('System.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll'))
-    $how.WarningLevel = 0 # Add-Type считает предупреждения ошибками, а -IgnoreWarnings вместе с этими параметрами нельзя
-    Add-Type -LiteralPath $code -CompilerParameters $how
+# Компилятор .NET Framework пишет через кодовую страницу Windows. Если в пути к папке есть буквы не из нее,
+# например кириллица в английской Windows, сборка падает. Тогда берем другую папку и потом удаляем ее.
+function Get-BuildFolder {
+    $name = 'GlowrimTest-' + [Guid]::NewGuid().ToString('N')
+    foreach ($path in @($tmp, (Join-Path ([IO.Path]::GetTempPath()) $name), "$env:ProgramData\$name")) {
+        $ansi = [Text.Encoding]::Default
+        if ($ansi.GetString($ansi.GetBytes($path)) -ceq $path) { return $path }
+    }
+    return $tmp
 }
 
 # ---------- порядок ----------
@@ -585,11 +587,13 @@ try {
     if ($files.bad.Count -or $files.count -le 5) { Stop-Test 'Файлы архива не совпали с контрольными суммами. Glowrim не запускался' }
 
     $run.oldTemp = $env:TEMP, $env:TMP
-    [void](New-Item -ItemType Directory -Path $tmp -Force)
+    $build = Get-BuildFolder
+    [void](New-Item -ItemType Directory -Path $build -Force)
     $code = @((Join-Path $PSScriptRoot 'Pixels.cs'), (Join-Path $PSScriptRoot 'Harness.cs'))
+    $refs = 'System', 'System.Drawing', 'System.Windows.Forms'
     Write-Progress2 'Собираю тестовое окно'
     try {
-        try { $env:TEMP = $tmp; $env:TMP = $tmp; Add-Harness $code }
+        try { $env:TEMP = $build; $env:TMP = $build; Add-Type -LiteralPath $code -ReferencedAssemblies $refs -IgnoreWarnings }
         finally { $env:TEMP, $env:TMP = $run.oldTemp }
     } catch {
         Stop-Test ('Windows не дала собрать тестовое окно. ' + (Get-Failure $_).text)
@@ -636,7 +640,7 @@ try {
             if (-not [GlowrimTest.Harness]::Cleanup(60) -and $run.stop) { $run.stop += '. Предупреждение Windows осталось открытым, выбери в нем «Не выполнять»' }
         } catch { }
     }
-    try { Remove-Item -LiteralPath $tmp -Recurse -Force } catch { }
+    if ($build) { try { Remove-Item -LiteralPath $build -Recurse -Force } catch { } }
     try {
         New-Report
         $sum = Get-Summary
