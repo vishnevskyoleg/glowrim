@@ -60,12 +60,15 @@ public static class Win {
         }, IntPtr.Zero);
         return found;
     }
-    // The visible window about Glowrim with this button, whatever process it belongs to: Setup and the uninstaller run as copies.
+    // The visible window of Setup or of the uninstaller with this button. Both run as a copy with a name of its own.
     // The desktop of the server has other questions with an OK button.
     public static IntPtr Asks(string button) {
         IntPtr found = IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr l) {
-            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || !Text(h).Contains("Glowrim") || Button(h, button) == IntPtr.Zero) return true;
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || Button(h, button) == IntPtr.Zero) return true;
+            string name; try { name = Process.GetProcessById((int)pid).ProcessName; } catch (ArgumentException) { return true; }
+            if (!name.StartsWith("Glowrim-") && !name.StartsWith("unins") && !name.StartsWith("_")) return true;
             found = h; return false;
         }, IntPtr.Zero);
         return found;

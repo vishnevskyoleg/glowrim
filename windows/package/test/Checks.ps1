@@ -84,12 +84,13 @@ function Test-Look {
     $names = 'white', 'black', 'blue'
     # Эту настройку Windows и Win+D на ПК человека не трогаем.
     if ($Strict) { Step 'Свет неподвижен без анимации Windows' {
-        [void][Desk]::Animations($false); Start-Sleep -Seconds 1
+        # Свет переходит к ровному плавно, поэтому сначала ждем, пока встанет таймер кадров.
+        [void][Desk]::Animations($false); $still = Wait-Status 9 0 6000; Start-Sleep -Milliseconds 300
         $H::Ground(-16777216, $false)
         $a = $H::Grab(); Start-Sleep -Seconds 2; $b = $H::Grab()
         $n = $P::CountDifferent($a, $b, 0); $tick = $H::Status(9)
         [void][Desk]::Animations($true); Start-Sleep -Seconds 1
-        Need ($n -eq 0 -and $tick -eq 0) "изменилось пикселей $n, таймер кадров $tick"
+        Need ($still -and $n -eq 0 -and $tick -eq 0) "изменилось пикселей $n, таймер кадров $tick"
         'за 2 с ни один пиксель не изменился, таймер кадров стоит'
     } }
     # Дальше свет стоит на одном мгновении мерцания: снимки на трех фонах сравниваются точно.
