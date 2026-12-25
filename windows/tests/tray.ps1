@@ -100,6 +100,9 @@ function Get-Buttons {
 }
 $script:how = ''
 function Open-Menu([bool]$right) {
+    # Окно скрытых значков после прошлого выбора закрывается не сразу. Нажатие в этот миг уйдет мимо.
+    if (-not (Wait-For { -not @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' -and $_.window -ne 'Shell_TrayWnd' }).Count } 5000)) { throw 'окно скрытых значков не закрылось' }
+    Start-Sleep -Milliseconds 300
     $icon = @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' })
     $script:how = 'значок виден сразу'
     if (-not $icon.Count) {
