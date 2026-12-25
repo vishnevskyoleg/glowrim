@@ -4,21 +4,8 @@
 #include "win/host.hpp"
 #include "win/ui_theme.hpp"
 #include <map>
-#include <optional>
 
 namespace glow {
-// While a menu, a dialog or a moved window runs its own message loop, App gets WM_TIMER
-// and keeps the lights moving.
-class ModalFrames {
-public:
-    explicit ModalFrames(HWND owner);
-    ~ModalFrames();
-    ModalFrames(const ModalFrames&) = delete;
-    ModalFrames& operator=(const ModalFrames&) = delete;
-private:
-    HWND owner_;
-};
-
 // What the windows need from Ui.
 struct UiActions {
     virtual ~UiActions() = default;
@@ -73,7 +60,6 @@ private:
     Form form_;
     std::map<int,Control> controls_;
     int scroll_ = 0, view_ = 0;
-    bool pending_ = false, placed_ = false;
-    std::optional<ModalFrames> moving_;
+    bool pending_ = false, placed_ = false, theming_ = false;
 };
 }

@@ -2,6 +2,7 @@
 // Light, dark and high contrast looks of Windows 11 for the settings window and the menu.
 #include "core/form.hpp"
 #include <windows.h>
+#include <commctrl.h>
 
 namespace glow {
 struct Theme {

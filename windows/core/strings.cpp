@@ -72,8 +72,8 @@ const char* text(Text id, bool ru) {
          "Вид, мигание, размер и поведение вернутся к исходным."},
         {"Reset…", "Сбросить…"}, // ResetButton
         {"Reset all Glowrim settings?", "Сбросить все настройки Glowrim?"}, // ResetAsk
-        {"Garland, pattern, size and behavior go back to their defaults. This can't be undone.",
-         "Вид, мигание, размер и поведение вернутся к исходным. Отменить сброс нельзя."},
+        {"Garland, pattern, size and behavior go back to their defaults. Launch at sign-in stays as it is. This can't be undone.",
+         "Вид, мигание, размер и поведение вернутся к исходным. Автозапуск останется как есть. Отменить сброс нельзя."},
         {"Cancel", "Отмена"}, // Cancel
         {"Windows did not open the browser. The page address:", "Windows не открыла браузер. Адрес страницы:"}, // LinkFailed
         {"Your lights are on", "Гирлянда уже горит"}, // WelcomeHead
