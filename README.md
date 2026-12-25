@@ -173,7 +173,7 @@ Most "decorate your Mac" apps ask for Accessibility or Screen Recording access. 
 
 ### Privacy
 
-- **No tracking.** No analytics, no crash reporting, no accounts. No background services besides the optional Open at login.
+- **No tracking.** No analytics, no crash reporting, no accounts. No background services besides the optional Launch at login.
 - **One request, only when you click it.** Check for Updates asks GitHub for the latest release of this repository (`api.github.com/repos/vishnevskyoleg/glowrim/releases/latest`) and compares version numbers. The app sends only its own version. As with any website, GitHub also sees your IP address. The links in About just open your browser.
 - Check it yourself: the source is in this repository, and a firewall such as Little Snitch or LuLu will show no connections until you click Check for Updates.
 
