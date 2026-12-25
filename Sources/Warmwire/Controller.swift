@@ -147,7 +147,7 @@ final class GarlandController {
     }
 
     /// Страховка раз в секунду, пока гирлянда видна: событие о переезде Dock на другой экран macOS не обещает.
-    private func checkDisplays() {
+    func checkDisplays() {
         guard screenWork == nil, screens.contains(where: { !$0.suppressed }), fingerprint() != seenFingerprint else { return }
         screensChanged()
     }
