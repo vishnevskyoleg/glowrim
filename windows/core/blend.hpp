@@ -48,12 +48,19 @@ private:
         std::uint8_t peak;         // its largest channel
         std::uint8_t drawn = 0;    // level on the screen now
     };
-    struct Block { Rect rect; std::size_t first, last; bool dirty = true; }; // range in layers_
+    struct Block {
+        Rect rect;
+        std::size_t first, last;                      // range in layers_
+        std::size_t pixels, pixelsEnd, shades, shadesEnd; // and of its data
+        bool dirty = true;
+    };
     void add(const Image& image, int x, int y, const Rect& part, int source, const Image* cover = nullptr);
-    void paint(std::span<Pixel> out, Block& block, const Hover& hover);
+    void paint(std::span<Pixel> out, const Block& block, const Hover& hover);
+    void fetch(std::span<const Pixel> out, const Block& block) const;
     bool full_ = true, alongX_ = true;
     std::vector<Layer> layers_;
     std::vector<Block> blocks_;
+    std::vector<const Block*> changed_; // of this frame
     std::vector<std::uint8_t> levels_; // glow, then the constant 255 of the needles, then lamps
     Hover lastHover_;
 };

@@ -147,8 +147,10 @@ try {
             [Win]::Close($script:answer)
         }
         # GitHub limits requests from shared addresses. Then the failure window with its link is the right answer.
-        Check "Check for updates, answer $i" ($about -and $pressed -and $text -match "You have the latest version|Version available|Couldn't check for updates.*Open GitHub") $text
+        Check "Check for updates, answer $i of 2" ($about -and $pressed -and $text -match "You have the latest version|Version available|Couldn't check for updates.*Open GitHub") "button pressed: $pressed. $text"
         Check "The answer $i closes" ($answered -and (Until { [Win]::Top($p.Id, '#32770', 'Glowrim') -eq [IntPtr]::Zero }))
+        # The window disappears a moment before the program is ready for the next check. Nobody clicks that fast.
+        Start-Sleep 1
     }
     $code = Start-And-Wait "$portable\Glowrim.exe" '--exit' 15
     Check 'Portable copy exits' ($code -eq 0 -and $p.WaitForExit(5000)) "exit code $code"

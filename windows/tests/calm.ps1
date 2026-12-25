@@ -136,6 +136,15 @@ static class P { [STAThread] static void Main() { var f = new Form { Text = "Glo
     $w.Restart(); while (-not $zoom.MainWindowHandle.ToInt64() -and $w.ElapsedMilliseconds -lt 8000) { Wait-Pumping 100; $zoom.Refresh() }
     $zx = $area.X + 300; $zy = $area.Y + 250
     Step 'Zoom in front: hidden on every display' { Click $zx $zy; $a = Expect 7 7; if ((Ask 0) -ne 3) { throw "state $(Ask 0)" }; $a }
+    Step 'Ctrl+Alt+comma over it: our settings in front, the garland is back at once' {
+        foreach ($k in 0x11, 0x12, 0xBC) { [GlowrimTest.Calm]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
+        foreach ($k in 0xBC, 0x12, 0x11) { [GlowrimTest.Calm]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }
+        $own = [IntPtr]::Zero; $s = [Diagnostics.Stopwatch]::StartNew()
+        while ($own -eq [IntPtr]::Zero -and $s.ElapsedMilliseconds -lt 4000) { Wait-Pumping 50; $own = [GlowrimTest.Calm]::FindWindowW('Glowrim.Window', [NullString]::Value) }
+        if ($own -eq [IntPtr]::Zero) { throw 'the settings have not opened' }
+        try { Wait-Pumping 200; if ([GlowrimTest.Calm]::GetForegroundWindow() -ne $own) { throw 'the settings are not in front' }; Expect 7 0 2000 }
+        finally { [void][GlowrimTest.Calm]::PostMessageW($own, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Wait-Pumping 300 }
+    }
     Step 'Another window in front: back' { Click ($x + 480) ($y + 280); Expect 7 0 }
     Step 'Zoom again, the option off: visible' { Click $zx $zy; [void](Expect 7 7); Save-Settings ',"hideOnCalls":false'; Tell 10; Expect 7 0 }
     Step 'The option on, Zoom ends: back' { Save-Settings; Tell 10; [void](Expect 7 7); $zoom.Kill(); Expect 7 0 6000 }

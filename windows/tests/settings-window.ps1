@@ -27,6 +27,11 @@ public static class Ui {
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
     [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    public static string Place(IntPtr h) { Box b; GetWindowRect(h, out b); return b.L + " " + b.T + " " + b.R + " " + b.B; }
+    [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p);
+    [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);
     [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
     public static void Key(byte k) { keybd_event(k, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 2, UIntPtr.Zero); }
     public static IntPtr Window(int pid) {
@@ -140,6 +145,7 @@ function Expect([int]$status, [int]$want) {
     $script:last = $null
     if (-not (Wait-For { ($script:last = Ask $status) -eq $want } 5000)) { throw "status ${status}: $($script:last), not $want" }
 }
+function Click-Model([int]$model) { [void](Send $script:main 0x8002 11 $model); Expect 5 $model }   # Command::SetModel
 function Save-Picture([IntPtr]$w, [string]$name, [int[]]$drawn) {
     $path = Join-Path $Out "$name.png"; [Ui]::Picture($w, $path)
     foreach ($number in $drawn) {
@@ -217,6 +223,13 @@ try {
         $front = [Ui]::GetForegroundWindow() -eq $w
         "the pointer shows, leaving brings back; window in front: $front"
     }
+    Step 'Another page while the pointer rests on a mode: nothing stays shown but not chosen' {
+        # A click by message leaves the pointer where it is, like the arrow keys do.
+        [Ui]::Point((Find-Control $w ($id.Mode + 4))); Expect 10 4
+        Click $w ($id.Tab + 1); [void](Find-Control $w $id.FullScreen)
+        try { Expect 10 3 } finally { [Ui]::Point((Find-Control $w $id.Tab)); Click $w $id.Tab }
+        'the chosen mode is back'
+    }
     Step 'Keyboard: arrows choose, Tab walks around and comes back' {
         Click $w $id.Model; Expect 5 0
         if ([Ui]::GetForegroundWindow() -ne $w) { throw 'the window is not in front' }
@@ -284,6 +297,24 @@ try {
         if ($gdi2 -gt $gdi + 5 -or $user2 -gt $user + 5) { throw "GDI $gdi to $gdi2, USER $user to $user2" }
         "GDI $gdi to $gdi2, USER $user to $user2"
     }
+    Step 'Minimized: a change leaves it alone, restored it shows the new choice' {
+        Click-Model 0
+        [void](Send $script:main 0x8002 6); $h = Get-Window; $size = [Ui]::Place($h)
+        [void][Ui]::ShowWindow($h, 6)
+        if (-not (Wait-For { [Ui]::IsIconic($h) })) { throw 'not minimized' }
+        $before = [Ui]::Place($h)
+        Click-Model 4; Start-Sleep -Milliseconds 500
+        $after = [Ui]::Place($h)
+        [void][Ui]::ShowWindow($h, 9)
+        $chosen = Wait-For { -not [Ui]::IsIconic($h) -and (Send (Find-Control $h ($id.Model + 4)) 0xF0) -eq 1 }
+        $restored = [Ui]::Place($h)
+        [void][Ui]::PostMessageW($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+        [void](Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })
+        if ($after -ne $before) { throw "the minimized window moved from $before to $after" }
+        if (-not $chosen) { throw 'the restored window shows the old model' }
+        if ($restored -ne $size) { throw "restored at $restored, was at $size" }
+        "stays at $before, comes back at $restored"
+    }
     Step 'Battery hint at 19%' {
         [void](Send $script:main 0x801E 19)   # msg::TestPower
         $h = Get-Window
@@ -292,6 +323,36 @@ try {
         Click $h $id.CalmNo
         if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'not closed' }
         'shown without the focus, closed by a button'
+    }
+    Stop-Glow
+    foreach ($off in @(@{n='switched off'; f=',"enabled":false'}, @{n='hidden for a while'; f=',"hiddenUntil":' + [DateTimeOffset]::UtcNow.AddHours(1).ToUnixTimeSeconds()})) {
+        Step "Started by a person while the garland is $($off.n): the window explains" {
+            Start-Glow 2 $true @() $off.f
+            $h = Get-Window; [void](Find-Control $h $id.Toggle)
+            Click $h $id.Toggle; if (-not (Wait-For { (Ask 0) -ne 3 } 5000)) { throw 'the button does not show the garland' }
+            'settings are open, the button lights the garland'
+        }
+        Stop-Glow
+    }
+    Step 'Started with Windows while the garland is switched off: no window' {
+        Start-Glow 2 $true @('--background') ',"enabled":false'
+        if (Wait-For { [Ui]::Window($script:glow.Id) -ne [IntPtr]::Zero } 2500) { throw 'a window appeared' }
+        'quiet'
+    }
+    Stop-Glow
+    if ($Runner) {
+        # Explorer is busy after sign-in. While the icon waits for it, a second click on Glowrim asks for the settings.
+        Step 'A second start while the first one still adds its icon' {
+            $shell = @(Get-Process explorer)
+            foreach ($p in $shell) { [void][Ui]::NtSuspendProcess($p.Handle) }
+            try { Start-Glow 2 $true @('--background'); [void](Send $script:main 0x8002 6) }
+            finally { foreach ($p in $shell) { [void][Ui]::NtResumeProcess($p.Handle) } }
+            [void](Get-Window)
+            Start-Sleep -Milliseconds 500
+            if ($script:glow.HasExited) { throw "Glowrim has stopped, code $($script:glow.ExitCode)" }
+            Expect 0 2
+            'the settings are open, the garland is lit'
+        }
     }
 } finally {
     Stop-Glow

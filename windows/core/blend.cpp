@@ -221,7 +221,7 @@ Blender::Blender(const Canvas& canvas, int panel) {
     levels_.resize(p.buckets.size()+1+p.lamps.size());
     levels_[std::size_t(needles)] = 255;
     for (int y = 0; y < p.rect.h; y += blockHeight) for (int x = 0; x < p.rect.w; x += blockWidth)
-        blocks_.push_back({{x,y,std::min(blockWidth,p.rect.w-x),std::min(blockHeight,p.rect.h-y)},0,0});
+        blocks_.push_back({{x,y,std::min(blockWidth,p.rect.w-x),std::min(blockHeight,p.rect.h-y)},0,0,0,0,0,0});
     // Drawing order: all embers, then all cores.
     struct Sprite { const Image* image; int x, y, source; };
     std::vector<std::vector<Sprite>> sprites(blocks_.size());
@@ -240,16 +240,21 @@ Blender::Blender(const Canvas& canvas, int panel) {
     for (std::size_t i = 0; i < blocks_.size(); ++i) {
         Block& block = blocks_[i];
         block.first = layers_.size();
+        block.pixels = pixels_.size();
+        block.shades = shades_.size();
         for (std::size_t b = 0; b < p.buckets.size(); ++b)
             if (const Rect r = intersect(p.buckets[b].rect,block.rect); !r.empty())
                 add(p.glow,0,0,r,int(b),&p.still);
         add(p.still,0,0,block.rect,needles);
         for (const Sprite& s : sprites[i]) add(*s.image,s.x,s.y,block.rect,s.source);
         block.last = layers_.size();
+        block.pixelsEnd = pixels_.size();
+        block.shadesEnd = shades_.size();
     }
     layers_.shrink_to_fit();
     pixels_.shrink_to_fit();
     shades_.shrink_to_fit();
+    changed_.reserve(blocks_.size());
 }
 
 // Copies what is visible of the image inside the part. Pixels under an opaque cover are not.
@@ -275,12 +280,12 @@ void Blender::add(const Image& image, int x, int y, const Rect& part, int source
     const auto cut = std::span(copy).first(std::size_t(w*h));
     for (int v = 0; v < h; ++v) for (int u = 0; u < w; ++u)
         cut[std::size_t(v*w+u)] = first+u >= left && first+u < right ? visible(first+u,top+v) : Pixel{};
-    // One hue will do when it gives back every channel of every pixel within a unit, the noise of 8 bits.
+    // One hue will do when it gives back every channel of every pixel within the noise of 8 bits.
     Hue one = hue(cut);
     for (std::size_t i = 0; one.good && i < cut.size(); ++i) {
         shades[i] = shade(one,cut[i]);
         const auto v = channels(cut[i]);
-        for (std::size_t n = 0; n < 4; ++n) one.good = one.good && std::abs(shades[i]/255.*one.color[n]-v[n]) <= 1;
+        for (std::size_t n = 0; n < 4; ++n) one.good = one.good && std::abs(shades[i]/255.*one.color[n]-v[n]) <= 1.5;
     }
     if (one.good) {
         layer.at = std::uint32_t(shades_.size());
@@ -292,7 +297,26 @@ void Blender::add(const Image& image, int x, int y, const Rect& part, int source
     }
 }
 
-void Blender::paint(std::span<Pixel> out, Block& block, const Hover& hover) {
+// Changed blocks lie apart, so the processor cannot guess what comes next. It loads a block
+// while the one before it is drawn.
+void Blender::fetch(std::span<const Pixel> out, const Block& block) const {
+#ifdef GLOW_SSE2
+    const auto load = [](const auto* from, const auto* to) {
+        for (auto p = reinterpret_cast<const char*>(from); p < reinterpret_cast<const char*>(to); p += 64) _mm_prefetch(p,_MM_HINT_T0);
+    };
+    load(pixels_.data()+block.pixels,pixels_.data()+block.pixelsEnd);
+    load(shades_.data()+block.shades,shades_.data()+block.shadesEnd);
+    const Rect& r = block.rect;
+    for (int y = r.y; y < r.bottom(); ++y) {
+        const Pixel* row = out.data()+std::size_t(y)*std::size_t(size_.w)+std::size_t(r.x);
+        load(row,row+r.w);
+    }
+#else
+    (void)out; (void)block;
+#endif
+}
+
+void Blender::paint(std::span<Pixel> out, const Block& block, const Hover& hover) {
     alignas(32) Wide sum[blockHeight*stride]{};
     for (std::size_t i = block.first; i < block.last; ++i) {
         Layer& l = layers_[i];
@@ -338,6 +362,7 @@ Rect Blender::draw(std::span<Pixel> out, std::span<const float> lamps, std::span
     }
     lastHover_ = hover;
     Rect changed;
+    changed_.clear();
     for (Block& b : blocks_) {
         int moved = full_ || b.dirty ? visibleStep : 0;
         for (std::size_t i = b.first; i < b.last && moved < visibleStep; ++i) {
@@ -347,9 +372,13 @@ Rect Blender::draw(std::span<Pixel> out, std::span<const float> lamps, std::span
             moved += !now && l.drawn ? visibleStep : std::abs(now-l.drawn)*l.peak;
         }
         if (moved < visibleStep) continue;
-        paint(out,b,hover);
+        changed_.push_back(&b);
         changed = unite(changed,b.rect);
         b.dirty = false;
+    }
+    for (std::size_t i = 0; i < changed_.size(); ++i) {
+        if (i+1 < changed_.size()) fetch(out,*changed_[i+1]);
+        paint(out,*changed_[i],hover);
     }
     full_ = false;
     return changed;

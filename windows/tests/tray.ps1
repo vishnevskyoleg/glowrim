@@ -71,6 +71,9 @@ public static class Tray {
         Dpi(); SetCursorPos(x, y); Thread.Sleep(150);
         mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero);
     }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, string l, uint f, uint ms, out IntPtr r);
+    // То же сообщение рассылают Параметры Windows, когда человек меняет тему.
+    public static void ThemeChanged() { IntPtr r; SendMessageTimeoutW(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 2000, out r); }
     public static void Esc() { keybd_event(27, 0, 0, UIntPtr.Zero); keybd_event(27, 0, 2, UIntPtr.Zero); }
 }
 '@
@@ -133,6 +136,23 @@ function Assert-State([int]$state, [bool]$visible) {
     if (-not (Wait-For { [Tray]::State() -eq $state -and [Tray]::BranchVisible($glow.Id) -eq $visible })) { throw "режим $([Tray]::State()) вместо $state, ветка видна: $([Tray]::BranchVisible($glow.Id))" }
 }
 
+# Средняя яркость строки меню на экране, от 0 до 1.
+function Get-MenuLight {
+    $first = @(Open-Menu $true)[0]
+    $b = [Drawing.Bitmap]::new(80, 10); $g = [Drawing.Graphics]::FromImage($b); $sum = 0.0
+    try {
+        $g.CopyFromScreen($first.X - 40, $first.Y - 5, 0, 0, $b.Size)
+        for ($y = 0; $y -lt 10; $y++) { for ($x = 0; $x -lt 80; $x++) { $sum += $b.GetPixel($x, $y).GetBrightness() } }
+    } finally { $g.Dispose(); $b.Dispose() }
+    [Tray]::Esc(); [void](Wait-For { -not [Tray]::MenuOpen($glow.Id) })
+    $sum / 800
+}
+function Set-LightTheme([int]$light) { Set-ItemProperty $themeKey AppsUseLightTheme $light -Type DWord; [Tray]::ThemeChanged(); Start-Sleep -Milliseconds 700 }
+$themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+if (-not (Test-Path $themeKey)) { [void](New-Item $themeKey -Force) }
+$oldTheme = (Get-ItemProperty $themeKey -ErrorAction SilentlyContinue).AppsUseLightTheme
+Set-LightTheme 1
+
 $rows = @(); $bad = 0
 function Step([string]$name, [scriptblock]$body) {
     try { $status = 'прошло'; $text = "$(& $body)" }
@@ -175,6 +195,12 @@ try {
         if (-not (Wait-For { -not [Tray]::SettingsOpen($glow.Id) })) { throw 'Esc не закрыл окно' }
         'окно открылось, Esc его закрыл'
     }
+    Step 'Меню меняет тему вместе с Windows' {
+        $light = Get-MenuLight; Set-LightTheme 0; $dark = Get-MenuLight; Set-LightTheme 1; $again = Get-MenuLight
+        $all = 'яркость {0:N2}, в темной теме {1:N2}, снова в светлой {2:N2}' -f $light, $dark, $again
+        if ($light -lt 0.6 -or $dark -gt 0.45 -or $again -lt 0.6) { throw $all }
+        $all
+    }
     Step 'Выход' {
         Select-Item 'Exit'
         if (-not $glow.WaitForExit(5000)) { throw 'процесс не закрылся за 5 секунд' }
@@ -184,6 +210,7 @@ try {
     }
 } finally {
     if (-not $glow.HasExited) { $glow.Kill() }
+    if ($null -eq $oldTheme) { Remove-ItemProperty $themeKey AppsUseLightTheme -ErrorAction SilentlyContinue } else { Set-ItemProperty $themeKey AppsUseLightTheme $oldTheme -Type DWord }
     $head = '### Значок и меню у часов на раннере', '', '| Проверка | Итог | Подробности |', '|---|---|---|'
     [IO.File]::WriteAllLines((Join-Path $Out 'tray.md'), [string[]]($head + $rows))
 }
