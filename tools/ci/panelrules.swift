@@ -30,7 +30,7 @@ enum PanelRules {
     }
 
     /// Замечания к набору окон. lit — экраны, где гирлянда должна гореть; на остальных окон быть не должно.
-    static func problems(panels: [CGRect], monitors: [Monitor], lit: Set<UInt32>) -> [String] {
+    static func problems(panels: [CGRect], monitors: [Monitor], lit: Set<UInt32>, dockLength: CGFloat? = nil) -> [String] {
         var out: [String] = []
         var byMonitor: [UInt32: [CGRect]] = [:]
         for w in panels {
@@ -49,9 +49,12 @@ enum PanelRules {
             if !wide.contains(where: { $0.midY < f.midY }) { out.append("\(label): нет верхней полосы во всю ширину") }
             if !tall.contains(where: { abs($0.minX - f.minX) < 2 }) { out.append("\(label): нет левой полосы во всю высоту") }
             if !tall.contains(where: { abs($0.maxX - f.maxX) < 2 }) { out.append("\(label): нет правой полосы во всю высоту") }
-            // широкий Dock может занять весь низ, тогда нижней полосы нет по замыслу
-            let dockBelow = f.maxY - m.visible.maxY > 1
-            if !dockBelow, !wide.contains(where: { abs($0.maxY - f.maxY) < 2 }) { out.append("\(label): нет нижней полосы") }
+            // Широкий Dock может занять весь низ, тогда нижней полосы нет по замыслу. Место есть, если сбоку от Dock
+            // остается больше угловой детали и еще 60 pt; без оценки длины Dock требование не снимаем.
+            let dockBelow = f.maxY - m.visible.maxY > 8
+            let corner = own.filter { abs($0.width - $0.height) < 1 }.map(\.width).max() ?? 0
+            let free = (f.width - (dockLength ?? 0)) / 2 - 9
+            if !dockBelow || free > corner + 60, !wide.contains(where: { abs($0.maxY - f.maxY) < 2 }) { out.append("\(label): нет нижней полосы") }
         }
         return out
     }

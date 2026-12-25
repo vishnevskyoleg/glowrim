@@ -8,7 +8,8 @@ OUT=.build/installcheck
 # образ мог остаться подключенным после прерванной проверки
 [ ! -d "$OUT/mnt/A.app" ] || hdiutil detach "$OUT/mnt" -quiet || hdiutil detach "$OUT/mnt" -force -quiet || true
 rm -rf "$OUT"; mkdir -p "$OUT"
-ID=com.glowrim.installtest
+# свой у каждого запуска: копии из другой папки на том же Mac не считаются второй копией программы
+ID="com.glowrim.installtest.$(pwd | cksum | cut -d" " -f1).$$"
 MNT="$OUT/mnt"; SRV=""; PIDS=()
 cleanup() {
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null || true
@@ -44,8 +45,15 @@ bundle "$OUT/Rules.app" "$OUT/check" "$ID" 1.0.1
 
 net() {
 echo "== Запросы к локальному серверу"
+rm -f "$OUT/port"
 python3 tools/selfcheck/fake_github.py "$OUT/port" & SRV=$!; disown
-for _ in $(seq 50); do [ -s "$OUT/port" ] && break; sleep 0.1; done
+# на загруженной машине Python поднимается десятки секунд; если сервер умер или не поднялся за минуту, это явный сбой
+local t0=$SECONDS
+while [ ! -s "$OUT/port" ]; do
+  kill -0 "$SRV" 2>/dev/null || { echo "СБОЙ  сервер проверки завершился"; return 1; }
+  [ $((SECONDS - t0)) -lt 60 ] || { echo "СБОЙ  сервер проверки не поднялся за 60 с"; return 1; }
+  sleep 0.1
+done
 "$OUT/Rules.app/Contents/MacOS/check" net "http://127.0.0.1:$(cat "$OUT/port")/" -testLang en
 
 }
