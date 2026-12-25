@@ -31,13 +31,13 @@ LRESULT CALLBACK Overlay::proc(HWND window, UINT m, WPARAM w, LPARAM l) noexcept
         if (!(p.flags & SWP_NOSIZE)) { p.cx = self->rect_.w; p.cy = self->rect_.h; }
         return 0;
     }
-    case WM_DISPLAYCHANGE: // the owner hears it too and starts the timer
-        self->alpha_ = -1;  // send the whole picture again
-        return 0;
-    case WM_DPICHANGED:    // the owner does not hear about the scale of other displays
+    case WM_DISPLAYCHANGE:
     case WM_DWMCOMPOSITIONCHANGED:
+        self->alpha_ = -1; // send the whole picture again, the owner hears these two itself
+        return 0;
+    case WM_DPICHANGED:    // but not about the scale of a display it is not on
         self->alpha_ = -1;
-        SetTimer(GetWindow(window,GW_OWNER),timer::Displays,300,nullptr);
+        SendMessageW(GetWindow(window,GW_OWNER),m,w,l);
         return 0;
     case WM_NCHITTEST: return HTTRANSPARENT;
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
@@ -117,7 +117,7 @@ DisplayWatch::~DisplayWatch() {
 bool DisplayWatch::message(UINT m, WPARAM w, LPARAM, LRESULT& result) {
     // Any WM_SETTINGCHANGE counts: a new scale or taskbar comes with different codes.
     // Reading the displays again is cheap, and nothing happens when they are the same.
-    if (m == WM_DISPLAYCHANGE || m == WM_DPICHANGED || m == WM_SETTINGCHANGE || m == WM_WTSSESSION_CHANGE ||
+    if (m == WM_DISPLAYCHANGE || m == WM_DPICHANGED || m == WM_DWMCOMPOSITIONCHANGED || m == WM_SETTINGCHANGE || m == WM_WTSSESSION_CHANGE ||
         (m == WM_POWERBROADCAST && (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND)) ||
         (taskbarCreated_ && m == taskbarCreated_)) {
         SetTimer(host_.window(),firstLook,UINT(settle_.event(seconds())*1000),nullptr);
