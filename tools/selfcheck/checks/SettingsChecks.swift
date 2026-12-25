@@ -9,6 +9,7 @@ import SwiftUI
     previewChecks()
     keyChecks()
     menuChecks()
+    interfaceChecks()
     wordChecks()
 }
 
@@ -16,7 +17,7 @@ import SwiftUI
 private func temporarySuite() -> String {
     NSTemporaryDirectory() + "glowrim-check-\(UUID().uuidString)"
 }
-@MainActor private func withSuite(_ values: [String: Any] = [:], _ f: (String) -> Void) {
+@MainActor func withSuite(_ values: [String: Any] = [:], _ f: (String) -> Void) {
     let suite = temporarySuite()
     if !values.isEmpty { UserDefaults(suiteName: suite)?.setPersistentDomain(values, forName: suite) }
     f(suite)

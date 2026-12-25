@@ -34,7 +34,7 @@ final class GarlandController {
     init(settings: Settings) {
         self.settings = settings
         settings.changed
-            .receive(on: RunLoop.main)
+            .receive(on: DispatchQueue.main)      // RunLoop.main молчит, пока открыто меню или тянут ползунок
             .sink { [weak self] in self?.sync() }
             .store(in: &bag)
 

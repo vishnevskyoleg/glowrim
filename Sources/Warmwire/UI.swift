@@ -749,6 +749,8 @@ final class MenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         menu.removeAllItems()
         // 1. Состояние с выключателем
         let row = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
+    private var toggleTitle: String { settings.switchedOn ? L("Спрятать гирлянду") : L("Показать гирлянду") }
+
         let rv = StatusRowView()
         rv.update(text: statusText, on: settings.switchedOn)
         rv.onToggle = { [weak self, weak rv] on in
@@ -761,9 +763,11 @@ final class MenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
         row.view = rv
         menu.addItem(row)
+                // меню еще открыто: пункт ниже называет то, что он теперь сделает
+                menu?.items.first { $0.action == #selector(MenuBuilder.toggleEnabled) }?.title = self.toggleTitle
         menu.addItem(.separator())
         // 2. Главное действие и «спрятать на время» с часами окончания
-        let on = item(settings.switchedOn ? L("Спрятать гирлянду") : L("Показать гирлянду"), #selector(toggleEnabled), key: settings.toggleKey.menuKey)
+        let on = item(toggleTitle, #selector(toggleEnabled), key: settings.toggleKey.menuKey)
         on.keyEquivalentModifierMask = settings.toggleKey.menuModifiers
         menu.addItem(on)
         let hourEnd = Date().addingTimeInterval(3600)
