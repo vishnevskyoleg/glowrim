@@ -9,7 +9,7 @@ enum class Text {
     Pattern, Size, Brightness, Speed, Edges, Backdrop, SizeSlim, SizeMedium, SizeLush,
     SpeedSlow, SpeedNormal, SpeedFast, EdgesAll, EdgesTop, EdgesBottom,
     BackdropAuto, BackdropDark, BackdropLight, WhenToHide, HideInFullScreen, DimAtCursor, Launch,
-    LaunchAtLogin, LaunchFailed, Hotkey, HotkeyWhat, HotkeyNone, HotkeyTaken, Language, LanguageAuto,
+    LaunchAtLogin, LaunchFailed, LaunchTemporary, Hotkey, HotkeyWhat, HotkeyNone, HotkeyTaken, Language, LanguageAuto,
     About, Network, License, LicenseLine, LicenseOpen, Source, Author, Reset, ResetLine, ResetButton,
     ResetAsk, ResetDetails, Cancel, LinkFailed, WelcomeHead, WelcomeLine, WelcomeWhere, WelcomeKeys,
     WelcomeNoKeys, Done, HiddenLocked, UntilTime, DrawError,

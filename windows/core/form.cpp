@@ -166,7 +166,7 @@ int behaviorPage(Builder& b, int top, int width) {
     y = b.check(id::DimAtCursor,x,y,w,Text::DimAtCursor,s.dimAtCursor)+gap;
     y = b.label(x,y,w,b.t(Text::Launch),Style::Strong)+b.px(4);
     y = b.check(id::Autostart,x,y,w,Text::LaunchAtLogin,s.autostart);
-    if (b.s.launchFailed) y = b.label(x,y,w,b.t(Text::LaunchFailed),Style::Error);
+    if (b.s.launchFailed) y = b.label(x,y,w,b.t(b.s.launchTemporary ? Text::LaunchTemporary : Text::LaunchFailed),Style::Error);
     const int left = y;
 
     const int right = x+w+between;
@@ -205,7 +205,7 @@ void welcomePage(Builder& b) {
     else if (!key.empty()) y = b.label(x,y,w,b.t(Text::WelcomeKeys)+" "+key)+b.px(8);
     const int done = b.buttonWidth(b.t(Text::Done));
     const int bottom = b.check(id::Autostart,x,y+b.px(8),w-done-b.px(16),Text::LaunchAtLogin,b.s.settings.autostart);
-    if (b.s.launchFailed) b.label(x,bottom,w-done-b.px(16),b.t(Text::LaunchFailed),Style::Error);
+    if (b.s.launchFailed) b.label(x,bottom,w-done-b.px(16),b.t(b.s.launchTemporary ? Text::LaunchTemporary : Text::LaunchFailed),Style::Error);
     b.button(id::Done,x+w-done,y+b.px(8),Text::Done);
     b.out.items.back().main = true;
     const Rect last = b.out.items[b.out.items.size()-2].rect;

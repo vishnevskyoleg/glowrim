@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
     CHECK(hotkeyChoices(offeredKeys,{}).size() == 5 && !hotkeyChoices(offeredKeys,{}).back().key);
     CHECK(hotkeyChoices(offeredKeys,{2,'Q'}).size() == 6 && hotkeyChoices(offeredKeys,{2,'Q'}).front() == (Hotkey{2,'Q'}));
 
-    for (double scale : {1.,1.25,1.5,1.75,2.}) for (int page = 0; page < 5; ++page) for (int bits = 0; bits < 8; ++bits) {
+    for (double scale : {1.,1.25,1.5,1.75,2.}) for (int page = 0; page < 5; ++page) for (int bits = 0; bits < 16; ++bits) {
         FormState s;
         s.page = Page(page);
         s.russian = bits & 1;
@@ -83,6 +83,7 @@ int main(int argc, char** argv) {
         s.status = text(s.hidden ? Text::HiddenFullScreen : Text::LightsOn,s.russian);
         s.version = "0.2.0";
         s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = bits & 4;
+        s.launchTemporary = bits & 8;
         if (bits & 2) {
             s.calmUntil = "10:30 PM";
         }

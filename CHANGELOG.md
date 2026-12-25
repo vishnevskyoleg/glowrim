@@ -11,7 +11,7 @@ Glowrim for Windows has its own version numbers. See [windows/README.md](windows
 #### Added
 - The garland runs along all edges of every display, at the scale set in Windows. Betas 0.1.x had one branch in a corner.
 - All six garlands and eight light modes of the Mac app, three sizes, three speeds, brightness, a choice of edges.
-- A choice of displays: all, the main one, or any of them.
+- One garland on all displays, with shared settings. A new display gets it by itself.
 - An optional sign: marquee letters, neon or wire.
 - Hiding in full-screen apps, only on the display that is busy, and while Zoom or Teams is in front. Dimming near the pointer.
 - Calmer light while you type, for an hour, or on a low battery.
@@ -29,7 +29,7 @@ Glowrim for Windows has its own version numbers. See [windows/README.md](windows
 
 - Гирлянда идет по всему краю каждого экрана и учитывает масштаб Windows. В 0.1.x была одна ветка в углу.
 - Шесть гирлянд и восемь режимов света, как на Mac, три размера и три скорости.
-- Экраны на выбор: все, главный или любые из них. Надпись: буквы-лампочки, неон или проволока.
+- Гирлянда горит на всех экранах сразу, настройки общие, новый экран получает ее сам. Надпись: буквы-лампочки, неон или проволока.
 - Прячется в полноэкранных программах только на занятом экране и пока впереди Zoom или Teams. Тускнеет рядом с курсором.
 - Свет спокойнее, пока вы печатаете, на час или при низком заряде.
 - Окно настроек и меню у часов на русском и английском. Ctrl+Alt+G прячет и показывает гирлянду, Ctrl+Alt+запятая открывает настройки.

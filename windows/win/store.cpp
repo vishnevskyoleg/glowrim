@@ -93,15 +93,21 @@ std::filesystem::path localFolder() {
     return result; // empty: the settings live until exit, nothing is written to a random place
 }
 
-std::wstring ownCommand() {
+std::wstring ownPath() {
     std::wstring path(MAX_PATH,L'\0');
     for (;;) {
         const DWORD n = GetModuleFileNameW(nullptr,path.data(),DWORD(path.size()));
         if (!n) return {};
-        if (n < path.size()) { path.resize(n); break; }
+        if (n < path.size()) { path.resize(n); return path; }
         path.resize(path.size()*2);
     }
-    return L"\""+path+L"\" --background";
+}
+std::wstring ownCommand() { return L"\""+ownPath()+L"\" --background"; }
+std::wstring longPath(const std::wstring& path) { // RUNNER~1 and the full name are the same folder
+    std::wstring out(32768,L'\0');
+    const DWORD n = GetLongPathNameW(path.c_str(),out.data(),DWORD(out.size()));
+    out.resize(n < out.size() ? n : 0);
+    return out.empty() ? path : out;
 }
 std::wstring runCommand() {
     wchar_t text[1024]{};
@@ -127,6 +133,14 @@ void repairRun() {
 }
 }
 
+bool fromTemporaryFolder() {
+    wchar_t folder[MAX_PATH+2]{};
+    if (!GetTempPathW(ARRAYSIZE(folder),folder)) return false;
+    const std::wstring temp = longPath(folder), own = longPath(ownPath());
+    return own.size() > temp.size()
+        && CompareStringOrdinal(own.c_str(),int(temp.size()),temp.c_str(),int(temp.size()),TRUE) == CSTR_EQUAL;
+}
+
 struct Store::State {
     Folder folder;
     Vault vault{folder};
@@ -143,7 +157,7 @@ Store::~Store() = default;
 Settings Store::load() {
     Settings s = state_->vault.load(std::time(nullptr));
     if (!test_) {
-        repairRun();
+        if (!fromTemporaryFolder()) repairRun();
         // The person may have changed it in Task Manager, so Windows knows better than the file.
         s.autostart = autostart();
     }
@@ -153,7 +167,7 @@ bool Store::save(const Settings& s) { return state_->vault.save(s); }
 
 bool Store::setAutostart(bool on) {
     if (test_) return true;
-    if (on && !writeRun(ownCommand())) return false;
+    if (on && (fromTemporaryFolder() || !writeRun(ownCommand()))) return false;
     if (!on && !gone(RegDeleteKeyValueW(HKEY_CURRENT_USER,runKey,runName))) return false;
     // Only after a click in our own window: an old "off" from Task Manager must not outlive it.
     return gone(RegDeleteKeyValueW(HKEY_CURRENT_USER,approvedKey,runName));

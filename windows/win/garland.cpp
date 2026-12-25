@@ -25,6 +25,9 @@ Garland::Garland(HINSTANCE instance, HWND owner, const ScreenSpec& screen, const
         overlays_.push_back(std::make_unique<Overlay>(instance,owner,r));
         blenders_.emplace_back(canvas_,i);
     }
+    // Every blender has its own copy of what is seen. From here only the places of the panels are needed.
+    canvas_.sprites = {};
+    for (PanelCanvas& p : canvas_.panels) p.still = p.glow = Image();
     hover_.resize(overlays_.size());
     dim_.resize(overlays_.size());
     lastCursor_.resize(overlays_.size());

@@ -5,6 +5,9 @@
 #include <windows.h>
 
 namespace glow {
+// The EXE was started right from a ZIP or another temporary folder that Windows empties.
+bool fromTemporaryFolder();
+
 class Store {
 public:
     // Empty: %LOCALAPPDATA%\Glowrim. A test passes its own folder and never touches the Run key.

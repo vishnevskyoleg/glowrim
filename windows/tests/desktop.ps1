@@ -4,8 +4,9 @@
 # hide (полный экран, развернутое окно, скрытие), load (CPU, память, кадры), models (30 смен модели, все режимы),
 # load4k (шесть моделей на 3840x2160, две скорости),
 # parity (окно настроек, меню, надпись, клавиши и остальное из версии для Mac), video (запись, как в архиве).
+# layer (чужое прозрачное окно поверх: его не должно быть ни в снимках, ни в записи).
 # Раннер это Windows Server без видеокарты: обычный ПК он не заменяет. -CompileOnly собирает стенд и выходит.
-param([string]$Exe, [string]$Out, [ValidateSet('look', 'input', 'screens', 'hide', 'load', 'models', 'parity', 'video', 'load4k')][string]$Scenario = 'look', [switch]$CompileOnly, [int]$Seconds = 30)
+param([string]$Exe, [string]$Out, [ValidateSet('look', 'input', 'screens', 'hide', 'load', 'models', 'parity', 'video', 'load4k', 'layer')][string]$Scenario = 'look', [switch]$CompileOnly, [int]$Seconds = 30)
 $ErrorActionPreference = 'Stop'
 $Strict = $true
 # В репозитории файлы без BOM, а Windows PowerShell и компилятор .NET Framework без него портят кириллицу. В архив BOM добавляет build.py.
@@ -137,6 +138,59 @@ function Test-Load4k {
     } finally { [void]$H::Displays(0); [void][Desk]::SetMode(1920, 1080); Start-Sleep -Seconds 1 }
 }
 
+# ---------- чужое прозрачное окно ----------
+
+# Окно другого процесса поверх всех, мышь проходит насквозь, как панель видеокарты.
+# Пустое, пока нет файла-команды; с файлом показывает строку текста.
+function Start-Layer([string]$flag) {
+    $code = @'
+param($flag, $w, $h)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition 'public class Veil : System.Windows.Forms.Form { protected override bool ShowWithoutActivation { get { return true; } } protected override System.Windows.Forms.CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x080800A8; return p; } } }'
+$f = New-Object Veil; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true; $f.ShowInTaskbar = $false
+$f.BackColor = 'Magenta'; $f.TransparencyKey = 'Magenta'; $f.SetBounds(0, 0, $w, $h)
+$l = New-Object System.Windows.Forms.Label; $l.AutoSize = $true; $l.Font = New-Object System.Drawing.Font 'Segoe UI', 40; $l.ForeColor = 'Lime'; $l.BackColor = 'Black'; $l.Text = 'PRIVATE'; $l.Visible = $false; $f.Controls.Add($l)
+$t = New-Object System.Windows.Forms.Timer; $t.Interval = 100
+$t.Add_Tick({ $on = Test-Path -LiteralPath $flag; if ($on) { $l.Left = 300; $l.Top = 250 }; $l.Visible = $on; $f.TopMost = $true })
+$t.Start(); [System.Windows.Forms.Application]::Run($f)
+'@
+    $file = Join-Path ([IO.Path]::GetTempPath()) 'glowrim-veil.ps1'; [IO.File]::WriteAllText($file, $code)
+    $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"", "`"$flag`"", $H::WorkWidth, $H::WorkHeight -PassThru
+    Start-Sleep -Seconds 4; return $p
+}
+function Test-Shot([string]$name, [bool]$want) {
+    Remove-Item -LiteralPath (Join-Path $Out $name) -ErrorAction SilentlyContinue
+    $H::Clean($true); $H::Ground(-15189808, $false); Save-Shot ($H::Grab()) $name; $H::Clean($false)
+    Need ((Test-Path -LiteralPath (Join-Path $Out $name)) -eq $want) "снимок $(if ($want) { 'не сохранен' } else { 'сохранен' })"
+}
+function Test-Scene([bool]$want) {
+    [GlowrimTest.Video]::Begin(); Start-Sleep -Seconds 2; $why = [GlowrimTest.Video]::End()
+    Need (($null -eq $why) -eq $want) "запись: $(if ($why) { $why } else { 'принята' })"
+}
+function Test-Layer {
+    $flag = Join-Path ([IO.Path]::GetTempPath()) 'glowrim-veil.flag'; Remove-Item -LiteralPath $flag -ErrorAction SilentlyContinue
+    $H::Ground(-15189808, $false)
+    Step 'Без чужого окна' { Test-Shot 'layer-none.png' $true; Test-Scene $true; 'снимок и запись есть' }
+    $veil = $null
+    try {
+        $veil = Start-Layer $flag
+        Step 'Новое чужое окно посреди теста' { Test-Shot 'layer-new.png' $false; Test-Scene $false; 'не проверено на пустоту: снимка и записи нет' }
+        [void]$H::Command(3); Start-Sleep -Seconds 1
+        Step 'Пустое чужое окно, проверено заранее' {
+            $n = $H::Layers(); Need ($n -eq 0) "рисует окон: $n"; [void]$H::Command(5); Start-Sleep -Seconds 3; $H::Ground(-15189808, $false)
+            Test-Shot 'layer-empty.png' $true; Test-Scene $true; 'снимок и запись есть'
+        }
+        [IO.File]::WriteAllText($flag, '1'); Start-Sleep -Seconds 1
+        Step 'Оно начало показывать текст' { Test-Shot 'layer-text.png' $false; Test-Scene $false; 'снимка и записи нет' }
+        Step 'Текст был до начала теста' {
+            [void]$H::Command(3); Start-Sleep -Seconds 1; $n = $H::Layers(); [void]$H::Command(5); Start-Sleep -Seconds 3
+            Need ($n -gt 0) 'проверка перед тестом не заметила текст'; "рисует окон: $n"
+        }
+    } finally { if ($veil) { Stop-Process -Id $veil.Id -Force -ErrorAction SilentlyContinue }; Remove-Item -LiteralPath $flag -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1; $H::Ground(-15189808, $false)
+    Step 'Чужое окно закрыто' { Test-Shot 'layer-gone.png' $true; Test-Scene $true; 'снимок и запись снова есть' }
+}
+
 # ---------- порядок ----------
 
 $opened = $false
@@ -148,6 +202,7 @@ try {
     }
     Step 'Окно теста' { $H::Open(); $script:opened = $true; $H::Begin(); "$($H::WorkWidth)x$($H::WorkHeight)" }
     if ($opened) {
+        Test-Layers
         Step 'Запуск' { [void](Start-Glowrim 'model=2;mode=3'); $g = $H::Geometry(0); if ($g) { throw $g }; "полос $($H::Find().Shown), ламп $($H::Status(4)), экранов $($H::Status(8))" }
         if ($H::Find()) {
             switch ($Scenario) {

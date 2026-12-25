@@ -15,7 +15,7 @@ std::wstring wideText(std::string_view s) {
     MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),out.data(),int(out.size()));
     return out;
 }
-// From the properties of the running EXE, so there is one number for everything.
+}
 std::string ownVersion() {
     const HRSRC found = FindResourceW(nullptr,MAKEINTRESOURCEW(1),MAKEINTRESOURCEW(16)); // RT_VERSION
     const HGLOBAL loaded = found ? LoadResource(nullptr,found) : nullptr;
@@ -29,6 +29,7 @@ std::string ownVersion() {
     }
     return "0";
 }
+namespace {
 
 HRESULT CALLBACK opened(HWND hwnd, UINT what, WPARAM, LPARAM, LONG_PTR) noexcept {
     if (what == TDN_CREATED) SetForegroundWindow(hwnd); // the person clicked a second ago and waits for it

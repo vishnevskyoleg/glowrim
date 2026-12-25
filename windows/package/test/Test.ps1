@@ -289,6 +289,7 @@ try {
     $H::Begin()
     $H::Say('Запускаю Glowrim', 'Esc останавливает тест.')
 
+    $group = 'Подготовка'; Test-Layers
     $group = 'Запуск'; Test-Start
     foreach ($part in @(
         @('Шесть моделей', 'Проверяю шесть моделей', { Test-Look }),

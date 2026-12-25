@@ -118,8 +118,8 @@ void App::command(Command c, LPARAM number) {
         wake();
         return;
     case Command::CalmHour: s.calmUntil = s.calmUntil > now ? 0 : now+calmHour; break;
-    case Command::PauseHour: s.enabled = true; s.hiddenUntil = now+3600; break;
-    case Command::PauseMorning: s.enabled = true; s.hiddenUntil = nextMorning(now); break;
+    case Command::PauseHour: s.hiddenUntil = now+3600; break;
+    case Command::PauseMorning: s.hiddenUntil = nextMorning(now); break;
     default: return;
     }
     change(s);

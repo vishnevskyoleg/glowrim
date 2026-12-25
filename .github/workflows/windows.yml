@@ -142,7 +142,9 @@ jobs:
         if: always()
         with:
           name: package
-          path: out/
+          path: |
+            out/
+            !out/check/inside/
           if-no-files-found: warn
           retention-days: 14
 
@@ -193,7 +195,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [look, input, screens, hide, load, load4k, models, fullscreen, settings, calm, sign-displays, tray, parity, video]
+        scenario: [look, input, screens, hide, load, load4k, models, fullscreen, settings, calm, sign-displays, tray, parity, video, layer]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

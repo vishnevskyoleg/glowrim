@@ -35,13 +35,16 @@ private:
     Rect size_;                         // of the panel, from 0, 0
     std::vector<int> bucketOf_, lampOf_; // PanelCanvas to the arrays of draw()
     std::vector<Pixel> pixels_;
+    std::vector<std::uint8_t> shades_;
     // The panel is cut into blocks. A block is a stack of layers: glow, needles, embers, cores.
-    // The visible part of every layer is copied to pixels_ in drawing order: at 4K the pictures take
-    // tens of megabytes, more than a processor cache, and memory is read fast only in a row.
+    // The visible part of every layer is copied in drawing order: at 4K the pictures take tens of
+    // megabytes, more than a processor cache, and memory is read fast only in a row. Light of one hue,
+    // most of the halos, is kept as one byte per pixel and a tint.
     struct Layer {
-        std::uint32_t at;          // in pixels_, w * h pixels
+        std::uint32_t at;          // in pixels_ or shades_, w * h of them
         int source;                // index in levels_
-        std::uint8_t x, y, w, h;   // inside the block, w is a multiple of 4
+        std::uint16_t tint[4];     // the color of shade 255, 65535 is one; no alpha means pixels_
+        std::uint8_t x, y, w, h;   // inside the block, x and w are multiples of 4
         std::uint8_t peak;         // its largest channel
         std::uint8_t drawn = 0;    // level on the screen now
     };

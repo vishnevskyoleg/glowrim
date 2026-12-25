@@ -10,7 +10,7 @@ A photoreal garland along the edges of every display on Windows 11. Clicks, drag
 - One garland on every display, at the scale set in Windows. The settings are shared, and a new display gets its garland by itself.
 - An optional New Year sign at the top: marquee letters, neon or wire.
 - Hides on the display where an app is full screen, and while Zoom or Teams is in front. A call in a browser is not detected. Dims near the pointer.
-- Calmer light while you type. Glowrim sees only the time of the last input and whether the pointer moves, never the keys.
+- Calmer light while you type. Glowrim sees only the time of the last input and whether the pointer moves, never the keys. So a few seconds of scrolling or clicking in one place count as typing too.
 - Fewer frames on battery, and an offer to switch to a calm pattern when it is below 20%.
 - A tray icon next to the clock: garland, light mode, calmer for an hour, hide for an hour or until morning, settings, exit. Windows 11 may keep the icon under the arrow.
 - **Ctrl+Alt+G** hides and shows the lights, **Ctrl+Alt+,** opens the settings. You can change both or turn them off.

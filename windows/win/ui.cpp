@@ -1,5 +1,6 @@
 #include "win/ui.hpp"
 #include "win/ui_window.hpp"
+#include "win/store.hpp"
 #include "win/update.hpp"
 #include <array>
 #include <commctrl.h>
@@ -45,16 +46,6 @@ std::string clock(std::int64_t unix) {
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT,TIME_NOSECONDS,&local,nullptr,out,ARRAYSIZE(out));
     return narrow(out);
 }
-// The number from the properties of this EXE.
-std::string version() {
-    const HRSRC found = FindResourceW(nullptr,MAKEINTRESOURCEW(1),MAKEINTRESOURCEW(16)); // RT_VERSION
-    const HGLOBAL loaded = found ? LoadResource(nullptr,found) : nullptr;
-    const auto words = loaded ? static_cast<const DWORD*>(LockResource(loaded)) : nullptr;
-    const DWORD count = words ? SizeofResource(nullptr,found)/4 : 0;
-    for (DWORD i = 0; i+4 < count; ++i) if (words[i] == 0xFEEF04BD)
-        return std::to_string(HIWORD(words[i+2]))+"."+std::to_string(LOWORD(words[i+2]))+"."+std::to_string(HIWORD(words[i+3]));
-    return {};
-}
 struct Menu {
     HMENU handle = CreatePopupMenu();
     ~Menu() { if (handle) DestroyMenu(handle); }
@@ -83,7 +74,7 @@ struct Ui::State : UiActions {
     UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     Shortcut toggle{1}, open{2};
     bool launchFailed = false, menuOpen = false;
-    std::string number = version();
+    std::string number = ownVersion();
     std::unique_ptr<ResourceArt> art;
     std::array<std::unique_ptr<Image>,6> previews;
     std::array<HBITMAP,6> pictures{};
@@ -117,6 +108,7 @@ struct Ui::State : UiActions {
         f.settingsHotkeyTaken = open.taken;
         if (calm()) f.calmUntil = clock(f.settings.calmUntil);
         f.launchFailed = launchFailed;
+        f.launchTemporary = launchFailed && fromTemporaryFolder();
         return f;
     }
     void changeSettings(const Settings& s) override {

@@ -8,7 +8,7 @@ $modes = @(@(3, 'twinkle'), @(0, 'steady'), @(6, 'candle'), @(1, 'breathe'), @(4
 # Номера элементов окна из core/form.hpp. build.py сверяет их с этим файлом при сборке архива.
 $ids = @{ Tab = 100; Toggle = 110; Status = 111; Model = 200; Mode = 300; Size = 400; Brightness = 401; Speed = 402; Edges = 403; Backdrop = 405; Sign = 406; FullScreen = 407; Calls = 408; CalmTyping = 409; DimAtCursor = 410; Autostart = 411; Hotkey = 412; SettingsHotkey = 413; Language = 414; CalmHour = 415; Updates = 416; Releases = 417; Source = 418; License = 419; Reset = 420; Done = 421; CalmYes = 422; CalmNo = 423 }
 
-$rows = @(); $shots = @(); $failed = 0; $deadline = $null; $halt = ''; $group = ''; $lastIdea = 0
+$rows = @(); $shots = @(); $failed = 0; $deadline = $null; $halt = ''; $group = ''; $lastIdea = 0; $withheld = 0
 function Add-Row([string]$name, [string]$status, [string]$detail) {
     $script:rows += @{ group = $script:group; name = $name; status = $status; detail = ($detail -replace '\s+', ' ') }
     Write-Host "[$status] $name. $detail"
@@ -35,6 +35,10 @@ function Need-Motion { if ($H::RemoteSession() -or -not $H::AnimationsOn()) { th
 function Need([bool]$ok, [string]$text) { if (-not $ok) { throw $text } }
 # Снимок окна теста целиком или его части. Подпись попадает в отчет.
 function Save-Shot([int[]]$data, [string]$file, [string]$title = '', [int]$width = 0) {
+    if ($H::Stained($data)) {
+        if (-not $script:withheld) { Add-Row 'Снимки' $NONE 'поверх окна теста стоит чужое прозрачное окно, снимки с ним в отчет не попадают' }
+        $script:withheld++; return
+    }
     if (-not $width) { $width = $H::WorkWidth }
     $height = [int]($data.Length / $width)
     if (-not $Strict -and $width -eq $H::WorkWidth) {
@@ -60,6 +64,14 @@ function Start-Glowrim([string]$settings) {
     Need (-not $r.Exited) "сразу закрылся, код $($r.ExitCode)"
     Start-Sleep -Milliseconds 3200 # огни зажигаются по кругу 2,6 с
     return $r
+}
+# До запуска Glowrim: рисует ли что-нибудь поверх окна теста чужая прозрачная панель.
+function Test-Layers {
+    Step 'Чужие прозрачные окна' {
+        $n = $H::Layers()
+        if ($n) { return '- поверх окна теста что-то рисует чужая программа, снимков и видео не будет' }
+        'поверх окна теста ничего чужого не видно'
+    }
 }
 function Get-Middle([double[]]$v) { return @($v | Sort-Object)[[int][Math]::Floor($v.Count / 2)] }
 

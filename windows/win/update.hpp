@@ -7,6 +7,8 @@ namespace glow {
 // Returns at once, the garland keeps moving. The answer opens a window over `from`.
 void checkUpdates(HWND from, bool russian);
 
+std::string ownVersion(); // from the properties of this EXE
+
 struct Address { const wchar_t* host; const wchar_t* path; WORD port; bool secure; };
 struct Answer { int status = 0; std::string text; }; // status 0: no answer, or it is too long
 // Blocks for at most about a minute. Sends the version of Glowrim and nothing about the person or the PC.

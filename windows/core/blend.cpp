@@ -1,5 +1,7 @@
 #include "core/blend.hpp"
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <utility>
 #if defined(__SSE2__) || defined(_M_X64)
 #include <immintrin.h>
@@ -23,10 +25,10 @@ std::uint8_t level(double v) { return std::uint8_t(std::clamp(v,0.,1.)*255+.5); 
 // Layers are put together in 16 bits per channel, 65535 is one, and rounded to 8 bits once at the end.
 // The scalar, SSE2 and AVX2 paths give the same bytes.
 using Wide = std::uint16_t;
-constexpr int stride = (blockWidth+4)*4; // rows of a layer may end 3 zero pixels behind the block
+constexpr int stride = blockWidth*4;
 constexpr unsigned high(unsigned a, unsigned b) { return a*b >> 16; }
 
-// Kernels: a layer times k over the sum. Its rows are w pixels long, a multiple of 4.
+// Kernels: a layer times k over the sum. It starts at and is as wide as a multiple of 4 pixels, one register.
 #ifdef GLOW_SSE2
 void overSse2(Wide* q, const Pixel* p, unsigned k, int w, int h) {
     const __m128i m = _mm_set1_epi16(short(k));
@@ -36,6 +38,16 @@ void overSse2(Wide* q, const Pixel* p, unsigned k, int w, int h) {
         v = _mm_mulhi_epu16(_mm_unpacklo_epi8(v,v),m);
         const __m128i a = _mm_shufflehi_epi16(_mm_shufflelo_epi16(v,0xFF),0xFF), under = _mm_loadu_si128(to);
         _mm_storeu_si128(to,_mm_adds_epu16(_mm_sub_epi16(under,_mm_mulhi_epu16(under,a)),v));
+    }
+}
+void tintSse2(Wide* q, const std::uint8_t* p, const Wide* color, int w, int h) {
+    const __m128i one = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(color)), m = _mm_unpacklo_epi64(one,one);
+    for (; h > 0; --h, q += stride) for (int x = 0; x < w; x += 2, p += 2) {
+        const auto to = reinterpret_cast<__m128i*>(q+4*x);
+        const __m128i s = _mm_shufflelo_epi16(_mm_cvtsi32_si128(int((p[0] | unsigned(p[1]) << 16)*257)),0x50);
+        const __m128i v = _mm_mulhi_epu16(_mm_shuffle_epi32(s,0x50),m);
+        const __m128i a = _mm_shufflehi_epi16(_mm_shufflelo_epi16(v,0xFF),0xFF), under = _mm_load_si128(to);
+        _mm_store_si128(to,_mm_adds_epu16(_mm_sub_epi16(under,_mm_mulhi_epu16(under,a)),v));
     }
 }
 void finishSse2(Pixel* to, const Wide* q, int n) {
@@ -64,17 +76,52 @@ bool wideRegisters() {
 #endif
 }
 
+// v times m over the four pixels at to; bytes of v are already in place, each one twice.
+GLOW_AVX2 inline void overFour(__m256i* to, __m256i v, __m256i m) {
+    const __m256i alpha = _mm256_setr_epi8(6,7,6,7,6,7,6,7,14,15,14,15,14,15,14,15,6,7,6,7,6,7,6,7,14,15,14,15,14,15,14,15);
+    v = _mm256_mulhi_epu16(v,m);
+    const __m256i under = _mm256_load_si256(to);
+    const __m256i left = _mm256_sub_epi16(under,_mm256_mulhi_epu16(under,_mm256_shuffle_epi8(v,alpha)));
+    _mm256_store_si256(to,_mm256_adds_epu16(left,v));
+}
+GLOW_AVX2 inline __m256i twice(const Pixel* p) {
+    return _mm256_shuffle_epi8(_mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p))),
+        _mm256_setr_epi8(0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15));
+}
 GLOW_AVX2 void overAvx2(Wide* q, const Pixel* p, unsigned k, int w, int h) {
     const __m256i m = _mm256_set1_epi16(short(k));
-    const __m256i twice = _mm256_setr_epi8(0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15);
-    const __m256i alpha = _mm256_setr_epi8(6,7,6,7,6,7,6,7,14,15,14,15,14,15,14,15,6,7,6,7,6,7,6,7,14,15,14,15,14,15,14,15);
-    for (; h > 0; --h, q += stride, p += w) for (int x = 0; x < w; x += 4) {
-        const __m256i four = _mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+x)));
-        const __m256i v = _mm256_mulhi_epu16(_mm256_shuffle_epi8(four,twice),m);
-        const auto to = reinterpret_cast<__m256i*>(q+4*x);
-        const __m256i under = _mm256_loadu_si256(to);
-        const __m256i left = _mm256_sub_epi16(under,_mm256_mulhi_epu16(under,_mm256_shuffle_epi8(v,alpha)));
-        _mm256_storeu_si256(to,_mm256_adds_epu16(left,v));
+    for (; h > 0; --h, q += stride, p += w) {
+        const auto to = reinterpret_cast<__m256i*>(q);
+        int x = 0;
+        for (; x+16 <= w; x += 16) {
+            overFour(to+x/4,twice(p+x),m);
+            overFour(to+x/4+1,twice(p+x+4),m);
+            overFour(to+x/4+2,twice(p+x+8),m);
+            overFour(to+x/4+3,twice(p+x+12),m);
+        }
+        for (; x < w; x += 4) overFour(to+x/4,twice(p+x),m);
+    }
+}
+GLOW_AVX2 void tintAvx2(Wide* q, const std::uint8_t* p, const Wide* color, int w, int h) {
+    const __m256i m = _mm256_broadcastq_epi64(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(color)));
+    const __m256i first = _mm256_setr_epi8(0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3);
+    const __m256i four = _mm256_set1_epi8(4);
+    const __m256i second = _mm256_add_epi8(first,four), third = _mm256_add_epi8(second,four), last = _mm256_add_epi8(third,four);
+    for (; h > 0; --h, q += stride, p += w) {
+        const auto to = reinterpret_cast<__m256i*>(q);
+        int x = 0;
+        for (; x+16 <= w; x += 16) {
+            const __m256i s = _mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p+x)));
+            overFour(to+x/4,_mm256_shuffle_epi8(s,first),m);
+            overFour(to+x/4+1,_mm256_shuffle_epi8(s,second),m);
+            overFour(to+x/4+2,_mm256_shuffle_epi8(s,third),m);
+            overFour(to+x/4+3,_mm256_shuffle_epi8(s,last),m);
+        }
+        for (; x < w; x += 4) {
+            int s;
+            std::memcpy(&s,p+x,4);
+            overFour(to+x/4,_mm256_shuffle_epi8(_mm256_set1_epi32(s),first),m);
+        }
     }
 }
 GLOW_AVX2 void finishAvx2(Pixel* to, const Wide* q, int n) {
@@ -89,6 +136,7 @@ GLOW_AVX2 void finishAvx2(Pixel* to, const Wide* q, int n) {
 }
 const bool avx2 = wideRegisters();
 const auto over = avx2 ? overAvx2 : overSse2;
+const auto tinted = avx2 ? tintAvx2 : tintSse2;
 const auto finish = avx2 ? finishAvx2 : finishSse2;
 #else
 std::uint8_t narrow(unsigned v) { return std::uint8_t((v-(v >> 8)+128) >> 8); } // rounded v / 257
@@ -99,10 +147,56 @@ void over(Wide* q, const Pixel* p, unsigned k, int w, int h) {
         put(q[4*x],p[x].b); put(q[4*x+1],p[x].g); put(q[4*x+2],p[x].r); put(q[4*x+3],p[x].a);
     }
 }
+void tinted(Wide* q, const std::uint8_t* p, const Wide* color, int w, int h) {
+    for (; h > 0; --h, q += stride, p += w) for (int x = 0; x < w; ++x) {
+        const unsigned a = high(p[x]*257u,color[3]);
+        for (int c = 0; c < 4; ++c) {
+            Wide& to = q[4*x+c];
+            to = Wide(std::min(65535u,to-high(to,a)+high(p[x]*257u,color[c])));
+        }
+    }
+}
 void finish(Pixel* to, const Wide* q, int n) {
     for (int i = 0; i < n; ++i) to[i] = {narrow(q[4*i]),narrow(q[4*i+1]),narrow(q[4*i+2]),narrow(q[4*i+3])};
 }
 #endif
+
+// The hue of a part of a picture: every pixel is close to a shade times it.
+std::array<double,4> channels(Pixel p) { return {double(p.b),double(p.g),double(p.r),double(p.a)}; }
+struct Hue {
+    std::array<double,4> color{};  // of shade 255
+    bool good = false;
+};
+Hue hue(std::span<const Pixel> part) {
+    // Least squares: the main direction of the pixels as points of four coordinates.
+    unsigned long long sums[4][4]{};
+    for (const Pixel p : part) {
+        const unsigned v[4]{p.b,p.g,p.r,p.a};
+        for (int i = 0; i < 4; ++i) for (int j = i; j < 4; ++j) sums[i][j] += v[i]*v[j];
+    }
+    std::array<double,4> d{1,1,1,1};
+    for (int n = 0; n < 6; ++n) {
+        std::array<double,4> next{};
+        double length = 0;
+        for (std::size_t i = 0; i < 4; ++i) {
+            for (std::size_t j = 0; j < 4; ++j) next[i] += double(sums[std::min(i,j)][std::max(i,j)])*d[j];
+            length += next[i]*next[i];
+        }
+        for (std::size_t i = 0; i < 4; ++i) d[i] = next[i]/std::sqrt(length);
+    }
+    double most = 0;
+    for (const Pixel p : part) most = std::max(most,p.b*d[0]+p.g*d[1]+p.r*d[2]+p.a*d[3]);
+    Hue h;
+    for (std::size_t i = 0; i < 4; ++i) h.color[i] = std::min(d[i],d[3])*most;
+    h.good = h.color[3] <= 255;
+    return h;
+}
+std::uint8_t shade(const Hue& h, Pixel p) {
+    const auto v = channels(p);
+    double along = 0, length = 0;
+    for (std::size_t i = 0; i < 4; ++i) { along += v[i]*h.color[i]; length += h.color[i]*h.color[i]; }
+    return level(along/length);
+}
 }
 double hoverOpacity(double d) {
     d = std::abs(d);
@@ -131,7 +225,6 @@ Blender::Blender(const Canvas& canvas, int panel) {
     // Drawing order: all embers, then all cores.
     struct Sprite { const Image* image; int x, y, source; };
     std::vector<std::vector<Sprite>> sprites(blocks_.size());
-    std::size_t area = 2*p.still.px.size();
     for (bool core : {false,true}) for (std::size_t i = 0; i < p.lamps.size(); ++i) {
         const LampDraw& l = p.lamps[i];
         const int id = core ? l.core : l.ember;
@@ -140,12 +233,10 @@ Blender::Blender(const Canvas& canvas, int panel) {
         const int x = core ? l.coreX : l.emberX, y = core ? l.coreY : l.emberY;
         const Rect r = intersect({x,y,image.w,image.h},size_);
         if (r.empty()) continue;
-        area += std::size_t(r.w)*std::size_t(r.h);
         for (int row = r.y/blockHeight; row <= (r.bottom()-1)/blockHeight; ++row)
             for (int column = r.x/blockWidth; column <= (r.right()-1)/blockWidth; ++column)
                 sprites[std::size_t(row*columns+column)].push_back({&image,x,y,needles+1+int(i)});
     }
-    pixels_.reserve(area);
     for (std::size_t i = 0; i < blocks_.size(); ++i) {
         Block& block = blocks_[i];
         block.first = layers_.size();
@@ -157,6 +248,8 @@ Blender::Blender(const Canvas& canvas, int panel) {
         block.last = layers_.size();
     }
     layers_.shrink_to_fit();
+    pixels_.shrink_to_fit();
+    shades_.shrink_to_fit();
 }
 
 // Copies what is visible of the image inside the part. Pixels under an opaque cover are not.
@@ -173,10 +266,30 @@ void Blender::add(const Image& image, int x, int y, const Rect& part, int source
         top = std::min(top,v); bottom = v+1;
     }
     if (!peak) return;
-    const int w = (right-left+3)/4*4;
-    layers_.push_back({std::uint32_t(pixels_.size()),source,std::uint8_t(left%blockWidth),std::uint8_t(top%blockHeight),
-        std::uint8_t(w),std::uint8_t(bottom-top),std::uint8_t(peak)});
-    for (int v = top; v < bottom; ++v) for (int u = left; u < left+w; ++u) pixels_.push_back(u < right ? visible(u,v) : Pixel{});
+    const int first = left/4*4, w = (right-first+3)/4*4, h = bottom-top;
+    layers_.push_back({0,source,{},std::uint8_t(first%blockWidth),std::uint8_t(top%blockHeight),std::uint8_t(w),
+        std::uint8_t(h),std::uint8_t(peak)});
+    Layer& layer = layers_.back();
+    std::array<Pixel,blockWidth*blockHeight> copy;
+    std::array<std::uint8_t,blockWidth*blockHeight> shades;
+    const auto cut = std::span(copy).first(std::size_t(w*h));
+    for (int v = 0; v < h; ++v) for (int u = 0; u < w; ++u)
+        cut[std::size_t(v*w+u)] = first+u >= left && first+u < right ? visible(first+u,top+v) : Pixel{};
+    // One hue will do when it gives back every channel of every pixel within a unit, the noise of 8 bits.
+    Hue one = hue(cut);
+    for (std::size_t i = 0; one.good && i < cut.size(); ++i) {
+        shades[i] = shade(one,cut[i]);
+        const auto v = channels(cut[i]);
+        for (std::size_t n = 0; n < 4; ++n) one.good = one.good && std::abs(shades[i]/255.*one.color[n]-v[n]) <= 1;
+    }
+    if (one.good) {
+        layer.at = std::uint32_t(shades_.size());
+        for (std::size_t n = 0; n < 4; ++n) layer.tint[n] = std::uint16_t(one.color[n]*257);
+        shades_.insert(shades_.end(),shades.begin(),shades.begin()+w*h);
+    } else {
+        layer.at = std::uint32_t(pixels_.size());
+        pixels_.insert(pixels_.end(),cut.begin(),cut.end());
+    }
 }
 
 void Blender::paint(std::span<Pixel> out, Block& block, const Hover& hover) {
@@ -184,7 +297,12 @@ void Blender::paint(std::span<Pixel> out, Block& block, const Hover& hover) {
     for (std::size_t i = block.first; i < block.last; ++i) {
         Layer& l = layers_[i];
         l.drawn = levels_[std::size_t(l.source)];
-        if (l.drawn) over(sum+l.y*stride+l.x*4,pixels_.data()+l.at,l.drawn*257u,l.w,l.h);
+        const unsigned k = l.drawn*257u;
+        Wide* to = sum+l.y*stride+l.x*4;
+        if (!k) continue;
+        if (!l.tint[3]) { over(to,pixels_.data()+l.at,k,l.w,l.h); continue; }
+        const Wide color[4]{Wide(high(l.tint[0],k)),Wide(high(l.tint[1],k)),Wide(high(l.tint[2],k)),Wide(high(l.tint[3],k))};
+        tinted(to,shades_.data()+l.at,color,l.w,l.h);
     }
     const Rect& r = block.rect;
     if (hover.strength > 0) {

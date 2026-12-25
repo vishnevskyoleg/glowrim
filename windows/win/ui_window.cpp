@@ -457,9 +457,9 @@ void UiWindow::click(int number, HWND from) {
     const int value = i->kind == Kind::Check ? int(SendMessageW(from,BM_GETCHECK,0,0) == BST_CHECKED)
                     : i->kind == Kind::Combo ? int(SendMessageW(from,CB_GETCURSEL,0,0))
                     : i->kind == Kind::Slider ? int(SendMessageW(from,TBM_GETPOS,0,0)) : 1;
-    hover(0,false);
     Settings s = host_.settings();
     if (applyItem(s,number,value)) actions_.changeSettings(s);
+    hover(0,false); // after the choice: the garland that was tried stays and is not built again
     refresh(); // the control shows what was really set
 }
 

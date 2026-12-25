@@ -979,14 +979,37 @@ namespace GlowrimTest
             return root == padHandle || pid == Process.GetCurrentProcess().Id || (glowPid != 0 && pid == glowPid);
         }
 
-        // Есть ли чужой прозрачный для мыши слой, например панель видеокарты. Такие окна Windows
-        // не отдает по координатам, поэтому перебираем все, что лежит выше тестового окна.
-        public static bool ForeignLayer;
+        // Чужие слои, прозрачные для мыши, например панель видеокарты. Windows не отдает их по координатам,
+        // поэтому перебираем все, что лежит выше тестового окна. Кадр с таким слоем в отчет не идет.
+        // Исключение: слой, который ничего не рисует. Это проверено до запуска Glowrim, и вне гирлянды в кадре только фон теста.
+        static readonly HashSet<string> emptyLayers = new HashSet<string>();
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<int[], object> stained = new System.Runtime.CompilerServices.ConditionalWeakTable<int[], object>();
+        public static bool Stained(int[] data) { object o; return stained.TryGetValue(data, out o); }
+        static bool Unknown(List<string> layers) { return layers.Exists(delegate(string k) { return !emptyLayers.Contains(k); }); }
+
+        // До запуска Glowrim. Сколько чужих слоев рисует поверх окна теста; пустые запоминает.
+        public static int Layers()
+        {
+            Clean(true);
+            List<string> seen = new List<string>();
+            AreaFree(seen);
+            bool same = true;
+            if (seen.Count > 0)
+                foreach (int color in new int[] { -1, -16777216 })
+                {
+                    Ground(color, false);
+                    int[] a = Grab(), b = Ideal(color, false);
+                    for (int i = 0; i < a.Length && same; i++) same = Near(Color.FromArgb(a[i]), Color.FromArgb(b[i]));
+                }
+            if (same) foreach (string k in seen) emptyLayers.Add(k);
+            Clean(false);
+            return same ? 0 : seen.Count;
+        }
 
         // Текст в середине мешает снимку. На время снимков окно теста становится чистым.
         public static void Clean(bool on) { Ui(delegate { pad.PanelVisible(!on); }); Settle(); }
 
-        static bool AreaFree()
+        static bool AreaFree(List<string> layers)
         {
             Rectangle area = work;
             IntPtr main = padHandle;
@@ -1002,13 +1025,17 @@ namespace GlowrimTest
                 Native.GetWindowThreadProcessId(q, out pid);
                 if ((glowPid != 0 && pid == glowPid) || pid == own) continue;
                 if ((Native.GetWindowLong(q, -20) & 0x20) == 0) return false;
-                ForeignLayer = true;
+                layers.Add(q.ToInt64() + " " + r.Left + " " + r.Top + " " + r.Right + " " + r.Bottom);
             }
             return Ours(work.X + work.Width / 2, work.Y + work.Height / 2) && Ours(work.X + 1, work.Y + 1);
         }
 
         // Для видео: то же самое без ожидания, из другого потока.
-        internal static bool OnlyOurs() { return pad != null && AreaFree(); }
+        internal static bool OnlyOurs()
+        {
+            List<string> layers = new List<string>();
+            return pad != null && AreaFree(layers) && !Unknown(layers);
+        }
 
         // Вне текста и окон Glowrim в кадре должен быть только фон теста. Прозрачные чужие слои видно именно тут.
         internal static bool Familiar(Bitmap b)
@@ -1053,9 +1080,11 @@ namespace GlowrimTest
             Check();
             for (int tries = 0; ; tries++)
             {
-                if (AreaFree())
+                List<string> layers = new List<string>();
+                if (AreaFree(layers))
                 {
                     int[] data;
+                    bool odd;
                     using (Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppRgb))
                     {
                         using (Graphics g = Graphics.FromImage(b))
@@ -1067,9 +1096,14 @@ namespace GlowrimTest
                             Native.ReleaseDC(IntPtr.Zero, screen);
                             if (!ok) throw new ObstructedException("Windows не дала снять тестовое окно");
                         }
+                        odd = layers.Count > 0 && !Familiar(b);
                         data = Read(b);
                     }
-                    if (AreaFree()) return data;
+                    if (AreaFree(layers))
+                    {
+                        if (odd || Unknown(layers)) stained.Add(data, null);
+                        return data;
+                    }
                 }
                 if (tries >= 20) throw new ObstructedException("Поверх тестового окна стоит другое окно, снимок не сделан");
                 Check();
@@ -1084,6 +1118,7 @@ namespace GlowrimTest
             width = z.Width;
             int[] r = new int[z.Width * z.Height];
             for (int y = 0; y < z.Height; y++) Array.Copy(data, (z.Y + y) * work.Width + z.X, r, y * z.Width, z.Width);
+            if (Stained(data)) stained.Add(r, null);
             return r;
         }
 

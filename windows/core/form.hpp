@@ -44,6 +44,7 @@ struct FormState {
     std::string version;
     std::string calmUntil;            // "16:30" while it is calmer for an hour
     bool hotkeyTaken = false, settingsHotkeyTaken = false, launchFailed = false;
+    bool launchTemporary = false; // why it failed: the EXE runs from a temporary folder
 };
 struct Extent { int w = 0, h = 0; };
 // Pixels at the wanted scale. maxWidth 0 is one line.

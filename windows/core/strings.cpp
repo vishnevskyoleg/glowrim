@@ -48,6 +48,8 @@ const char* text(Text id, bool ru) {
         {"Launch when I sign in to Windows", "Запускать при входе в Windows"}, // LaunchAtLogin
         {"Windows did not let Glowrim change this. Check Startup apps in Windows Settings.",
          "Windows не дала изменить автозапуск. Проверьте раздел «Автозагрузка» в Параметрах."},
+        {"This is a temporary folder. Unpack Glowrim to a permanent one and start it there.",
+         "Это временная папка. Распакуйте Glowrim в постоянную и запустите оттуда."}, // LaunchTemporary
         {"Shortcut", "Клавиши"}, // Hotkey
         {"Hide and show the lights", "Спрятать и показать гирлянду"}, // HotkeyWhat
         {"None", "Не использовать"}, // HotkeyNone
