@@ -1,33 +1,6 @@
 import AppKit
 import QuartzCore
 
-// MARK: - Окно-панель
-
-final class GarlandPanel: NSPanel {
-    init(frame: NSRect, level: NSWindow.Level) {
-        super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = false
-        ignoresMouseEvents = true          // клики проходят насквозь
-        isMovable = false
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
-        sharingType = .readOnly            // попадает в скриншоты и запись экрана (для роликов)
-        self.level = level
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        isExcludedFromWindowsMenu = true   // гирлянда не попадает в меню «Окно»
-        setAccessibilityElement(false)     // и не мешает VoiceOver
-        let v = NSView(frame: NSRect(origin: .zero, size: frame.size))
-        v.wantsLayer = true
-        v.layer = CALayer()
-        v.layer?.masksToBounds = true
-        contentView = v
-    }
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
 /// Один диод (или пучок «меха света»): два слоя — белое ядро и теплое тело с ореолом.
 struct LightUnit {
     let core: CALayer
@@ -39,39 +12,11 @@ struct LightUnit {
     var ch: Int = 0         // канал 0…3 «через один» вдоль провода (как в настоящей гирлянде с контроллером)
 }
 
-/// Геометрия Dock (без разрешений): сторона, видимость и оценка ширины по настройкам Dock.
-struct DockInfo {
-    var side: Int = -1        // 0 низ, 1 лево, 2 право, -1 нет/скрыт
-    var length: CGFloat = 0   // ширина вдоль края, pt
-
-    static func read(screen: NSScreen) -> DockInfo {
-        let f = screen.frame, v = screen.visibleFrame
-        var info = DockInfo()
-        if v.minY - f.minY > 1 { info.side = 0 } else if v.minX - f.minX > 1 { info.side = 1 } else if f.maxX - v.maxX > 1 { info.side = 2 }
-        guard info.side >= 0, let d = UserDefaults(suiteName: "com.apple.dock") else { return info }
-        let tile = CGFloat(d.double(forKey: "tilesize") > 0 ? d.double(forKey: "tilesize") : 48)
-        let pa = d.array(forKey: "persistent-apps") ?? []
-        let po = d.array(forKey: "persistent-others") ?? []
-        let ra = d.array(forKey: "recent-apps") ?? []
-        let showRecents = d.object(forKey: "show-recents") as? Bool ?? true
-        func bid(_ x: Any) -> String? { ((x as? [String: Any])?["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
-        let pids = Set(pa.compactMap(bid))
-        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { $0.bundleIdentifier }
-        let extra = Set(running.filter { !pids.contains($0) && $0 != "com.apple.finder" })
-        let recents = showRecents ? ra.compactMap(bid).filter { !pids.contains($0) && !extra.contains($0) }.count : 0
-        let icons = 1 + pa.count + extra.count + recents + po.count + 1      // Finder … корзина
-        let separators = 1 + ((extra.count + recents) > 0 ? 1 : 0)
-        info.length = CGFloat(icons) * tile * 1.04 + CGFloat(separators) * tile * 0.38 + tile * 0.4
-        let along = info.side == 0 ? f.width : f.height
-        info.length = min(info.length, along - 20)
-        return info
-    }
-}
-
 // MARK: - Гирлянда одного экрана
 
 final class ScreenGarland {
-    let screen: NSScreen
+    let display: DisplayInfo
+    let layout: GarlandLayout
     private(set) var panels: [GarlandPanel] = []
     private(set) var units: [LightUnit] = []
     private(set) var wideShadowLayers: [CALayer] = []
@@ -105,166 +50,93 @@ final class ScreenGarland {
     /// Области наведения указателя (экранные координаты) для полупрозрачности.
     private(set) var hoverRects: [(GarlandPanel, NSRect)] = []
     var suppressed = true
-    var perimeter: CGFloat = 1
 
     private var pieces: ModelPieces!     // нужна только на время сборки, потом отпускаем (память)
     private let light: Bool
     private var rng: SplitMix
-    private var F: CGFloat = 0
-    private var k: CGFloat = 0
 
-    init(screen: NSScreen, pieces: ModelPieces, settings: Settings, lightBackdrop: Bool, screenIndex: Int) {
-        self.screen = screen
+    init(display: DisplayInfo, dock: DockInfo, pieces: ModelPieces, settings: Settings, lightBackdrop: Bool, hostsSign: Bool, seed: Int) {
+        self.display = display
         self.pieces = pieces
         self.light = lightBackdrop
-        rng = SplitMix(seed: UInt64(screenIndex + 1) &* 7919 &+ 17)
-        build(settings: settings)
+        layout = GarlandLayout.make(display: display, dock: dock, metrics: pieces.metrics, edges: settings.effectiveEdges, thickness: settings.thickness)
+        rng = SplitMix(seed: UInt64(seed + 1) &* 7919 &+ 17)
+        build(settings: settings, hostsSign: hostsSign)
         self.pieces = nil
     }
 
-    // MARK: геометрия
+    // MARK: окна и слои по готовой раскладке
 
-    private func build(settings: Settings) {
-        let f = screen.frame, vis = screen.visibleFrame
-        let scale = screen.backingScaleFactor
-        let W = f.width, Hs = f.height
-        // строка меню (и вырез камеры внутри нее) — высоту берем из системы
-        let menuH = max(f.maxY - vis.maxY, screen.safeAreaInsets.top)
-        F = (Hs * settings.thickness.fraction).rounded()           // полная толщина, кончик–кончик
-        k = F / pieces.hOut                                         // pt на px детали
-        let margin: CGFloat = 44                                    // запас под ореол, отсвет и тень
-        // Тело в экране, за край уходят только кончики иголок.
-        let ovTop = (0.08 * F).rounded(), ovSide = (0.04 * F).rounded(), ovBottom = (0.10 * F).rounded()
-        let dock = DockInfo.read(screen: screen)
-        let topY = Hs - menuH                                       // низ строки меню (локально)
-        let sides = settings.effectiveEdges
-        let cornerP = pieces.corner
-        let armPt = CGFloat(cornerP?.info.arm ?? 0) * k
-        let ovPt = CGFloat(pieces.strips.first?.info.overlap ?? 120) * k
+    private var F: CGFloat { layout.thickness }
+    private var k: CGFloat { layout.k }
+    var perimeter: CGFloat { layout.perimeter }
 
-        let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 1)   // ниже Dock и строки меню, выше окон
-
-        // Какие края и углы есть. Под Dock гирлянда не идет: если Dock внизу перекрывает угол,
-        // нижний угол убираем, а боковая заканчивается естественным концом ветки над Dock.
-        let hasTop = sides.top, hasBottom = sides.bottom
-        let dockH = vis.minY - f.minY
-        let dx0 = W / 2 - dock.length / 2, dx1 = W / 2 + dock.length / 2
-        let leftBlocked = dock.side == 0 && dx0 < F + margin
-        let rightBlocked = dock.side == 0 && dx1 > W - F - margin
-        let cTL = hasTop, cTR = hasTop
-        let cBL = hasBottom && !leftBlocked, cBR = hasBottom && !rightBlocked
-        let lenTop = W, lenSide = topY
-        perimeter = (hasTop ? lenTop : 0) + 2 * lenSide + (hasBottom ? lenTop : 0)
-        let dockGap: CGFloat = 9
-
-        func sidePanel(_ frame: NSRect, center: CGPoint, angle: CGFloat, length: CGFloat, ov: CGFloat,
-                       segments: [(CGFloat, CGFloat, Bool, Bool)], sOffset: CGFloat, maskRange: (CGFloat, CGFloat)) {
-            let p = GarlandPanel(frame: frame, level: level)
-            p.alphaValue = 0
-            let root = p.contentView!.layer!
-            root.contentsScale = scale
-            let Dc = F + margin + ov
-            // контейнер полосы: x вдоль края, y от внешней линии внутрь (перевернутая геометрия = как в картинке)
-            func container() -> CALayer {
-                let c = CALayer()
-                c.isGeometryFlipped = true
-                c.bounds = CGRect(x: 0, y: 0, width: length, height: Dc)
-                c.position = center
-                c.setAffineTransform(CGAffineTransform(rotationAngle: angle))
-                root.addSublayer(c)
-                return c
-            }
-            let glowC = container(), wideC = container(), contactC = container(), bodyC = container()
-            // тень: смещение вниз и чуть вправо на экране → в координаты полосы
-            func toStrip(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
-                // экран: y вверх; полоса: y вниз (flipped) и повернута на angle
-                let c = cos(-angle), s = sin(-angle)
-                let x = dx * c - dy * s, y = dx * s + dy * c
-                return CGPoint(x: x, y: -y)
-            }
-            let contactOff = toStrip(1.0, -2.5), wideOff = toStrip(2.5, -7.0)
-            curBases = []; curLights = []
-            let u0 = units.count
-            for seg in segments {
-                layoutSegment(from: seg.0, to: seg.1, endAtStart: seg.2, endAtEnd: seg.3, ov: ov, overlapPt: ovPt,
-                              body: bodyC, glow: glowC, wide: wideC, contact: contactC,
-                              contactOff: contactOff, wideOff: wideOff, sOffset: sOffset, scale: scale, shadowRange: maskRange)
-            }
-            contactC.opacity = light ? 0.45 : 0.40
-            wideC.opacity = light ? 0.20 : 0.24
-            glowC.opacity = light ? 0.4 : 1.0
-            // Отсвет — отдельной картинкой, нарезанной на корзины вдоль края: корзина мигает с ближними огнями.
-            // Тени и хвоя по-прежнему одна картинка на панель; анимируются огни и 4–8 корзин отсвета.
-            let glowImg = renderAlone(root: root, keep: glowC, size: frame.size)
-            flatten(root: root, size: frame.size, scale: scale, statics: [glowC, wideC, contactC])
-            if let glowImg {
-                let alongX = angle == 0 || angle == .pi
-                func axis(_ s: CGFloat) -> CGFloat {      // позиция огня вдоль панели (x или y панели)
-                    let px = s - sOffset
-                    return (angle == .pi || angle == -.pi / 2) ? length - px : px
-                }
-                addGlowBuckets(root: root, image: glowImg, size: frame.size, alongX: alongX,
-                               members: (u0..<units.count).map { ($0, axis(units[$0].s)) })
-            }
-            panels.append(p)
-            hoverRects.append((p, frame))
-            hoverMasks[p] = HoverMask(root: root, alongX: angle == 0 || angle == .pi)
-            if angle == 0 { topPanels.append((p, frame)) }
+    /// Полоса вдоль края: ветки, тени, отсвет, огни.
+    private func buildStrip(_ st: GarlandLayout.Strip) {
+        let frame = st.frame, center = st.center, angle = st.angle, length = st.length, ov = st.overhang, sOffset = st.sOffset
+        let scale = display.scale, margin = GarlandLayout.margin
+        let p = GarlandPanel(frame: frame, level: GarlandPanel.garlandLevel)
+        p.alphaValue = 0
+        let root = p.contentView!.layer!
+        root.contentsScale = scale
+        let Dc = F + margin + ov
+        // контейнер полосы: x вдоль края, y от внешней линии внутрь (перевернутая геометрия = как в картинке)
+        func container() -> CALayer {
+            let c = CALayer()
+            c.isGeometryFlipped = true
+            c.bounds = CGRect(x: 0, y: 0, width: length, height: Dc)
+            c.position = center
+            c.setAffineTransform(CGAffineTransform(rotationAngle: angle))
+            root.addSublayer(c)
+            return c
         }
-
-        // --- верх
-        if hasTop {
-            let topDepth = F - ovTop + margin
-            sidePanel(NSRect(x: f.minX, y: f.minY + topY - topDepth, width: W, height: topDepth),
-                      center: CGPoint(x: W / 2, y: topDepth + ovTop - (F + margin + ovTop) / 2),
-                      angle: 0, length: W, ov: ovTop,
-                      segments: [(cTL ? armPt - ovPt : -ovPt, cTR ? W - armPt + ovPt : W + ovPt, false, false)], sOffset: 0,
-                      maskRange: (cTL ? armPt * 0.7 : -1e4, cTR ? W - armPt * 0.7 : 1e4))
+        let glowC = container(), wideC = container(), contactC = container(), bodyC = container()
+        // тень: смещение вниз и чуть вправо на экране → в координаты полосы
+        func toStrip(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
+            // экран: y вверх; полоса: y вниз (flipped) и повернута на angle
+            let c = cos(-angle), s = sin(-angle)
+            let x = dx * c - dy * s, y = dx * s + dy * c
+            return CGPoint(x: x, y: -y)
         }
-        // --- бока
-        let sideDepth = F - ovSide + margin
-        do {
-            // правая: x полосы — расстояние от верха вниз
-            let start: CGFloat = cTR ? armPt - ovPt : -ovPt
-            var seg: [(CGFloat, CGFloat, Bool, Bool)]
-            if cBR { seg = [(start, lenSide - armPt + ovPt, false, false)] }
-            else if rightBlocked { seg = [(start, lenSide - dockH - dockGap, false, true)] }
-            else { seg = [(start, lenSide + ovPt, false, false)] }
-            if dock.side == 2 { seg = dockSplit(seg[0], center: lenSide - (vis.midY - f.minY), dockLen: dock.length) }
-            sidePanel(NSRect(x: f.maxX - sideDepth, y: f.minY, width: sideDepth, height: lenSide),
-                      center: CGPoint(x: sideDepth + ovSide - (F + margin + ovSide) / 2, y: lenSide / 2),
-                      angle: -.pi / 2, length: lenSide, ov: ovSide, segments: seg, sOffset: hasTop ? lenTop : 0,
-                      maskRange: (cTR ? armPt * 0.7 : -1e4, cBR ? lenSide - armPt * 0.7 : 1e4))
+        let contactOff = toStrip(1.0, -2.5), wideOff = toStrip(2.5, -7.0)
+        curBases = []; curLights = []
+        let u0 = units.count
+        for seg in st.segments {
+            layoutSegment(from: seg.from, to: seg.to, endAtStart: seg.endAtStart, endAtEnd: seg.endAtEnd, ov: ov, overlapPt: layout.overlap,
+                          body: bodyC, glow: glowC, wide: wideC, contact: contactC,
+                          contactOff: contactOff, wideOff: wideOff, sOffset: sOffset, scale: scale, shadowRange: (st.shadowFrom, st.shadowTo))
         }
-        do {
-            // левая: x полосы — расстояние от низа вверх
-            let end: CGFloat = cTL ? lenSide - armPt + ovPt : lenSide + ovPt
-            var seg: [(CGFloat, CGFloat, Bool, Bool)]
-            if cBL { seg = [(armPt - ovPt, end, false, false)] }
-            else if leftBlocked { seg = [(dockH + dockGap, end, true, false)] }
-            else { seg = [(-ovPt, end, false, false)] }
-            if dock.side == 1 { seg = dockSplit(seg[0], center: vis.midY - f.minY, dockLen: dock.length) }
-            sidePanel(NSRect(x: f.minX, y: f.minY, width: sideDepth, height: lenSide),
-                      center: CGPoint(x: -ovSide + (F + margin + ovSide) / 2, y: lenSide / 2),
-                      angle: .pi / 2, length: lenSide, ov: ovSide, segments: seg,
-                      sOffset: (hasTop ? lenTop : 0) + lenSide + (hasBottom ? lenTop : 0),
-                      maskRange: (cBL ? armPt * 0.7 : -1e4, cTL ? lenSide - armPt * 0.7 : 1e4))
-        }
-        // --- низ (x полосы — справа налево)
-        if hasBottom {
-            let bDepth = F - ovBottom + margin
-            var seg: [(CGFloat, CGFloat, Bool, Bool)] = [(cBR ? armPt - ovPt : -ovPt, cBL ? W - armPt + ovPt : W + ovPt, false, false)]
-            if dock.side == 0 { seg = dockSplit(seg[0], center: W - (vis.midX - f.minX), dockLen: dock.length) }
-            if !seg.isEmpty {
-                sidePanel(NSRect(x: f.minX, y: f.minY, width: W, height: bDepth),
-                          center: CGPoint(x: W / 2, y: -ovBottom + (F + margin + ovBottom) / 2),
-                          angle: .pi, length: W, ov: ovBottom, segments: seg, sOffset: (hasTop ? lenTop : 0) + lenSide,
-                          maskRange: (cBR ? armPt * 0.7 : -1e4, cBL ? W - armPt * 0.7 : 1e4))
+        contactC.opacity = light ? 0.45 : 0.40
+        wideC.opacity = light ? 0.20 : 0.24
+        glowC.opacity = light ? 0.4 : 1.0
+        // Отсвет — отдельной картинкой, нарезанной на корзины вдоль края: корзина мигает с ближними огнями.
+        // Тени и хвоя по-прежнему одна картинка на панель; анимируются огни и 4–8 корзин отсвета.
+        let glowImg = renderAlone(root: root, keep: glowC, size: frame.size)
+        flatten(root: root, size: frame.size, scale: scale, statics: [glowC, wideC, contactC])
+        if let glowImg {
+            let alongX = angle == 0 || angle == .pi
+            func axis(_ s: CGFloat) -> CGFloat {      // позиция огня вдоль панели (x или y панели)
+                let px = s - sOffset
+                return (angle == .pi || angle == -.pi / 2) ? length - px : px
             }
+            addGlowBuckets(root: root, image: glowImg, size: frame.size, alongX: alongX,
+                           members: (u0..<units.count).map { ($0, axis(units[$0].s)) })
         }
+        panels.append(p)
+        hoverRects.append((p, frame))
+        hoverMasks[p] = HoverMask(root: root, alongX: angle == 0 || angle == .pi)
+        if angle == 0 { topPanels.append((p, frame)) }
+    }
 
-        // --- надпись под вырезом камеры (только главный экран, когда есть верхняя гирлянда)
-        if hasTop, screen == ScreenGarland.notchScreen, let name = settings.sign.assetName, let art = SignArt(name: name) {
+    private func build(settings: Settings, hostsSign: Bool) {
+        let f = display.frame, W = f.width, topY = layout.topY
+        let scale = display.scale, margin = GarlandLayout.margin
+        let hasTop = settings.effectiveEdges.top
+        let level = GarlandPanel.garlandLevel
+        layout.strips.forEach(buildStrip)
+
+        // --- надпись под вырезом камеры (один экран, когда есть верхняя гирлянда)
+        if hasTop, hostsSign, let name = settings.sign.assetName, let art = SignArt(name: name) {
             let k = (W * 0.26) / art.signWidth                    // pt на px картинки: ширина надписи ≈ 26% экрана
             let w = art.width * k, h = art.height * k
             // верх надписи (без полей) — у нижнего края плотного тела верхней гирлянды
@@ -306,9 +178,9 @@ final class ScreenGarland {
         }
 
         // --- огни по контуру выреза камеры (опция): U-образная нить вдоль кромки выреза, над строкой меню
-        if settings.notchLights, screen == ScreenGarland.notchScreen, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea,
+        if settings.notchLights, hostsSign, let l = display.notchLeft, let r = display.notchRight,
            r.minX - l.maxX > 40 {
-            let nh = screen.safeAreaInsets.top
+            let nh = display.safeTop
             let nx0 = l.maxX, nx1 = r.minX
             let pad: CGFloat = 26
             let frame = NSRect(x: f.minX + nx0 - pad, y: f.maxY - nh - pad, width: nx1 - nx0 + 2 * pad, height: nh + pad)
@@ -346,17 +218,10 @@ final class ScreenGarland {
         }
 
         // --- углы (поверх полос)
-        if let corner = cornerP {
-            let S = CGFloat(corner.info.width) * k
-            let pc = S + margin
-            let ovc = (ovTop + ovSide) / 2
-            var corners: [(NSRect, CGPoint, CGFloat, CGFloat)] = []
-            if cTL { corners.append((NSRect(x: f.minX, y: f.minY + topY - pc, width: pc, height: pc), CGPoint(x: -ovSide, y: pc + ovTop), 0, 0)) }
-            if cTR { corners.append((NSRect(x: f.maxX - pc, y: f.minY + topY - pc, width: pc, height: pc), CGPoint(x: pc + ovSide, y: pc + ovTop), -.pi / 2, lenTop)) }
-            if cBR { corners.append((NSRect(x: f.maxX - pc, y: f.minY, width: pc, height: pc), CGPoint(x: pc + ovSide, y: -ovBottom), .pi, lenTop + lenSide)) }
-            if cBL { corners.append((NSRect(x: f.minX, y: f.minY, width: pc, height: pc), CGPoint(x: -ovSide, y: -ovBottom), .pi / 2, lenTop + lenSide + lenTop)) }
-            _ = ovc
-            for (frame, anchorPt, angle, sBase) in corners {
+        if let corner = pieces.corner {
+            let S = layout.cornerSize, pc = S + margin
+            for item in layout.corners {
+                let frame = item.frame, anchorPt = item.anchor, angle = item.angle, sBase = item.sBase
                 let p = GarlandPanel(frame: frame, level: level)
                 p.alphaValue = 0
                 let root = p.contentView!.layer!
@@ -399,16 +264,6 @@ final class ScreenGarland {
                 hoverRects.append((p, NSRect(x: fr.minX, y: ay ? fr.maxY - F : fr.minY, width: fr.width, height: F)))
             }
         }
-    }
-
-    /// Разрыв под Dock: сегмент делится на два, у Dock — естественные концы веток и зазор ~9 pt.
-    private func dockSplit(_ seg: (CGFloat, CGFloat, Bool, Bool), center: CGFloat, dockLen: CGFloat) -> [(CGFloat, CGFloat, Bool, Bool)] {
-        let gap: CGFloat = 9
-        let a = center - dockLen / 2 - gap, b = center + dockLen / 2 + gap
-        var out: [(CGFloat, CGFloat, Bool, Bool)] = []
-        if a > seg.0 + 60 { out.append((seg.0, a, seg.2, true)) }
-        if b < seg.1 - 60 { out.append((b, seg.1, true, seg.3)) }
-        return out
     }
 
     /// Укладка участков на отрезке [a, b] полосы: без зеркала, случайный порядок и сдвиг начала,
@@ -528,17 +383,12 @@ final class ScreenGarland {
         curLights.append(lights)
     }
 
-    /// Экран с вырезом камеры (встроенный), даже если главным выбран внешний монитор; без выреза — главный экран.
-    static var notchScreen: NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first
-    }
-
     /// Рисует только один контейнер панели (отсвет) в картинку 1x: отсвет размытый, полное разрешение не нужно (память).
     private func renderAlone(root: CALayer, keep: CALayer, size: CGSize) -> CGImage? {
         let gs: CGFloat = 1
         let w = Int((size.width * gs).rounded()), h = Int((size.height * gs).rounded())
         guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                                 space: screen.colorSpace?.cgColorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                 space: display.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
                                                  bitmapInfo: Assets.nativeBitmapInfo) else { return nil }
         let others = (root.sublayers ?? []).filter { $0 !== keep }
         let was = others.map(\.isHidden)
@@ -584,7 +434,7 @@ final class ScreenGarland {
         curLights.forEach { $0.isHidden = true }
         let w = Int((size.width * scale).rounded()), h = Int((size.height * scale).rounded())
         guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                                 space: screen.colorSpace?.cgColorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                 space: display.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
                                                  bitmapInfo: Assets.nativeBitmapInfo) else { return }
         ctx.scaleBy(x: scale, y: scale)
         root.render(in: ctx)
@@ -633,101 +483,5 @@ struct SplitMix {
         z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
         z = z ^ (z >> 31)
         return Double(z >> 11) / Double(1 << 53)
-    }
-}
-
-
-/// Полупрозрачность только участка под указателем (~300 pt вдоль края): маска панели с мягкой «ямой».
-final class HoverMask {
-    let root: CALayer
-    let alongX: Bool
-    private let mask = CALayer()
-    private let a = CALayer(), b = CALayer()
-    private let hole = CAGradientLayer()
-    private(set) var active = false
-    static let width: CGFloat = 300
-
-    init(root: CALayer, alongX: Bool) {
-        self.root = root
-        self.alongX = alongX
-        mask.frame = root.bounds
-        for l in [a, b] { l.backgroundColor = NSColor.white.cgColor; mask.addSublayer(l) }
-        hole.startPoint = alongX ? CGPoint(x: 0, y: 0.5) : CGPoint(x: 0.5, y: 0)
-        hole.endPoint = alongX ? CGPoint(x: 1, y: 0.5) : CGPoint(x: 0.5, y: 1)
-        hole.locations = [0, 0.3, 0.7, 1]
-        hole.colors = Array(repeating: NSColor.white.cgColor, count: 4)
-        mask.addSublayer(hole)
-    }
-
-    /// p — точка в координатах панели.
-    func show(at p: CGPoint) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let W = HoverMask.width, sz = root.bounds.size
-        if alongX {
-            let x0 = min(max(p.x - W / 2, -W), sz.width)
-            a.frame = CGRect(x: -10, y: 0, width: max(0, x0 + 10), height: sz.height)
-            hole.frame = CGRect(x: x0, y: 0, width: W, height: sz.height)
-            b.frame = CGRect(x: x0 + W, y: 0, width: max(0, sz.width - x0 - W + 10), height: sz.height)
-        } else {
-            let y0 = min(max(p.y - W / 2, -W), sz.height)
-            a.frame = CGRect(x: 0, y: -10, width: sz.width, height: max(0, y0 + 10))
-            hole.frame = CGRect(x: 0, y: y0, width: sz.width, height: W)
-            b.frame = CGRect(x: 0, y: y0 + W, width: sz.width, height: max(0, sz.height - y0 - W + 10))
-        }
-        if !active {
-            mask.frame = root.bounds
-            root.mask = mask
-        }
-        CATransaction.commit()
-        if !active {
-            active = true
-            let dim = NSColor(white: 1, alpha: 0.25).cgColor, full = NSColor.white.cgColor
-            let to = [full, dim, dim, full]
-            let anim = CABasicAnimation(keyPath: "colors")
-            anim.fromValue = hole.presentation()?.colors ?? hole.colors
-            anim.toValue = to
-            anim.duration = 0.2
-            hole.colors = to
-            hole.add(anim, forKey: "fade")
-        }
-    }
-
-    func hide() {
-        guard active else { return }
-        active = false
-        let full = Array(repeating: NSColor.white.cgColor, count: 4)
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            guard let self, !self.active else { return }
-            self.root.mask = nil
-        }
-        let anim = CABasicAnimation(keyPath: "colors")
-        anim.fromValue = hole.presentation()?.colors ?? hole.colors
-        anim.toValue = full
-        anim.duration = 0.35
-        hole.colors = full
-        hole.add(anim, forKey: "fade")
-        CATransaction.commit()
-    }
-}
-
-
-/// Картинки огня для контура выреза: белое ядро и теплый ореол (рисуются в коде, без ресурсов).
-enum NotchArt {
-    static func images(scale: CGFloat) -> (CGImage, CGImage) {
-        func radial(_ size: Int, _ stops: [(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)]) -> CGImage {
-            let cs = CGColorSpace(name: CGColorSpace.sRGB)!
-            let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
-                                bitmapInfo: Assets.nativeBitmapInfo)!
-            let colors = stops.map { CGColor(srgbRed: $0.1, green: $0.2, blue: $0.3, alpha: $0.4) } as CFArray
-            let g = CGGradient(colorsSpace: cs, colors: colors, locations: stops.map { $0.0 })!
-            let c = CGPoint(x: CGFloat(size) / 2, y: CGFloat(size) / 2)
-            ctx.drawRadialGradient(g, startCenter: c, startRadius: 0, endCenter: c, endRadius: CGFloat(size) / 2, options: [])
-            return ctx.makeImage()!
-        }
-        let core = radial(Int(4.4 * scale * 2), [(0, 1, 0.99, 0.93, 1), (0.6, 1, 0.94, 0.75, 1), (1, 1, 0.85, 0.55, 0)])
-        let ember = radial(Int(20 * scale), [(0, 1, 0.78, 0.45, 0.55), (0.35, 1, 0.66, 0.28, 0.22), (1, 1, 0.6, 0.2, 0)])
-        return (core, ember)
     }
 }
