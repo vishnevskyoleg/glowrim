@@ -14,7 +14,7 @@ inline constexpr wchar_t overlayClass[] = L"Glowrim.Overlay";
 namespace msg {
 enum : UINT {
     Tray = WM_APP + 1,       // ui: from the tray icon
-    Control = WM_APP + 2,    // wParam Command, answer 1
+    Control = WM_APP + 2,    // wParam Command, lParam its number, answer 1
     Query = WM_APP + 3,      // wParam Status, answer is a number
     Displays = WM_APP + 4,   // app: read displays again; displays posts it after its own delay
     Visibility = WM_APP + 5, // app: decide again; visibility posts it
@@ -24,7 +24,9 @@ enum : UINT {
 namespace timer { enum : UINT_PTR { App = 100, Displays = 200, Visibility = 300, Settings = 400, Ui = 500 }; }
 
 enum class Command : UINT { None = 0, Steady, Twinkle, Hide, Exit, Show, Settings, Toggle,
-                            PauseHour, PauseMorning, ReloadSettings };
+                            PauseHour, PauseMorning, ReloadSettings,
+                            SetModel, SetMode, // lParam is the number of the model or mode
+                            Freeze };          // tests: lParam 1 stops the light at one moment, 0 lets it go
 // Answers for tests. State: 1 steady, 2 any animated mode, 3 all displays hidden.
 enum class Status : UINT { State = 0, Frames, Skipped, Overlays, Lamps, Model, Mode, Reason, Screens, Ticking };
 
@@ -36,7 +38,7 @@ struct Host {
     virtual const Settings& settings() const = 0;
     // Validates, shows the result at once and saves it a moment later.
     virtual void change(const Settings& next) = 0;
-    virtual void command(Command c) = 0;
+    virtual void command(Command c, LPARAM number = 0) = 0;
     virtual const Decision& decision() const = 0;
     virtual bool russian() const = 0;
 };

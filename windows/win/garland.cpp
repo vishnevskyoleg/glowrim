@@ -31,13 +31,13 @@ void Garland::show(bool visible, double t) {
     if (visible) for (auto& b : blenders_) b.invalidate();
 }
 
-bool Garland::frame(double t, double brightness, const POINT* cursor) {
+bool Garland::frame(double t, double lightTime, double brightness, const POINT* cursor) {
     const double opacity = fade_.at(t);
     if (!wanted() && fade_.done(t)) {
         for (auto& o : overlays_) if (o->visible()) o->show(false);
         return true;
     }
-    light_.frame(t);
+    light_.frame(lightTime);
     auto scaled = [&](std::span<const float> from, std::vector<float>& to) {
         to.resize(from.size());
         for (std::size_t i = 0; i < to.size(); ++i) to[i] = from[i]*float(brightness);

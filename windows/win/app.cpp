@@ -77,7 +77,7 @@ void App::change(const Settings& wanted) {
     wake();
 }
 
-void App::command(Command c) {
+void App::command(Command c, LPARAM number) {
     Settings s = settings_;
     auto on = [&] { s.enabled = true; s.hiddenUntil = 0; };
     const std::int64_t now = std::time(nullptr);
@@ -90,6 +90,12 @@ void App::command(Command c) {
     case Command::Hide: s.enabled = false; break;
     case Command::Show: on(); break;
     case Command::Toggle: if (s.enabled && s.hiddenUntil <= now) s.enabled = false; else on(); break;
+    case Command::SetModel: s.model = Model(number); break;
+    case Command::SetMode: s.mode = Mode(number); break;
+    case Command::Freeze:
+        if (number) frozen_ = seconds(); else frozen_.reset();
+        wake();
+        return;
     case Command::PauseHour: s.enabled = true; s.hiddenUntil = now+3600; break;
     case Command::PauseMorning: {
         TIME_ZONE_INFORMATION zone{};
@@ -173,16 +179,17 @@ void App::tick() {
     const double t = seconds();
     POINT cursor{};
     const bool dim = settings_.dimAtCursor && GetCursorPos(&cursor);
-    bool good = true, idle = true, hoverable = false;
+    bool good = true, idle = true, hoverable = false, fading = false;
     for (auto& g : garlands_) {
-        good = g->frame(t,settings_.brightness,dim ? &cursor : nullptr) && good;
+        good = g->frame(t,frozen_.value_or(t),settings_.brightness,dim ? &cursor : nullptr) && good;
+        fading = fading || g->fading(t);
         idle = idle && g->idle(t);
         hoverable = hoverable || (dim && g->wanted());
     }
     // Windows may refuse a frame while the session or a display changes. Draw again a bit later.
     good ? ++frames_ : ++skipped_;
     failures_ = good ? 0 : failures_+1;
-    const double step = 1./framesPerSecond(style());
+    const double step = fading ? 1./30 : 1./framesPerSecond(style()); // a fade of 0.25 s needs more steps
     if (!good) { schedule(std::min(2.,.1*failures_)); return; }
     if (idle && !hoverable) { CancelWaitableTimer(timer_); ticking_ = false; return; }
     next_ = std::max(next_+step,t+step/4); // keeps the rhythm, never tries to catch up
@@ -191,7 +198,7 @@ void App::tick() {
 
 LRESULT App::message(UINT m, WPARAM w, LPARAM l) {
     switch (m) {
-    case msg::Control: command(Command(w)); return 1;
+    case msg::Control: command(Command(w),l); return 1;
     case msg::Query: return status(Status(w));
     case msg::Displays: rebuild(false); wake(); return 0;
     case msg::Visibility: decideAgain(); return 0;

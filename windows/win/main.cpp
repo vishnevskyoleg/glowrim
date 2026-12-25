@@ -63,6 +63,8 @@ constexpr Option options[] = {
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    // DLLs only from System32, also for the ones Windows loads later on demand.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     // DPI awareness comes from app.manifest, before any window can exist.
     Start start;
     bool test = false, known = true;

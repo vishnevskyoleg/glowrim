@@ -25,7 +25,7 @@ private:
     HWND window() const override { return window_; }
     const Settings& settings() const override { return settings_; }
     void change(const Settings& next) override;
-    void command(Command c) override;
+    void command(Command c, LPARAM number = 0) override;
     const Decision& decision() const override { return decision_; }
     bool russian() const override;
 
@@ -57,6 +57,7 @@ private:
     bool ticking_ = false, first_ = true;
     int failures_ = 0;
     double next_ = 0;
+    std::optional<double> frozen_; // light time stopped by a test
     DWORD frames_ = 0, skipped_ = 0;
 };
 }
