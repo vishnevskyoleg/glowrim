@@ -24,6 +24,16 @@ final class BakedPanel {
     let glow: CGImage?
     init(body: [Part], glow: CGImage?) { self.body = body; self.glow = glow }
 
+    /// Куски отсвета вдоль края. Каждый вырезается один раз: новый CGImage на каждом экране хранился бы отдельной копией.
+    private var glowParts: [String: CGImage] = [:]
+    func glowPart(_ r: CGRect) -> CGImage? {
+        let key = "\(r)"
+        if let i = glowParts[key] { return i }
+        let i = glow?.cropping(to: r)
+        glowParts[key] = i
+        return i
+    }
+
     static let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
 
     /// Угловое окно квадратное, а ветки в нем лежат буквой «Г»: пустой квадрат внутри занимает больше трети картинки.

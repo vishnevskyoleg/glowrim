@@ -138,7 +138,7 @@ final class ScreenGarland {
                 let px = s - sOffset
                 return (angle == .pi || angle == -.pi / 2) ? length - px : px
             }
-            addGlowBuckets(root: root, image: glowImg, size: frame.size, alongX: alongX,
+            addGlowBuckets(root: root, baked: images, image: glowImg, size: frame.size, alongX: alongX,
                            members: (u0..<units.count).map { ($0, axis(units[$0].s)) })
         }
         panels.append(p)
@@ -261,7 +261,7 @@ final class ScreenGarland {
                 glowC.opacity = light ? 0.4 : 1.0
                 let images = finish(ready, key: key, root: root, size: frame.size, scale: scale, glow: glowC, shadows: [wideC, contactC], corner: true)
                 if let glowImg = images.glow {      // угол — одна корзина на все его огни
-                    addGlowBuckets(root: root, image: glowImg, size: frame.size, alongX: true,
+                    addGlowBuckets(root: root, baked: images, image: glowImg, size: frame.size, alongX: true,
                                    members: (u0..<units.count).map { ($0, frame.width / 2) }, single: true)
                 }
                 panels.append(p)
@@ -447,7 +447,7 @@ final class ScreenGarland {
     }
 
     /// Нарезает картинку отсвета на корзины ~260 pt вдоль края; корзине достаются огни в ее пределах и на полкорзины вокруг.
-    private func addGlowBuckets(root: CALayer, image: CGImage, size: CGSize, alongX: Bool,
+    private func addGlowBuckets(root: CALayer, baked: BakedPanel, image: CGImage, size: CGSize, alongX: Bool,
                                 members: [(Int, CGFloat)], single: Bool = false) {
         let holder = CALayer()
         holder.frame = root.bounds
@@ -463,7 +463,7 @@ final class ScreenGarland {
             let r = alongX ? CGRect(x: a, y: 0, width: bw, height: size.height) : CGRect(x: 0, y: a, width: size.width, height: bw)
             // CGImage считает строки сверху, слой — снизу
             let crop = CGRect(x: r.minX * gs, y: (size.height - r.maxY) * gs, width: r.width * gs, height: r.height * gs).integral
-            guard let img = image.cropping(to: crop) else { continue }
+            guard let img = baked.glowPart(crop) else { continue }
             let l = CALayer()
             l.frame = r
             l.contents = img
