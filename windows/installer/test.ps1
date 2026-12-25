@@ -8,6 +8,43 @@ $Setup = (Resolve-Path -LiteralPath $Setup).ProviderPath
 $Zip = (Resolve-Path -LiteralPath $Zip).ProviderPath
 [void](New-Item -ItemType Directory -Force -Path $Out)
 $Out = (Resolve-Path -LiteralPath $Out).ProviderPath
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+    delegate bool Proc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Proc p, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Proc p, IntPtr l);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint ms, out IntPtr r);
+    [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    static string Text(IntPtr h) { IntPtr r; var s = new StringBuilder(300); SendMessageTimeoutW(h, 13, new IntPtr(300), s, 2, 1000, out r); return s.ToString(); }
+    // A visible window of this process with this class and title.
+    public static IntPtr Top(int process, string name, string title) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr h, IntPtr l) {
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            var s = new StringBuilder(64); GetClassNameW(h, s, 64);
+            if (pid != process || !IsWindowVisible(h) || s.ToString() != name || Text(h) != title) return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    // What Windows sends when a person clicks the button with this text.
+    public static bool Press(IntPtr window, string text) {
+        IntPtr found = IntPtr.Zero;
+        EnumChildWindows(window, delegate(IntPtr h, IntPtr l) {
+            if (!IsWindowVisible(h) || Text(h) != text) return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return window != IntPtr.Zero && found != IntPtr.Zero && PostMessageW(window, 0x111, new IntPtr(GetDlgCtrlID(found)), found);
+    }
+    public static void Close(IntPtr h) { PostMessageW(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+}
+'@
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $uninstall = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B2C1A-93D7-4C55-9A3E-5D0F1B7C4A28}_is1'
 $settings = "$env:LOCALAPPDATA\Glowrim"
@@ -93,6 +130,26 @@ try {
     $p = Start-Process -FilePath "$portable\Glowrim.exe" -PassThru
     Check 'Portable ZIP starts' (Until { -not $p.HasExited -and (MutexExists) })
     Start-Sleep 2
+
+    # "Check for updates" from the settings window to the answer, with the real GitHub. Twice: the button must work again.
+    [void](Start-And-Wait "$portable\Glowrim.exe" '--settings' 15)
+    [void](Until { ($script:window = [Win]::Top($p.Id, 'Glowrim.Window', 'Glowrim Settings')) -ne [IntPtr]::Zero })
+    $about = Until { [Win]::Press($script:window, 'About') }
+    foreach ($i in 1, 2) {
+        $pressed = Until { [Win]::Press($script:window, 'Check for updates') }
+        # Up to a minute without a network, see win/update_net.cpp.
+        $answered = Until { ($script:answer = [Win]::Top($p.Id, '#32770', 'Glowrim')) -ne [IntPtr]::Zero } 60
+        $text = ''
+        if ($answered) {
+            Start-Sleep 1
+            $all = [Windows.Automation.AutomationElement]::FromHandle($script:answer).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
+            $text = @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join ' / '
+            [Win]::Close($script:answer)
+        }
+        # GitHub limits requests from shared addresses. Then the failure window with its link is the right answer.
+        Check "Check for updates, answer $i" ($about -and $pressed -and $text -match "You have the latest version|Version available|Couldn't check for updates.*Open GitHub") $text
+        Check "The answer $i closes" ($answered -and (Until { [Win]::Top($p.Id, '#32770', 'Glowrim') -eq [IntPtr]::Zero }))
+    }
     $code = Start-And-Wait "$portable\Glowrim.exe" '--exit' 15
     Check 'Portable copy exits' ($code -eq 0 -and $p.WaitForExit(5000)) "exit code $code"
 } finally {

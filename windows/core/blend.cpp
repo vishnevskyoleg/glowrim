@@ -17,9 +17,9 @@
 namespace glow {
 namespace {
 constexpr int blockWidth = 32, blockHeight = 16;
-// A block is drawn again when its layers together have moved by three quarters of a unit of 255.
+// A block is drawn again when its layers together have moved by one and a half units of 255.
 // Most lamps change on most frames, but far from a bulb its light is too faint to show that.
-constexpr int visibleStep = 191;
+constexpr int visibleStep = 382;
 std::uint8_t level(double v) { return std::uint8_t(std::clamp(v,0.,1.)*255+.5); }
 
 // Layers are put together in 16 bits per channel, 65535 is one, and rounded to 8 bits once at the end.

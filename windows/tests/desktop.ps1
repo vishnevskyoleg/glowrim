@@ -135,6 +135,11 @@ function Test-Load4k {
                 }
             }
         }
+        # Без порога: в этом режиме меняются сразу все лампы, работы больше всего.
+        Step 'fir, Новогодняя, для сведения' {
+            [void]$H::Configure('model=0;mode=8;speed=1;dimAtCursor=false'); Start-Sleep -Seconds 5; $r = Measure-Mode 'x' 40
+            '{0:N1}% одного ядра, {1:N2}% машины, кадров {2:N1} в секунду, собственная память {3:N1} МБ' -f ($r.cpu * $cores), $r.cpu, $r.fps, $r.mb
+        }
     } finally { [void]$H::Displays(0); [void][Desk]::SetMode(1920, 1080); Start-Sleep -Seconds 1 }
 }
 
