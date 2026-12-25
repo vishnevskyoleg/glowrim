@@ -66,22 +66,31 @@ Decision decide(const Settings& s, const SystemState& st) {
     d.reduceMotion = !st.animations || st.remote;
     const bool paused = s.hiddenUntil > st.now;
     const Reason away = st.asleep ? Reason::Asleep : st.locked ? Reason::Locked : st.displayOff ? Reason::DisplayOff : Reason::None;
-    d.reason = !s.enabled ? Reason::Off : paused ? Reason::Paused : away;
+    d.reason = !s.enabled ? Reason::Off : paused ? Reason::Paused : away != Reason::None ? away
+             : st.callInFront ? Reason::Call : Reason::None;
     // While the PC is away no timer runs. Unlocking and waking up ask again.
     if (d.reason == Reason::Paused && away == Reason::None) d.wakeAt = s.hiddenUntil;
     if (d.reason != Reason::None) {
         d.visible.assign(st.screens.size(),false);
         return d;
     }
+    d.lowBattery = !st.screens.empty() && st.onBattery && st.batteryPercent >= 0 && st.batteryPercent < lowBatteryPercent;
     d.visible.assign(st.screens.size(),true);
     if (!s.hideInFullScreen || st.screens.empty()) return d;
     d.visible = fullScreens(st.screens,st.work,st.windows);
     d.visible.flip();
     const bool any = std::ranges::find(d.visible,true) != d.visible.end();
-    if (!any) d.reason = Reason::FullScreen;
+    if (!any) {
+        d.reason = Reason::FullScreen;
+        d.lowBattery = false; // a film is not the moment for a hint
+    }
     // Windows reports nearly every change. The slow look notices a program that was killed.
     d.recheck = any ? 2000 : 5000;
     return d;
+}
+
+bool offerCalm(const Decision& d, Mode shown, bool offeredBefore) {
+    return d.lowBattery && !offeredBefore && shown != Mode::Steady && shown != Mode::Breathe;
 }
 
 std::int64_t nextMorning(std::int64_t now, int offset) {
