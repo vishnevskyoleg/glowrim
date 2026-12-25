@@ -199,6 +199,8 @@ namespace GlowrimTest
         }
 
         public Rectangle Panel { get { return flow.Bounds; } }
+        public bool PanelShown { get { return flow.Visible; } }
+        public Color GroundColor { get { return ground; } }
         public void PanelVisible(bool on) { flow.Visible = on; Update(); }
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); if (flow != null) { Middle(); Invalidate(); } }
 
@@ -561,6 +563,32 @@ namespace GlowrimTest
 
         public static bool AlreadyRunning() { return Native.FindWindowW(OwnerClass, null) != IntPtr.Zero || Native.FindWindowW(OldClass, null) != IntPtr.Zero; }
 
+        // Просит работающий у человека Glowrim выйти, как пунктом «Выход». Возвращает путь к нему, null если он не запущен.
+        // После теста программу запускают снова.
+        public static string CloseRunning()
+        {
+            string path = null;
+            foreach (string name in new string[] { OwnerClass, OldClass })
+            {
+                IntPtr answer, h = Native.FindWindowW(name, null);
+                if (h == IntPtr.Zero) continue;
+                uint pid;
+                Native.GetWindowThreadProcessId(h, out pid);
+                try
+                {
+                    using (Process p = Process.GetProcessById((int)pid))
+                    {
+                        path = p.MainModule.FileName;
+                        Native.SendMessageTimeoutW(h, ControlMessage, new IntPtr(4), IntPtr.Zero, 2, 5000, out answer);
+                        if (!p.WaitForExit(6000)) throw new ObstructedException("Glowrim уже запущен и не закрылся по просьбе теста");
+                    }
+                }
+                catch (ArgumentException) { }
+                catch (Win32Exception) { throw new ObstructedException("Glowrim уже запущен с другими правами"); }
+            }
+            return path;
+        }
+
         // Запуск через оболочку Windows, как двойным щелчком: SmartScreen и другие проверки
         // срабатывают как обычно. Предупреждение тест не закрывает и не нажимает.
         public static LaunchResult Launch(string exe, string args, int waitStart, int waitExit, bool keep)
@@ -662,6 +690,21 @@ namespace GlowrimTest
             StringBuilder s = new StringBuilder(256);
             Native.GetClassNameW(h, s, 256);
             return s.ToString();
+        }
+
+        // Верхнее видимое окно запущенного тестом Glowrim с таким классом.
+        internal static IntPtr OwnWindow(string name)
+        {
+            IntPtr found = IntPtr.Zero;
+            Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                uint pid;
+                Native.GetWindowThreadProcessId(h, out pid);
+                if (pid != glowPid || glowPid == 0 || !Native.IsWindowVisible(h) || ClassOf(h) != name) return true;
+                found = h;
+                return false;
+            }, IntPtr.Zero);
+            return found;
         }
 
         // Полосы нашего процесса Glowrim: окна с прозрачным слоем, которые пропускают мышь. Класс не важен.
@@ -852,6 +895,8 @@ namespace GlowrimTest
         public static bool Model(int m) { return Command(11, m) && Status(5) == m; }
         public static bool Mode(int m) { return Command(12, m) && Status(6) == m; }
         // Замороженный свет не меняется от кадра к кадру, поэтому снимки на разных фонах сравниваются точно.
+        // msg::TestPower: заряд от 0 до 100 без зарядки, 101 зарядка, 255 настоящее состояние.
+        public static bool Battery(int percent) { bool ok = Message(0x801E, percent, 0) != -1; Settle(); return ok; }
         public static bool Freeze(bool on) { return Command(13, on ? 1 : 0); }
 
         public static Usage Measure()
@@ -923,7 +968,7 @@ namespace GlowrimTest
             IntPtr root = Native.GetAncestor(Native.WindowFromPoint(p), 2);
             uint pid;
             Native.GetWindowThreadProcessId(root, out pid);
-            return root == padHandle || (glowPid != 0 && pid == glowPid);
+            return root == padHandle || pid == Process.GetCurrentProcess().Id || (glowPid != 0 && pid == glowPid);
         }
 
         // Есть ли чужой прозрачный для мыши слой, например панель видеокарты. Такие окна Windows
@@ -937,6 +982,7 @@ namespace GlowrimTest
         {
             Rectangle area = work;
             IntPtr main = padHandle;
+            uint own = (uint)Process.GetCurrentProcess().Id;
             for (IntPtr q = Native.GetWindow(main, 0); q != IntPtr.Zero && q != main; q = Native.GetWindow(q, 2))
             {
                 Native.RECT r;
@@ -946,12 +992,50 @@ namespace GlowrimTest
                 if (!area.IntersectsWith(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom))) continue;
                 if (Native.DwmGetWindowAttribute(q, 14, out cloaked, 4) == 0 && cloaked != 0) continue;
                 Native.GetWindowThreadProcessId(q, out pid);
-                if (glowPid != 0 && pid == glowPid) continue;
+                if ((glowPid != 0 && pid == glowPid) || pid == own) continue;
                 if ((Native.GetWindowLong(q, -20) & 0x20) == 0) return false;
                 ForeignLayer = true;
             }
             return Ours(work.X + work.Width / 2, work.Y + work.Height / 2) && Ours(work.X + 1, work.Y + 1);
         }
+
+        // Для видео: то же самое без ожидания, из другого потока.
+        internal static bool OnlyOurs() { return pad != null && AreaFree(); }
+
+        // Вне текста и окон Glowrim в кадре должен быть только фон теста. Прозрачные чужие слои видно именно тут.
+        internal static bool Familiar(Bitmap b)
+        {
+            List<Rectangle> skip = new List<Rectangle>();
+            Rectangle middle = pad.Panel;
+            if (pad.PanelShown) skip.Add(middle);
+            Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                uint pid;
+                Native.RECT q;
+                Native.GetWindowThreadProcessId(h, out pid);
+                if (pid == glowPid && Native.IsWindowVisible(h) && Native.GetWindowRect(h, out q))
+                {
+                    // Рамка и тень окна настроек шире самого окна.
+                    Rectangle z = Rectangle.FromLTRB(q.Left - work.X, q.Top - work.Y, q.Right - work.X, q.Bottom - work.Y);
+                    if ((Native.GetWindowLong(h, -20) & 0x20) == 0) z.Inflate(60, 60);
+                    skip.Add(z);
+                }
+                return true;
+            }, IntPtr.Zero);
+            double k = (double)work.Width / b.Width;
+            Color one = pad.GroundColor;
+            for (int y = 6; y < b.Height; y += 12)
+                for (int x = 6; x < b.Width; x += 12)
+                {
+                    int sx = (int)(x * k), sy = (int)(y * k);
+                    if (skip.Exists(delegate(Rectangle z) { return z.Contains(sx, sy); })) continue;
+                    Color c = b.GetPixel(x, y);
+                    if (!Near(c, one) && !Near(c, BigColor)) return false;
+                }
+            return true;
+        }
+        static bool Near(Color a, Color b) { return Math.Abs(a.R - b.R) <= 10 && Math.Abs(a.G - b.G) <= 10 && Math.Abs(a.B - b.B) <= 10; }
+        static readonly Color BigColor = Color.FromArgb(38, 38, 36);
 
         // Снимок всего окна теста вместе с гирляндой над ним.
         public static int[] Grab() { return Grab(work.Width, work.Height); }
@@ -985,6 +1069,16 @@ namespace GlowrimTest
             }
         }
 
+        // Часть снимка: левый, верхний, ширина, высота. То, что вне окна теста, обрезается.
+        public static int[] Cut(int[] data, int[] box, out int width)
+        {
+            Rectangle z = Rectangle.Intersect(new Rectangle(box[0], box[1], box[2], box[3]), new Rectangle(0, 0, work.Width, work.Height));
+            width = z.Width;
+            int[] r = new int[z.Width * z.Height];
+            for (int y = 0; y < z.Height; y++) Array.Copy(data, (z.Y + y) * work.Width + z.X, r, y * z.Width, z.Width);
+            return r;
+        }
+
         // Несколько кадров подряд, только полоса height сверху. Время в миллисекундах от первого.
         public static int[][] Series(int height, int count, int delay)
         {
@@ -1000,6 +1094,29 @@ namespace GlowrimTest
             try { for (int y = 0; y < b.Height; y++) Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), data, y * b.Width, b.Width); }
             finally { b.UnlockBits(d); }
             return data;
+        }
+
+        // Большой снимок для отчета: уже ширины limit и в JPEG, чтобы архив остался легким.
+        public static byte[] Jpeg(int[] data, int w, int h, int limit)
+        {
+            double k = Math.Min(1.0, (double)limit / w);
+            using (Bitmap full = new Bitmap(w, h, PixelFormat.Format32bppRgb))
+            using (Bitmap b = new Bitmap(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)), PixelFormat.Format24bppRgb))
+            using (MemoryStream s = new MemoryStream())
+            {
+                BitmapData d = full.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+                try { for (int y = 0; y < h; y++) Marshal.Copy(data, y * w, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), w); }
+                finally { full.UnlockBits(d); }
+                using (Graphics g = Graphics.FromImage(b))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(full, new Rectangle(0, 0, b.Width, b.Height), new Rectangle(0, 0, w, h), GraphicsUnit.Pixel);
+                }
+                EncoderParameters q = new EncoderParameters(1);
+                q.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
+                b.Save(s, Array.Find(ImageCodecInfo.GetImageEncoders(), delegate(ImageCodecInfo c) { return c.MimeType == "image/jpeg"; }), q);
+                return s.ToArray();
+            }
         }
 
         public static string Png(int[] data, int w, int h)
@@ -1044,6 +1161,51 @@ namespace GlowrimTest
         {
             if (Native.SendInput((uint)list.Length, list, Marshal.SizeOf(typeof(Native.INPUT))) != list.Length)
                 throw new ObstructedException("Windows не приняла ввод от теста");
+        }
+
+        // Точка экрана обязана принадлежать окну теста или Glowrim, иначе курсор остается на месте.
+        internal static void Point(int x, int y)
+        {
+            Dpi();
+            Check();
+            if (!Ours(x, y)) throw new ObstructedException("точка занята чужим окном");
+            Send(Mouse(0, x, y, 0));
+            Native.GetCursorPos(out lastCursor);
+            cursorKnown = true;
+            Thread.Sleep(60);
+        }
+        internal static void Tap(int x, int y)
+        {
+            Point(x, y);
+            bool swap = Native.GetSystemMetrics(23) != 0;
+            Send(Mouse(swap ? 8u : 2u, x, y, 0), Mouse(swap ? 16u : 4u, x, y, 0));
+        }
+        // Курсор в середину окна теста: там он не гасит огни.
+        public static void Rest() { Point(work.X + work.Width / 2, work.Y + work.Height / 2); }
+        // То же, когда середину закрывает окно настроек: левый нижний угол, над веткой.
+        public static void Rest2() { Point(work.X + work.Width / 6, work.Y + work.Height * 3 / 4); }
+
+        // Сочетание клавиш. modifiers как в Windows: 1 Alt, 2 Ctrl, 4 Shift. Нажатия получает активное окно теста.
+        public static void Chord(int modifiers, int key)
+        {
+            List<Native.INPUT> list = new List<Native.INPUT>();
+            ushort[] codes = { 0x12, 0x11, 0x10 };
+            bool esc = escEnabled;
+            if (key == 27) escEnabled = false; // это нажал тест, а не человек
+            for (int i = 0; i < 3; i++) if ((modifiers & (1 << i)) != 0) list.Add(Key(codes[i], false));
+            list.Add(Key((ushort)key, false));
+            list.Add(Key((ushort)key, true));
+            for (int i = 2; i >= 0; i--) if ((modifiers & (1 << i)) != 0) list.Add(Key(codes[i], true));
+            Send(list.ToArray());
+            if (key == 27) { Thread.Sleep(120); escEnabled = esc; }
+        }
+
+        // Набор пробелов в пустом окне теста, пять в секунду.
+        public static void Type(double seconds)
+        {
+            Ui(delegate { pad.Activate(); });
+            DateTime end = DateTime.UtcNow.AddSeconds(seconds);
+            while (DateTime.UtcNow < end) { Check(); Chord(0, 32); Thread.Sleep(200); }
         }
 
         // Перед каждым действием: Esc не нажат, окно активно, под точкой наше окно, мышь никто не взял.
@@ -1277,7 +1439,7 @@ namespace GlowrimTest
                 big.AutoScaleMode = AutoScaleMode.None;
                 big.FormBorderStyle = FormBorderStyle.None;
                 big.StartPosition = FormStartPosition.Manual;
-                big.BackColor = Color.FromArgb(38, 38, 36);
+                big.BackColor = BigColor;
                 big.KeyPreview = true;
                 big.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Escape(); };
                 big.Bounds = new Rectangle(m.X, m.Y, m.Width, m.Height);

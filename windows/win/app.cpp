@@ -183,10 +183,11 @@ void App::decideAgain() {
     decision_ = next;
     for (std::size_t i = 0; i < garlands_.size(); ++i) {
         if (styled) garlands_[i]->setStyle(style(),t);
+        // Before show: a garland that appears is already in its place, one that goes out stays where it is.
+        if (next.visible[i]) garlands_[i]->slide(i < next.topUp.size() && next.topUp[i],t,instant_ || next.reduceMotion);
         const bool turn = next.visible[i] != garlands_[i]->wanted(), wave = wave_ && turn && !next.reduceMotion;
         if (wave && next.reason == Reason::Off) garlands_[i]->putOut(t);
         else garlands_[i]->show(next.visible[i],t,instant_ || (wave && next.visible[i]));
-        garlands_[i]->slide(i < next.topUp.size() && next.topUp[i],t,instant_ || next.reduceMotion);
         if ((first_ || wave) && next.visible[i]) garlands_[i]->ignite(t);
     }
     if (!garlands_.empty()) first_ = false;

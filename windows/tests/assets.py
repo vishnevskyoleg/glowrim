@@ -26,8 +26,9 @@ def flags(data):
 def check(build, exe=None):
     rc = (build / "resources.rc").read_text(encoding="utf8")
     files = [Path(name) for name in re.findall(r'^\d+ RCDATA "([^"]+)"', rc, re.MULTILINE)]
-    pieces = {f.name.removesuffix("-base.png") for f in files if f.name.endswith("-base.png")}
+    pieces = {f.name.removesuffix("-base.png") for f in files if f.name.endswith("-base.png") and not f.name.startswith("sign-")}
     want = {f"{p}-{layer}.png" for p in pieces for layer in LAYERS}
+    want |= {f"sign-{s}-{layer}.png" for s in ("marquee-en", "neon-en", "wire-en", "wire-ru") for layer in ("base", "light")}
     if len(pieces) < 18 or {f.name for f in files if f.suffix == ".png"} != want or sum(f.suffix == ".jpg" for f in files) != 6:
         raise ValueError(f"Incomplete artwork: {len(pieces)} pieces, {len(files)} files")
     data = exe.read_bytes() if exe else None
@@ -45,11 +46,11 @@ def check(build, exe=None):
             continue
         with Image.open(path) as image:
             rgba = image.convert("RGBA")
-        if path.stem.endswith(("-lights", "-lightsL", "-glow")):
+        if path.stem.endswith(("-light", "-lights", "-lightsL", "-glow")):
             raw = rgba.tobytes()
             if any(max(raw[i:i + 3]) > raw[i + 3] for i in range(0, len(raw), 4) if raw[i:i + 4] != b"\0\0\0\0"):
                 raise ValueError(f"Colour brighter than alpha: {path.name}")
-        if path.stem.endswith("-base") and rgba.getextrema()[3] != (0, 255):
+        if path.stem.endswith("-base") and not path.stem.startswith("sign-") and rgba.getextrema()[3] != (0, 255):
             raise ValueError(f"Unexpected branch alpha: {path.name}")
     with Image.open(build / "Glowrim.ico") as ico:
         for side in (32, 64, 128, 256):

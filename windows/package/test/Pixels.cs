@@ -39,6 +39,14 @@ namespace GlowrimTest
         }
 
         // Сколько пикселей отличается сильнее допуска.
+        // Средняя яркость кадра, от 0 до 255.
+        public static double Brightness(int[] a)
+        {
+            double sum = 0;
+            foreach (int c in a) sum += ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
+            return sum / 3 / a.Length;
+        }
+
         public static int CountDifferent(int[] a, int[] b, int tolerance)
         {
             if (a.Length != b.Length) throw new ArgumentException("size");
