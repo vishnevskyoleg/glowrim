@@ -23,7 +23,7 @@ try {
     $h = New-Object System.CodeDom.Compiler.CompilerParameters; $h.GenerateInMemory = $true
     $h.TempFiles = New-Object System.CodeDom.Compiler.TempFileCollection $env:TEMP
     [void]$h.ReferencedAssemblies.Add('System.dll')
-    Add-Type -LiteralPath "$d\a.cs" -CompilerParameters $h -IgnoreWarnings -ErrorAction Stop }
+    Add-Type -LiteralPath "$d\a.cs" -CompilerParameters $h -ErrorAction Stop }
   'RESULT OK ' + [Probe.A]::X()
 } catch { 'RESULT FAIL ' + $_.Exception; }
 '@, (New-Object Text.UTF8Encoding $true))

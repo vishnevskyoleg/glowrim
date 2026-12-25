@@ -549,7 +549,8 @@ function Add-Harness([string[]]$code) {
     $how.GenerateInMemory = $true
     $how.TempFiles = New-Object System.CodeDom.Compiler.TempFileCollection $tmp
     $how.ReferencedAssemblies.AddRange([string[]]@('System.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll'))
-    Add-Type -LiteralPath $code -CompilerParameters $how -IgnoreWarnings
+    $how.WarningLevel = 0 # Add-Type считает предупреждения ошибками, а -IgnoreWarnings вместе с этими параметрами нельзя
+    Add-Type -LiteralPath $code -CompilerParameters $how
 }
 
 # ---------- порядок ----------
