@@ -1,0 +1,53 @@
+#pragma once
+// The contract between the main loop and the Win32 modules. One UI thread, no other threads.
+#include "core/settings.hpp"
+#include "core/visibility.hpp"
+#include <windows.h>
+#include <objbase.h>
+#include <shellapi.h>
+
+namespace glow {
+inline constexpr wchar_t windowClass[] = L"Glowrim.Main"; // the hidden owner window
+inline constexpr wchar_t overlayClass[] = L"Glowrim.Overlay";
+
+// Private messages of the owner window. Other processes may send Control and Query.
+namespace msg {
+enum : UINT {
+    Tray = WM_APP + 1,       // ui: from the tray icon
+    Control = WM_APP + 2,    // wParam Command, answer 1
+    Query = WM_APP + 3,      // wParam Status, answer is a number
+    Displays = WM_APP + 4,   // app: read displays again; displays posts it after its own delay
+    Visibility = WM_APP + 5, // app: decide again; visibility posts it
+};
+}
+// Timer ids of the owner window. A module uses only its own range.
+namespace timer { enum : UINT_PTR { App = 100, Displays = 200, Visibility = 300, Settings = 400, Ui = 500 }; }
+
+enum class Command : UINT { None = 0, Steady, Twinkle, Hide, Exit, Show, Settings, Toggle,
+                            PauseHour, PauseMorning, ReloadSettings };
+// Answers for tests. State: 1 steady, 2 any animated mode, 3 all displays hidden.
+enum class Status : UINT { State = 0, Frames, Skipped, Overlays, Lamps, Model, Mode, Reason, Screens, Ticking };
+
+// Implemented by App. Modules get a reference and never see each other.
+struct Host {
+    virtual ~Host() = default;
+    virtual HINSTANCE instance() const = 0;
+    virtual HWND window() const = 0;
+    virtual const Settings& settings() const = 0;
+    // Validates, shows the result at once and saves it a moment later.
+    virtual void change(const Settings& next) = 0;
+    virtual void command(Command c) = 0;
+    virtual const Decision& decision() const = 0;
+    virtual bool russian() const = 0;
+};
+
+// Every module may look at the owner's messages. True: handled, use result, stop.
+struct Module {
+    virtual ~Module() = default;
+    virtual bool message(UINT, WPARAM, LPARAM, LRESULT&) { return false; }
+    // The settings, the decision or the language changed.
+    virtual void updated() {}
+};
+double seconds(); // monotonic clock
+std::wstring wide(std::string_view utf8);
+}

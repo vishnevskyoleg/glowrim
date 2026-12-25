@@ -1,0 +1,76 @@
+# Как устроен Glowrim для Windows 0.2.0
+
+Файл для тех, кто меняет код. Интерфейсы описаны в заголовках, здесь только границы и порядок.
+
+## Слои
+
+- `core/`: чистая логика на C++20 без `windows.h`. Собирается и тестируется на Mac и на Windows.
+- `win/`: тонкая обертка Win32. Решений в ней быть не должно: прочитать систему, позвать `core`, показать.
+- Один поток с окнами. Исключения не выходят из `App::proc`. Память и дескрипторы закрываются в деструкторах.
+- Программа не ходит в сеть. Единственное исключение: открыть страницу выпусков в браузере по нажатию.
+
+## Как рождается кадр
+
+1. `DisplayWatch::read` возвращает экраны, `chooseScreens` оставляет нужные.
+2. `layout(ScreenSpec, Look)` раскладывает детали, лампы, корзины отсвета и окна. Окна одного экрана не перекрываются: стык режет готовую картинку, поэтому ни щели, ни двойной тени быть не может.
+3. `bake(Layout, …)` один раз готовит уменьшенные и повернутые картинки. PNG одной модели после этого не нужны.
+4. `LightEngine::frame(t)` считает яркость ламп и корзин.
+5. `Blender::draw` собирает кадр процессором прямо в память окна и возвращает измененный прямоугольник.
+6. `Overlay::present` отдает этот прямоугольник Windows через `UpdateLayeredWindowIndirect`.
+
+Direct2D больше нет: в 0.1.x он и так рисовал процессором, а свой сборщик одинаково работает на Mac и Windows, не теряет поверхность и сравнивается побайтно.
+
+Порядок слоев снизу вверх: отсвет, широкая тень, контактная тень, хвоя, тела ламп (ember), ядра (core). Лампа под следующей деталью должна быть закрыта ее хвоей: проще всего умножить спрайт на (1 − альфа деталей, лежащих выше).
+
+## Единицы
+
+- `Rect`, `RectF`, координаты ламп: физические пиксели, ось y вниз.
+- В `Layout`, `Canvas`: относительно `ScreenSpec::bounds`. В `LampDraw`, `BucketDraw`, `Hover`: относительно окна.
+- `Lamp::s`, `Layout::perimeter`, расстояние в `hoverOpacity`: 1/96 дюйма, то есть пиксели, деленные на `scale`. Это pt из версии для Mac, формулы `Blink.swift` переносятся без изменений.
+- Цвета BGRA с умноженной альфой. Время `t`: секунды монотонных часов. `hiddenUntil`, `now`, `wakeAt`: секунды Unix.
+
+## Главный цикл
+
+`App` владеет всем и реализует `Host`. Модули друг о друге не знают, просят через `Host`:
+
+- `change(Settings)`: показать сразу, записать через 0,4 с.
+- `command(Command)`: команды меню, горячей клавиши, второй копии и тестов.
+- После изменения настроек или видимости `App` зовет `Module::updated`.
+- Каждое сообщение главного окна проходит `DisplayWatch`, `VisibilityWatch`, `Ui`. Вернул `true`: дальше не идет. Общие сообщения вроде `WM_SETTINGCHANGE`, `WM_DISPLAYCHANGE`, `WM_POWERBROADCAST` не забирать.
+- Модуль просит работу сообщением: `msg::Displays` (перечитать экраны), `msg::Visibility` (решить заново).
+- Таймеры только из своего диапазона в `timer`. Кадры идут от одного высокоточного таймера `App`. Когда `Garland::idle` и курсор не важен, он стоит.
+
+Командная строка: `--steady --twinkle --hide --show --settings --exit --reload`, `--background` для автозапуска, `--profile <папка>` для тестов, `--self-test`. Без параметров вторая копия открывает настройки первой. Коды: 0 выполнено, 1 ошибка запуска, 2 самопроверка нашла ошибку, 3 не запущен, 4 нет ответа, 5 неизвестный параметр.
+
+Для тестов: окно класса `Glowrim.Main` с заголовком `Glowrim` (с профилем `Glowrim test <полный путь>`), `msg::Control` и `msg::Query` из `win/host.hpp`. Значения `Command` 1–5 и `Status` 0–2 те же, что в 0.1.x. Модель, режим и остальное тест меняет так: пишет файл настроек в свой профиль и шлет `ReloadSettings`. Мьютекс `Local\Glowrim`.
+
+## Чьи файлы
+
+| Имя | Ветка | Файлы |
+|---|---|---|
+| base | `win/base` | `CONTRACT.md`, `CMakeLists.txt`, `app.rc.in`, `app.manifest.in`, `llvm-mingw.cmake`, `core/types.hpp`, `win/host.hpp`, `win/app.*`, `win/garland.*`, `win/main.cpp`, `tests/unit/core.cpp` |
+| геометрия | `win/geometry` | `core/layout.*`, `core/canvas.*`, `core/models.*`, `win/art.*`, `assets.py`, `tests/unit/frame.cpp`, `tests/unit/layout*.cpp`, `tests/unit/canvas*.cpp`, `tests/support/raw_art.py`, `tests/support/view.py` |
+| свет | `win/light` | `core/light.*`, `core/blend.*`, `tests/unit/light*.cpp`, `tests/unit/blend*.cpp` |
+| экраны | `win/displays` | `core/displays.*`, `win/overlay.*`, `tests/unit/displays*.cpp` |
+| видимость | `win/visibility` | `core/visibility.*`, `win/watch.*`, `tests/unit/visibility*.cpp` |
+| настройки | `win/settings` | `core/settings.*`, `win/store.*`, `tests/unit/settings*.cpp` |
+| интерфейс | `win/ui` | `core/strings.*`, `win/ui*.*`, `tests/unit/strings*.cpp` |
+| установщик | `win/installer` | `installer/**`, `README.md`, `NOTICE`, `LICENSE`, `package/license/**`, в корне репозитория `CHANGELOG.md`, `README.md`, `NOTICE` |
+| тесты | `win/tests` | `tests/*.ps1`, `tests/*.py`, `tests/*.cs`, `tests/support/test.hpp`, `package/**` кроме `license`, `.github/workflows/windows.yml` |
+
+Новые `.cpp` в `core/`, `win/` и `tests/unit/` CMake находит сам. Каждый файл `tests/unit/<имя>.cpp` это отдельная программа и тест `<имя>`. Заголовок чужого модуля не меняем, просим владельца. Свои заголовки дополнять можно, менять подпись готовых функций только через base. Заглушки помечены `STUB`, после сдачи этой метки в файле быть не должно.
+
+Установщик собирается из готового `Glowrim.exe`, номер версии берет из `CMakeLists.txt`. Шаг в `windows.yml` пишет агент тестов, команды для него дает агент установщика файлом `installer/*.ps1`.
+
+## Сборка
+
+```sh
+cmake -S windows -B windows/build/mac && cmake --build windows/build/mac -j2
+ctest --test-dir windows/build/mac --output-on-failure
+python3 windows/tests/support/raw_art.py windows/build/mac/resources.rc windows/build/art
+windows/build/mac/frame_test windows/build/art frame.bgra 1920 1080 1 2 3 5   # ширина высота масштаб модель режим секунда
+python3 windows/tests/support/view.py frame.bgra frame.png
+cmake -S windows -B windows/build/win -DCMAKE_TOOLCHAIN_FILE="$PWD/windows/llvm-mingw.cmake" && cmake --build windows/build/win -j2
+```
+
+Предупреждения считаются ошибками, и в MSVC тоже (`/W4 /WX`). Проверка на Mac не проверяет Windows.

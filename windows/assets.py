@@ -1,11 +1,17 @@
-"""Extract two pieces from Glowrim at build time. No Python dependency at runtime."""
+"""Writes models.inc, resources.rc and Glowrim.ico from the Mac artwork at build time.
+
+python3 windows/assets.py <build folder>
+The app needs no Python. Resource ids: piece + layer, pieces start at 1000 with a step of 10,
+layers are base, lights, lightsL, glow, shadow; model previews are 900 + model number.
+"""
 import json
 from pathlib import Path
 import struct
 import sys
 
 resources = Path(__file__).resolve().parents[1] / "Sources/Warmwire/Resources"
-layers = ("base", "lights", "glow", "shadow")
+layers = ("base", "lights", "lightsL", "glow", "shadow")
+models = ("fir", "cedar", "spruce", "snowsilver", "whitesnow", "sprucecluster")  # order of enum Model
 
 
 def write_icon(path):
@@ -27,54 +33,70 @@ def write_icon(path):
     header = struct.pack("<HHH", 0, 1, len(png))
     offset = 6 + 16 * len(png)
     for size, block in png.items():
-        header += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32,
-                              len(block), offset)
+        header += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(block), offset)
         offset += len(block)
     path.write_bytes(header + b"".join(png.values()))
 
 
-def generate(out):
-    models = json.loads((resources / "assets.json").read_text(encoding="utf8"))["models"]
-    spruce = next(m for m in models if m["id"] == "spruce")
-    corner, strip = spruce["corner"], spruce["strips"][0]
-    header = ["#pragma once", '#include "scene.hpp"', "namespace scene {"]
-    rc = ["#pragma code_page(65001)"]
-    for name, piece, first_id in (("corner", corner, 101), ("strip", strip, 105)):
-        w, h = piece["width"], piece["height"]
-        for idx, suffix in enumerate(layers):
-            path = resources / (piece["name"] + "-" + suffix + ".png")
-            with path.open("rb") as f:
-                data = f.read(24)
-            if data[:8] != b"\x89PNG\r\n\x1a\n":
-                raise ValueError(path)
-            size = struct.unpack(">II", data[16:])
-            if suffix == "base" and size != (w, h):
-                raise ValueError(path)
-            if suffix == "lights":
-                aw, ah = size
-            rc.append(f'{first_id + idx} RCDATA "{path.as_posix()}"')
+def png_size(path):
+    with path.open("rb") as f:
+        data = f.read(24)
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(path)
+    return struct.unpack(">II", data[16:])
 
-        header.append(f"inline constexpr Bulb {name}Bulbs[] = {{")
-        for sp in piece["sprites"]:
-            for rect in (sp["ember"], sp["core"]):
-                x, y, rw, rh = rect
-                if min(x, y) < 0 or min(rw, rh) <= 0 or x + rw > aw or y + rh > ah:
-                    raise ValueError(rect)
-            fields = [*sp["origin"], *sp["coreOff"], sp["family"]]
-            for rect in (sp["ember"], sp["core"]):
-                fields.append("{" + ", ".join(map(str, rect)) + "}")
-            header.append("    {" + ", ".join(map(str, fields)) + "},")
-        header.append("};")
-        left = 0 if name == "corner" else corner["arm"] - strip["overlap"]
-        header.append(f'inline constexpr Piece {name}{{{first_id}, {left}, {w}, {h}, '
-                      f'{piece["glowPad"]}, {piece["shadowPad"]}, {name}Bulbs}};')
-    header.append("}")
+
+def generate(out):
+    source = json.loads((resources / "assets.json").read_text(encoding="utf8"))
+    if source["hOut"] != 270:
+        raise ValueError("hOut changed, update pieceHeight in core/models.hpp")
+    known = {m["id"]: m for m in source["models"]}
+    if set(known) != set(models):
+        raise ValueError("The list of models changed, update enum Model")
+    code = ["namespace glow::generated {"]
+    rc = ["#pragma code_page(65001)"]
+    table, next_id = [], 1000
+
+    def rect(r):
+        return "{" + ", ".join(map(str, r)) + "}"
+
+    def piece(p):
+        nonlocal next_id
+        name, var, number = p["name"], p["name"].replace("-", "_"), next_id
+        next_id += 10
+        size = {}
+        for i, layer in enumerate(layers):
+            path = resources / f"{name}-{layer}.png"
+            size[layer] = png_size(path)
+            rc.append(f'{number + i} RCDATA "{path.as_posix()}"')
+        if size["base"] != (p["width"], p["height"]):
+            raise ValueError(name)
+        code.append(f"inline constexpr Sprite {var}[] = {{")
+        for s in p["sprites"]:
+            for r, atlas in ((s["ember"], "lights"), (s["core"], "lights"), (s["lcore"], "lightsL")):
+                x, y, w, h = r
+                if min(x, y) < 0 or min(w, h) <= 0 or x + w > size[atlas][0] or y + h > size[atlas][1]:
+                    raise ValueError((name, r))
+            off, loff = s.get("coreOff") or [0, 0], s.get("lcoreOff") or [0, 0]
+            code.append(f'    {{{s["x"]}, {s["y"]}, {s["origin"][0]}, {s["origin"][1]}, {rect(s["core"])}, {rect(s["ember"])}, '
+                        f'{off[0]}, {off[1]}, {rect(s["lcore"])}, {loff[0]}, {loff[1]}, {s["family"]}}},')
+        code.append("};")
+        return (f'{{{number}, "{name}", {p["width"]}, {p["height"]}, {p["shadowPad"]}, {p["glowPad"]}, '
+                f'{p.get("overlap") or 0}, {p.get("arm") or 0}, {var}}}')
+
+    for index, key in enumerate(models):
+        m = known[key]
+        corner, end, strips = piece(m["corner"]), piece(m["end"]), [piece(s) for s in m["strips"]]
+        code.append(f"inline constexpr PieceInfo {key}Strips[] = {{" + ",\n    ".join(strips) + "};")
+        table.append(f'    {{Model({index}), "{key}", {corner}, {end}, {key}Strips}},')
+        rc.append(f'{900 + index} RCDATA "{(resources / f"preview-{key}.jpg").as_posix()}"')
+    code += ["inline constexpr ModelInfo models[] = {", *table, "};", "}"]
     out.mkdir(exist_ok=True, parents=True)
     icon = out / "Glowrim.ico"
     write_icon(icon)
     rc.append(f'1 ICON "{icon.as_posix()}"')
-    (out / "pieces.hpp").write_text("\n".join(header) + "\n", encoding="utf8")
-    (out / "pieces.rc").write_text("\n".join(rc) + "\n", encoding="utf8")
+    (out / "models.inc").write_text("\n".join(code) + "\n", encoding="utf8")
+    (out / "resources.rc").write_text("\n".join(rc) + "\n", encoding="utf8")
 
 
 if __name__ == "__main__":

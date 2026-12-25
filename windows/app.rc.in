@@ -1,0 +1,28 @@
+#pragma code_page(65001)
+#include <windows.h>
+1 24 "@CMAKE_CURRENT_BINARY_DIR@/app.manifest"
+1 VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "Glowrim"
+            VALUE "CompanyName", "Oleg Vishnevsky"
+            VALUE "LegalCopyright", "Copyright 2026 Oleg Vishnevsky. PolyForm Noncommercial 1.0.0"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "InternalName", "Glowrim"
+            VALUE "OriginalFilename", "Glowrim.exe"
+            VALUE "ProductName", "Glowrim"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1,0 +1,245 @@
+#include "win/app.hpp"
+#include "core/strings.hpp"
+#include <ctime>
+#include <stdexcept>
+
+namespace glow {
+double seconds() {
+    static const double period = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1./double(f.QuadPart); }();
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return double(now.QuadPart)*period;
+}
+std::wstring wide(std::string_view s) {
+    std::wstring out(std::size_t(MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),nullptr,0)),L'\0');
+    MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),out.data(),int(out.size()));
+    return out;
+}
+std::wstring windowTitle(const std::filesystem::path& profile) {
+    return profile.empty() ? L"Glowrim" : L"Glowrim test "+profile.wstring();
+}
+
+App::App(HINSTANCE instance, Start start)
+    : instance_(instance), start_(std::move(start)), store_(start_.profile), settings_(validate(store_.load())) {
+    WNDCLASSW wc{};
+    wc.hInstance = instance;
+    wc.lpfnWndProc = proc;
+    wc.lpszClassName = windowClass;
+    if (!RegisterClassW(&wc)) throw std::runtime_error("no window class");
+    window_ = CreateWindowExW(WS_EX_TOOLWINDOW,windowClass,windowTitle(start_.profile).c_str(),WS_POPUP,
+                              0,0,0,0,nullptr,nullptr,instance,nullptr);
+    if (!window_) throw std::runtime_error("no owner window");
+    // Windows 10 1803 and later. The usual timer rounds 67 ms up to 78 ms.
+    timer_ = CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
+    if (!timer_) timer_ = CreateWaitableTimerExW(nullptr,nullptr,0,TIMER_ALL_ACCESS);
+    if (!timer_) { DestroyWindow(window_); throw std::runtime_error("no timer"); }
+}
+App::~App() {
+    garlands_.clear();
+    if (window_) SetWindowLongPtrW(window_,GWLP_USERDATA,0);
+    ui_.reset();
+    watch_.reset();
+    displays_.reset();
+    if (window_) DestroyWindow(window_);
+    if (timer_) CloseHandle(timer_);
+}
+
+bool App::russian() const {
+    return glow::russian(settings_.language,PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN);
+}
+Look App::look() const {
+    bool light = settings_.backdrop == Backdrop::Light;
+    if (settings_.backdrop == Backdrop::Auto) {
+        DWORD value = 0, size = sizeof(value);
+        light = RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                             L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&value,&size) == ERROR_SUCCESS && value;
+    }
+    return {settings_.model,settings_.thickness,settings_.edges,light};
+}
+LightStyle App::style() const { return {settings_.mode,settings_.speed,decision_.eco,decision_.reduceMotion}; }
+
+void App::updated() {
+    if (ui_) ui_->updated();
+    if (watch_) watch_->updated();
+}
+
+void App::change(const Settings& wanted) {
+    const Settings next = validate(wanted), old = settings_;
+    if (next == old) return;
+    settings_ = next;
+    if (next.autostart != old.autostart && !store_.setAutostart(next.autostart)) settings_.autostart = old.autostart;
+    SetTimer(window_,timer::App,400,nullptr); // a slider sends many changes, one write is enough
+    rebuild(false);
+    decideAgain();
+    const double t = seconds();
+    for (auto& g : garlands_) g->setStyle(style(),t);
+    updated();
+    wake();
+}
+
+void App::command(Command c) {
+    Settings s = settings_;
+    auto on = [&] { s.enabled = true; s.hiddenUntil = 0; };
+    const std::int64_t now = std::time(nullptr);
+    switch (c) {
+    case Command::Exit: PostQuitMessage(0); return;
+    case Command::Settings: ui_->openSettings(); return;
+    case Command::ReloadSettings: s = store_.load(); break;
+    case Command::Steady: s.mode = Mode::Steady; on(); break;
+    case Command::Twinkle: s.mode = Mode::Twinkle; on(); break;
+    case Command::Hide: s.enabled = false; break;
+    case Command::Show: on(); break;
+    case Command::Toggle: if (s.enabled && s.hiddenUntil <= now) s.enabled = false; else on(); break;
+    case Command::PauseHour: s.enabled = true; s.hiddenUntil = now+3600; break;
+    case Command::PauseMorning: {
+        TIME_ZONE_INFORMATION zone{};
+        const DWORD kind = GetTimeZoneInformation(&zone);
+        const LONG bias = zone.Bias+(kind == TIME_ZONE_ID_DAYLIGHT ? zone.DaylightBias : kind == TIME_ZONE_ID_STANDARD ? zone.StandardBias : 0);
+        s.enabled = true;
+        s.hiddenUntil = nextMorning(now,-int(bias)*60);
+        break;
+    }
+    default: return;
+    }
+    change(s);
+}
+
+LRESULT App::status(Status s) const {
+    std::size_t overlays = 0, lamps = 0;
+    for (const auto& g : garlands_) { overlays += g->overlays(); lamps += g->lamps(); }
+    switch (s) {
+    case Status::State:
+        return std::ranges::none_of(garlands_,[](const auto& g) { return g->wanted(); }) ? 3 : settings_.mode == Mode::Steady ? 1 : 2;
+    case Status::Frames: return LRESULT(frames_);
+    case Status::Skipped: return LRESULT(skipped_);
+    case Status::Overlays: return LRESULT(overlays);
+    case Status::Lamps: return LRESULT(lamps);
+    case Status::Model: return LRESULT(settings_.model);
+    case Status::Mode: return LRESULT(settings_.mode);
+    case Status::Reason: return LRESULT(decision_.reason);
+    case Status::Screens: return LRESULT(garlands_.size());
+    case Status::Ticking: return ticking_;
+    }
+    return -1;
+}
+
+void App::rebuild(bool force) {
+    const auto screens = chooseScreens(displays_->read(),settings_.allDisplays);
+    const Look next = look();
+    std::vector<ScreenSpec> before;
+    if (!force && built_ == next) for (const auto& g : garlands_) before.push_back(g->screen());
+    const ScreenChange diff = compare(before,screens);
+    if (diff.add.empty() && diff.remove.empty() && before.size() == garlands_.size()) return;
+    std::vector<std::unique_ptr<Garland>> fresh(screens.size());
+    for (auto [from,to] : diff.keep) fresh[std::size_t(to)] = std::move(garlands_[std::size_t(from)]);
+    // New windows appear before the old ones go, so a change of model does not blink.
+    for (int i : diff.add)
+        fresh[std::size_t(i)] = std::make_unique<Garland>(instance_,window_,screens[std::size_t(i)],next,style(),art_);
+    const bool blink = !garlands_.empty();
+    auto old = std::exchange(garlands_,std::move(fresh));
+    built_ = next;
+    decideAgain();
+    if (blink) tick();
+}
+
+void App::decideAgain() {
+    std::vector<Rect> screens;
+    for (const auto& g : garlands_) screens.push_back(g->screen().bounds);
+    const Decision next = decide(settings_,watch_->read(screens));
+    const double t = seconds();
+    const bool styled = next.eco != decision_.eco || next.reduceMotion != decision_.reduceMotion;
+    const bool changed = next != decision_;
+    decision_ = next;
+    for (std::size_t i = 0; i < garlands_.size(); ++i) {
+        if (styled) garlands_[i]->setStyle(style(),t);
+        garlands_[i]->show(next.visible[i],t);
+        if (first_ && next.visible[i]) garlands_[i]->ignite(t);
+    }
+    if (!garlands_.empty()) first_ = false;
+    if (changed) updated();
+    wake();
+}
+
+void App::schedule(double after) {
+    LARGE_INTEGER due;
+    due.QuadPart = -std::max<LONGLONG>(1,LONGLONG(after*1e7));
+    ticking_ = SetWaitableTimer(timer_,&due,0,nullptr,nullptr,FALSE) != 0;
+}
+void App::wake() {
+    if (!ticking_) { next_ = seconds(); schedule(0); }
+}
+
+void App::tick() {
+    const double t = seconds();
+    POINT cursor{};
+    const bool dim = settings_.dimAtCursor && GetCursorPos(&cursor);
+    bool good = true, idle = true, hoverable = false;
+    for (auto& g : garlands_) {
+        good = g->frame(t,settings_.brightness,dim ? &cursor : nullptr) && good;
+        idle = idle && g->idle(t);
+        hoverable = hoverable || (dim && g->wanted());
+    }
+    // Windows may refuse a frame while the session or a display changes. Draw again a bit later.
+    good ? ++frames_ : ++skipped_;
+    failures_ = good ? 0 : failures_+1;
+    const double step = 1./framesPerSecond(style());
+    if (!good) { schedule(std::min(2.,.1*failures_)); return; }
+    if (idle && !hoverable) { CancelWaitableTimer(timer_); ticking_ = false; return; }
+    next_ = std::max(next_+step,t+step/4); // keeps the rhythm, never tries to catch up
+    schedule(next_-seconds());
+}
+
+LRESULT App::message(UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+    case msg::Control: command(Command(w)); return 1;
+    case msg::Query: return status(Status(w));
+    case msg::Displays: rebuild(false); wake(); return 0;
+    case msg::Visibility: decideAgain(); return 0;
+    case WM_CLOSE: PostQuitMessage(0); return 0;
+    case WM_ENDSESSION: if (w) store_.save(settings_); return 0;
+    case WM_TIMER:
+        if (w == timer::App) { KillTimer(window_,timer::App); store_.save(settings_); return 0; }
+        break;
+    case WM_SETTINGCHANGE:
+        if (settings_.backdrop == Backdrop::Auto && built_ && *built_ != look()) rebuild(false);
+        break;
+    }
+    LRESULT result = 0;
+    for (Module* module : {static_cast<Module*>(displays_.get()),static_cast<Module*>(watch_.get()),static_cast<Module*>(ui_.get())})
+        if (module && module->message(m,w,l,result)) return result;
+    return DefWindowProcW(window_,m,w,l);
+}
+LRESULT CALLBACK App::proc(HWND hwnd, UINT m, WPARAM w, LPARAM l) noexcept {
+    auto app = reinterpret_cast<App*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+    if (!app) return DefWindowProcW(hwnd,m,w,l);
+    try { return app->message(m,w,l); }
+    catch (...) { PostQuitMessage(1); return 0; }
+}
+
+int App::run() {
+    SetWindowLongPtrW(window_,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
+    displays_ = std::make_unique<DisplayWatch>(*this);
+    watch_ = std::make_unique<VisibilityWatch>(*this);
+    ui_ = std::make_unique<Ui>(*this);
+    if (start_.command != Command::None && start_.command != Command::Settings) command(start_.command);
+    rebuild(true);
+    updated();
+    if (start_.command == Command::Settings) ui_->openSettings();
+    else if (!settings_.welcomed && !start_.background && start_.command == Command::None) ui_->welcome();
+    for (;;) {
+        const DWORD got = MsgWaitForMultipleObjectsEx(1,&timer_,INFINITE,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+        if (got == WAIT_FAILED) return 1;
+        if (got == WAIT_OBJECT_0) tick();
+        MSG m{};
+        while (PeekMessageW(&m,nullptr,0,0,PM_REMOVE)) {
+            if (m.message == WM_QUIT) {
+                store_.save(settings_);
+                return int(m.wParam);
+            }
+            if (ui_->dialogMessage(m)) continue;
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+    }
+}
+}
