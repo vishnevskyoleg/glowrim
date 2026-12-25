@@ -114,9 +114,8 @@ final class GarlandController {
     /// Показ пересобранного экрана на месте прежнего.
     var present: (ScreenGarland) -> Void = { $0.setVisible(true, animated: false) }
 
-    /// Подключенные экраны, включая те, где гирлянда выключена.
-    private(set) var displays: [DisplayInfo] = []
-    var onDisplaysChange: (([DisplayInfo]) -> Void)?
+    /// Подключенные экраны: гирлянда горит на каждом.
+    var displays: [DisplayInfo] { slots.map(\.display) }
     /// Что построено, в том же порядке, что screens.
     private(set) var slots: [DisplaySlot] = []
     private var screenWork: DispatchWorkItem?
@@ -161,18 +160,14 @@ final class GarlandController {
         screenWork = nil
         burst.reset()
         seenFingerprint = fingerprint()
-        let all = readDisplays()
-        if all != displays { displays = all; onDisplaysChange?(all) }
 
         let dock = readDock()
         let pieces = assets.pieces(for: settings.effectiveModel)
-        let next = DisplayPlan.slots(all: all, mode: settings.displayMode, off: settings.displaysOff,
-                                     usesSign: settings.sign != .none || settings.notchLights, metrics: pieces.metrics,
+        let next = DisplayPlan.slots(all: readDisplays(), metrics: pieces.metrics,
                                      edges: settings.effectiveEdges, thickness: settings.thickness,
                                      dock: { DockInfo.make(display: $0, contents: dock) })
         let plan = DisplayPlan.diff(old: slots, new: next, contentChanged: buildKey != builtKey)
         builtKey = buildKey
-        selectedKey = selectKey
 
         let old = Dictionary(uniqueKeysWithValues: zip(slots.map(\.id), screens))
         let keep = Set(plan.keep)
@@ -180,7 +175,7 @@ final class GarlandController {
         screens = next.map { slot in
             if keep.contains(slot.id), let s = old[slot.id] { return s }
             let s = ScreenGarland(display: slot.display, dock: slot.dock, pieces: pieces, settings: settings, lightBackdrop: lightBackdrop,
-                                  hostsSign: slot.hostsSign, seed: slot.display.seed)
+                                  hostsSign: true, seed: slot.display.seed)
             // Пересборка без гашения: новые окна встают на место видимых. Спрятанный экран (фильм, презентация) остается спрятанным.
             if let was = old[slot.id], !was.suppressed { s.suppressed = false }
             fresh.append(s)
@@ -211,15 +206,12 @@ final class GarlandController {
         }
     }
 
-    /// Выбор экранов отдельно от вида: включение одного монитора не пересобирает остальные.
-    private var selectKey: String { "\(settings.displayMode.rawValue)|\(settings.displaysOff.sorted().joined(separator: ","))" }
-    private var selectedKey = ""
     private var buildKey: String { "\(settings.effectiveModel)|\(settings.thickness.rawValue)|\(settings.effectiveEdges.rawValue)|\(lightBackdrop)|\(settings.sign.rawValue)|\(settings.notchLights)" }
     private var applyKey: String { "\(shownMode.rawValue)|\(settings.speed.rawValue)|\(eco)|\(reduceMotion)" }
     var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     func sync(force: Bool = false) {
-        if buildKey != builtKey || selectKey != selectedKey { rebuild(); return }
+        if buildKey != builtKey { rebuild(); return }
         applyBrightness(screens)
         if applyKey != appliedKey {
             appliedKey = applyKey
