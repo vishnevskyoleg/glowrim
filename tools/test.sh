@@ -36,12 +36,15 @@ command_of() {
 }
 pick() { local n; for n in $(all_names); do if [ "$1" = all ]; then [ "$(speed_of "$n")" = skip ] || echo "$n"; elif [ "$(speed_of "$n")" = "$1" ]; then echo "$n"; fi; done; }
 
-case "${1:-fast}" in
-  list) for n in $(all_names); do printf '%-6s %s\n' "$(speed_of "$n")" "$n"; done; exit 0 ;;
-  fast|slow|all) NAMES="$(pick "${1:-fast}")" ;;
-  *) NAMES="$*"
-     for n in $NAMES; do all_names | grep -x "$n" >/dev/null || { echo "нет проверки «${n}», список: tools/test.sh list"; exit 64; }; done ;;
-esac
+[ "${1:-}" != list ] || { for n in $(all_names); do printf '%-6s %s\n' "$(speed_of "$n")" "$n"; done; exit 0; }
+NAMES=""
+for want in "${@:-fast}"; do            # группы и имена можно смешивать, повторы убираются
+  case "$want" in
+    fast|slow|all) MORE="$(pick "$want")" ;;
+    *) case " $(all_names | tr '\n' ' ') " in *" $want "*) MORE="$want" ;; *) echo "нет проверки «${want}», список: tools/test.sh list"; exit 64 ;; esac ;;
+  esac
+  for n in $MORE; do case " $NAMES " in *" $n "*) ;; *) NAMES="$NAMES $n" ;; esac; done
+done
 
 # Два запуска одной проверки в одной папке портят друг другу сборку, поэтому второй ждет первого.
 take_lock() {

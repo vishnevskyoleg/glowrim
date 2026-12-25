@@ -65,12 +65,25 @@ jobs:
         timeout-minutes: 18
         run: tools/ci/displaycheck.sh build/Glowrim.app "$PWD/.build/test/windows"
 
-      - name: Keep logs and pictures
+      - name: Keep logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: checks-${{ matrix.os }}
-          path: .build/test
+          name: logs-${{ matrix.os }}
+          path: |
+            .build/test/**/*.log
+            .build/test/**/*.txt
+            .build/test/**/*.md
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Keep pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.os }}
+          path: .build/test/**/*.png
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
