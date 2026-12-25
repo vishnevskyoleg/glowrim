@@ -1,0 +1,114 @@
+// Settings file: reading, writing, old and later formats, wrong values, cut files.
+#include "core/settings.hpp"
+#include "tests/support/test.hpp"
+#include <clocale>
+#include <cmath>
+#include <limits>
+
+using namespace glow;
+static std::string with(const char* field) {
+    return std::string("{\"app\":\"Glowrim\",\"format\":1,")+field+"}";
+}
+
+static void defaults() {
+    const Settings s; // as in Settings.swift
+    CHECK(s.model == Model::Spruce && s.mode == Mode::Twinkle && s.brightness == .85);
+    CHECK(s.thickness == Thickness::Medium && s.speed == Speed::Normal && s.edges == EdgeAll);
+    CHECK(s.backdrop == Backdrop::Dark && s.hideInFullScreen && s.enabled && !s.autostart);
+    CHECK(validate(s) == s);
+    Settings mine;
+    mine.model = Model::Fir; mine.enabled = false; mine.hiddenUntil = 5; mine.autostart = true;
+    Settings expected;
+    expected.autostart = expected.welcomed = true;
+    CHECK(resetSettings(mine) == expected);
+}
+
+static void roundTrip() {
+    Settings s;
+    CHECK(parse(serialize(s)).ok && parse(serialize(s)).settings == s);
+    s.model = Model::SnowSilver; s.mode = Mode::Festive; s.thickness = Thickness::Lush; s.speed = Speed::Slow;
+    s.edges = EdgeTop|EdgeLeft; s.allDisplays = false; s.backdrop = Backdrop::Light; s.dimAtCursor = false;
+    s.hideInFullScreen = false; s.language = Language::English; s.autostart = true; s.hotkey = {8|4,'L'};
+    s.enabled = false; s.hiddenUntil = 1798750800; s.welcomed = true;
+    for (int p = 30; p <= 100; ++p) {
+        s.brightness = p/100.;
+        const auto back = parse(serialize(s));
+        CHECK(back.ok && !back.newer && back.settings == s);
+    }
+    for (int m = 0; m <= int(Model::SpruceCluster); ++m) for (Mode mode : orderedModes) {
+        s.model = Model(m); s.mode = mode;
+        CHECK(parse(serialize(s)).settings == s);
+    }
+    s.hotkey.key = 0;
+    CHECK(parse(serialize(s)).settings == s);
+}
+
+static void broken() {
+    const std::string good = serialize({});
+    const auto end = good.find_last_of('}');
+    for (std::size_t n = 0; n <= end; ++n) CHECK(!parse(std::string_view(good).substr(0,n)).ok);
+    CHECK(!parse(std::string(good.size(),'\0')).ok); // what a power cut can leave behind
+    CHECK(!parse(good+"x").ok && !parse(good+good).ok);
+    CHECK(!parse("[]").ok && !parse("hello").ok && !parse("{}").ok);
+    CHECK(!parse("{\"app\":\"Other\",\"format\":1}").ok);
+    CHECK(!parse(with("\"mode\":}")).ok && !parse(with("\"mode\":-")).ok && !parse(with("\"mode\":1.")).ok);
+    CHECK(!parse(with("\"x\":\"open")).ok && !parse(with("\"x\":tru")).ok);
+    CHECK(!parse(std::string(100000,'[')).ok);
+    CHECK(!parse(with(("\"x\":"+std::string(1000,'[')).c_str())).ok);
+    CHECK(!parse(with(("\"x\":\""+std::string(maxSettingsSize,'a')+"\"").c_str())).ok);
+    // Any single damaged byte: no crash, and the result is always in range.
+    for (std::size_t i = 0; i < good.size(); ++i) for (int c = 0; c < 256; ++c) {
+        std::string bad = good;
+        bad[i] = char(c);
+        const auto r = parse(bad);
+        CHECK(validate(r.settings) == r.settings);
+        if (!r.ok) CHECK(r.settings == Settings{});
+    }
+}
+
+static void wrongValues() {
+    const Settings d;
+    for (const char* field : {"\"model\":99","\"model\":-1","\"model\":\"spruce\"","\"mode\":7","\"mode\":9",
+            "\"mode\":3.5","\"mode\":null","\"brightness\":0","\"brightness\":7","\"brightness\":1e999",
+            "\"brightness\":\"max\"","\"thickness\":3","\"speed\":-2","\"edges\":0","\"edges\":16",
+            "\"backdrop\":1e30","\"language\":5","\"enabled\":0","\"autostart\":\"yes\"","\"hiddenUntil\":-5",
+            "\"hiddenUntil\":1e300","\"hotkeyKey\":27","\"hotkeyModifiers\":4","\"hotkeyModifiers\":0"}) {
+        const auto r = parse(with(field));
+        CHECK(r.ok);
+        if (r.settings != d) { std::fprintf(stderr,"wrong value kept: %s\n",field); ++failures; }
+    }
+    // One wrong value does not spoil the others.
+    const auto r = parse(with("\"mode\":99,\"model\":1,\"speed\":2"));
+    CHECK(r.settings.mode == d.mode && r.settings.model == Model::Cedar && r.settings.speed == Speed::Fast);
+    Settings s;
+    s.brightness = std::numeric_limits<double>::quiet_NaN();
+    s.model = Model(-7); s.mode = Mode(7); s.edges = 32; s.hotkey = {4,'A'};
+    CHECK(validate(s) == d);
+}
+
+static void otherVersions() {
+    // No format number: an older file. Known values are used.
+    auto r = parse("{\"app\":\"Glowrim\",\"mode\":0}");
+    CHECK(r.ok && !r.newer && r.settings.mode == Mode::Steady);
+    // A later version: unknown fields are skipped, the caller is told.
+    r = parse("{\"app\":\"Glowrim\",\"format\":2,\"sign\":{\"kind\":[1,{\"a\":\"}\\\"\"}],\"b\":{}},\"mode\":2,\"list\":[]}");
+    CHECK(r.ok && r.newer && r.settings.mode == Mode::Chase);
+    // Notepad: byte order mark and CRLF.
+    r = parse("\xEF\xBB\xBF{\r\n\t\"app\" : \"Glowrim\" ,\r\n \"brightness\" : 5e-1 }\r\n");
+    CHECK(r.ok && r.settings.brightness == .5);
+}
+
+static void hotkeys() {
+    CHECK(usable({}) && usable({1|2,'G'}) && usable({0,0}) && usable({2,0x70}) && usable({8,'5'}));
+    CHECK(!usable({0,'G'}) && !usable({4,'G'}) && !usable({0,0x70}) && !usable({2,0x7B}));
+    CHECK(!usable({2,0x1B}) && !usable({16|2,'G'}) && !usable({2,9999}));
+}
+
+int main() {
+    for (const char* name : {"C","ru_RU.UTF-8","Russian_Russia.1251"}) { // the decimal comma must not matter
+        if (!std::setlocale(LC_ALL,name)) continue;
+        roundTrip();
+    }
+    defaults(); broken(); wrongValues(); otherVersions(); hotkeys();
+    return DONE("settings text, wrong values, cut files, other versions, shortcuts");
+}

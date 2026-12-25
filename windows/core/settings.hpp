@@ -28,8 +28,16 @@ struct Settings {
     bool operator==(const Settings&) const = default;
 };
 
+inline constexpr std::size_t maxSettingsSize = 64*1024;
+
+// A shortcut that does not take plain typing away from other programs. Key 0 (off) is fine.
+bool usable(const Hotkey& h);
+
 // Puts every field back into its allowed range.
 Settings validate(Settings s);
+
+// "Reset settings": everything goes back to defaults. Autostart stays, the first start window does not return.
+Settings resetSettings(const Settings& current);
 
 struct ParseResult { Settings settings; bool ok = false, newer = false; };
 std::string serialize(const Settings& s);
