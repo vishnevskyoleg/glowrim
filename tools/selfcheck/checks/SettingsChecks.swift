@@ -171,8 +171,8 @@ private func placementChecks() {
         let label = v.subviews.compactMap { $0 as? NSTextField }.first!
         Check.ok("длинная причина помещается в строку меню", label.frame.width >= label.intrinsicContentSize.width - 1)
     }
-    Check.ok("значок в Dock: нет значка в меню", AppDelegate.needsDockIcon(chosen: false, menuIconVisible: false, settingsOpen: false))
-    Check.ok("значок в Dock: в меню виден, окна закрыты", !AppDelegate.needsDockIcon(chosen: false, menuIconVisible: true, settingsOpen: false))
+    Check.ok("значок в Dock: нет значка в меню", AppDelegate.needsDockIcon(chosen: false, menuIconVisible: false, windowOpen: false))
+    Check.ok("значок в Dock: в меню виден, окна закрыты", !AppDelegate.needsDockIcon(chosen: false, menuIconVisible: true, windowOpen: false))
 }
 
 /// Каждая русская строка интерфейса есть в английском словаре, «ё» нет. Исходники читаются из текущей папки.
@@ -245,5 +245,6 @@ private func wordChecks() {
         if tab == .garland { Check.equal("выбранные вид и режим названы", chosen.count, 2) }
     }
     GarlandStatus.shared.settingsTab = .garland
+    schemeChecks(app, w)
     w.close()
 }
