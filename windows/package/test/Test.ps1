@@ -555,6 +555,14 @@ function Get-BuildFolder {
     return $tmp
 }
 
+# Сразу после сборки файлы бывают заняты, например антивирусом. Одной попытки мало.
+function Remove-Build {
+    for ($n = 0; $n -lt 40 -and (Test-Path -LiteralPath $build); $n++) {
+        if ($n) { Start-Sleep -Milliseconds 250 }
+        try { Remove-Item -LiteralPath $build -Recurse -Force } catch { }
+    }
+}
+
 # ---------- порядок ----------
 
 if ($CheckFiles) {
@@ -640,7 +648,7 @@ try {
             if (-not [GlowrimTest.Harness]::Cleanup(60) -and $run.stop) { $run.stop += '. Предупреждение Windows осталось открытым, выбери в нем «Не выполнять»' }
         } catch { }
     }
-    if ($build) { try { Remove-Item -LiteralPath $build -Recurse -Force } catch { } }
+    if ($build) { Remove-Build }
     try {
         New-Report
         $sum = Get-Summary

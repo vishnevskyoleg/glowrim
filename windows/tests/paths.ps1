@@ -70,11 +70,12 @@ foreach ($name in $Folders) {
     $text = $out.Result + $err.Result
     $report = @(Get-ChildItem -LiteralPath (Join-Path $dir 'Result') -Filter 'Glowrim-report-*.html' -ErrorAction SilentlyContinue)
     $ok = $report.Count -eq 1 -and $(if ($Full) { $p.ExitCode -in 0, 4 } else { $p.ExitCode -eq 2 -and $pressed -contains 'Отменить' -and $text -match 'Человек отменил тест' })
+    if (Test-Path -LiteralPath (Join-Path $dir 'Result/tmp')) { $ok = $false; $text += ' осталась папка Result/tmp' }
     if (-not $ok) { $bad++ }
     "$(if ($ok) { 'OK' } else { 'ОШИБКА' }) «$name»: код $($p.ExitCode), нажато: $($pressed -join ', ')"
     if ($Full -or -not $ok) { $text.Trim() }
 }
 $left = @([IO.Path]::GetTempPath(), $env:ProgramData | ForEach-Object { [IO.Directory]::GetDirectories($_, 'GlowrimTest-*') })
-if ($left.Count) { $bad++; "ОШИБКА: осталось временных папок $($left.Count)" }
+if ($left.Count) { $bad++; "ОШИБКА: осталось временных папок $($left.Count)"; Get-ChildItem -LiteralPath $left -Recurse -Force | ForEach-Object { $_.Name } }
 if ($bad) { "Папок с ошибкой: $bad"; exit 1 }
 exit 0
