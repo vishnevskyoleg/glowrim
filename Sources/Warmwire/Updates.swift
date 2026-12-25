@@ -131,6 +131,8 @@ enum Updates {
         if open != nil {
             a.addButton(withTitle: button)
             a.addButton(withTitle: L("Не сейчас"))
+        } else {
+            a.addButton(withTitle: "OK")
         }
         return (a, open)
     }
