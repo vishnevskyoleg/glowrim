@@ -4,6 +4,9 @@
 #include <stdexcept>
 
 namespace glow {
+namespace {
+constexpr UINT_PTR saveTimer = timer::App, retryTimer = timer::App+1, lateTimer = timer::App+2;
+}
 double seconds() {
     static const double period = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1./double(f.QuadPart); }();
     LARGE_INTEGER now;
@@ -68,7 +71,7 @@ void App::change(const Settings& wanted) {
     if (next == old) return;
     settings_ = next;
     if (next.autostart != old.autostart && !store_.setAutostart(next.autostart)) settings_.autostart = old.autostart;
-    SetTimer(window_,timer::App,400,nullptr); // a slider sends many changes, one write is enough
+    SetTimer(window_,saveTimer,400,nullptr); // a slider sends many changes, one write is enough
     rebuild(false);
     decideAgain();
     const double t = seconds();
@@ -77,7 +80,7 @@ void App::change(const Settings& wanted) {
     wake();
 }
 
-void App::command(Command c) {
+void App::command(Command c, LPARAM number) {
     Settings s = settings_;
     auto on = [&] { s.enabled = true; s.hiddenUntil = 0; };
     const std::int64_t now = std::time(nullptr);
@@ -90,6 +93,12 @@ void App::command(Command c) {
     case Command::Hide: s.enabled = false; break;
     case Command::Show: on(); break;
     case Command::Toggle: if (s.enabled && s.hiddenUntil <= now) s.enabled = false; else on(); break;
+    case Command::SetModel: s.model = Model(number); break;
+    case Command::SetMode: s.mode = Mode(number); break;
+    case Command::Freeze:
+        if (number) frozen_ = seconds(); else frozen_.reset();
+        wake();
+        return;
     case Command::PauseHour: s.enabled = true; s.hiddenUntil = now+3600; break;
     case Command::PauseMorning: {
         TIME_ZONE_INFORMATION zone{};
@@ -123,7 +132,13 @@ LRESULT App::status(Status s) const {
     return -1;
 }
 
-void App::rebuild(bool force) {
+// A display may vanish or memory may run out in the middle of a change. The old garland stays, then try again.
+void App::rebuild(bool force) noexcept {
+    try { build(force); KillTimer(window_,retryTimer); }
+    catch (...) { ++skipped_; SetTimer(window_,retryTimer,2000,nullptr); }
+}
+
+void App::build(bool force) {
     const auto screens = chooseScreens(displays_->read(),settings_.allDisplays);
     const Look next = look();
     std::vector<ScreenSpec> before;
@@ -131,14 +146,17 @@ void App::rebuild(bool force) {
     const ScreenChange diff = compare(before,screens);
     if (diff.add.empty() && diff.remove.empty() && before.size() == garlands_.size()) return;
     std::vector<std::unique_ptr<Garland>> fresh(screens.size());
-    for (auto [from,to] : diff.keep) fresh[std::size_t(to)] = std::move(garlands_[std::size_t(from)]);
     // New windows appear before the old ones go, so a change of model does not blink.
     for (int i : diff.add)
         fresh[std::size_t(i)] = std::make_unique<Garland>(instance_,window_,screens[std::size_t(i)],next,style(),art_);
+    // Nothing below throws: until here garlands_ is whole.
+    for (auto [from,to] : diff.keep) fresh[std::size_t(to)] = std::move(garlands_[std::size_t(from)]);
     const bool blink = !garlands_.empty();
     auto old = std::exchange(garlands_,std::move(fresh));
     built_ = next;
+    instant_ = blink;
     decideAgain();
+    instant_ = false;
     if (blink) tick();
 }
 
@@ -152,7 +170,7 @@ void App::decideAgain() {
     decision_ = next;
     for (std::size_t i = 0; i < garlands_.size(); ++i) {
         if (styled) garlands_[i]->setStyle(style(),t);
-        garlands_[i]->show(next.visible[i],t);
+        garlands_[i]->show(next.visible[i],t,instant_);
         if (first_ && next.visible[i]) garlands_[i]->ignite(t);
     }
     if (!garlands_.empty()) first_ = false;
@@ -164,6 +182,9 @@ void App::schedule(double after) {
     LARGE_INTEGER due;
     due.QuadPart = -std::max<LONGLONG>(1,LONGLONG(after*1e7));
     ticking_ = SetWaitableTimer(timer_,&due,0,nullptr,nullptr,FALSE) != 0;
+    // An open menu or a dragged window runs its own loop and does not see timer_.
+    // This one fires only when the frame is late, so usually never.
+    SetTimer(window_,lateTimer,UINT(std::max(0.,after)*1000)+30,nullptr);
 }
 void App::wake() {
     if (!ticking_) { next_ = seconds(); schedule(0); }
@@ -173,32 +194,35 @@ void App::tick() {
     const double t = seconds();
     POINT cursor{};
     const bool dim = settings_.dimAtCursor && GetCursorPos(&cursor);
-    bool good = true, idle = true, hoverable = false;
+    bool good = true, idle = true, hoverable = false, fading = false;
     for (auto& g : garlands_) {
-        good = g->frame(t,settings_.brightness,dim ? &cursor : nullptr) && good;
+        good = g->frame(t,frozen_.value_or(t),settings_.brightness,dim ? &cursor : nullptr) && good;
+        fading = fading || g->fading(t);
         idle = idle && g->idle(t);
         hoverable = hoverable || (dim && g->wanted());
     }
     // Windows may refuse a frame while the session or a display changes. Draw again a bit later.
     good ? ++frames_ : ++skipped_;
     failures_ = good ? 0 : failures_+1;
-    const double step = 1./framesPerSecond(style());
+    const double step = fading ? 1./30 : 1./framesPerSecond(style()); // a fade of 0.25 s needs more steps
     if (!good) { schedule(std::min(2.,.1*failures_)); return; }
-    if (idle && !hoverable) { CancelWaitableTimer(timer_); ticking_ = false; return; }
+    if (idle && !hoverable) { CancelWaitableTimer(timer_); KillTimer(window_,lateTimer); ticking_ = false; return; }
     next_ = std::max(next_+step,t+step/4); // keeps the rhythm, never tries to catch up
     schedule(next_-seconds());
 }
 
 LRESULT App::message(UINT m, WPARAM w, LPARAM l) {
     switch (m) {
-    case msg::Control: command(Command(w)); return 1;
+    case msg::Control: command(Command(w),l); return 1;
     case msg::Query: return status(Status(w));
     case msg::Displays: rebuild(false); wake(); return 0;
     case msg::Visibility: decideAgain(); return 0;
     case WM_CLOSE: PostQuitMessage(0); return 0;
     case WM_ENDSESSION: if (w) store_.save(settings_); return 0;
     case WM_TIMER:
-        if (w == timer::App) { KillTimer(window_,timer::App); store_.save(settings_); return 0; }
+        if (w == saveTimer) { KillTimer(window_,saveTimer); store_.save(settings_); return 0; }
+        if (w == retryTimer) { rebuild(false); return 0; }
+        if (w == lateTimer) { tick(); return 0; }
         break;
     case WM_SETTINGCHANGE:
         if (settings_.backdrop == Backdrop::Auto && built_ && *built_ != look()) rebuild(false);
