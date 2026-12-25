@@ -227,10 +227,14 @@ private func wordChecks() {
     Check.equal("место вставки есть в обоих языках", Loc.en.filter { $0.key.contains("%@") != $0.value.contains("%@") }.map(\.key), [])
 }
 
+/// Контроллер подписан на питание Mac и, как в программе, живет до выхода.
+@MainActor private var keptAlive: AppDelegate?
+
 /// Настоящее окно настроек, созданное, но не показанное: размер, поведение и доступность.
 @MainActor private func windowChecks() {
     let app = AppDelegate()
     app.garland = GarlandController(settings: app.settings)
+    keptAlive = app
     let w = app.makeSettingsWindow()
     Check.ok("окно не показано", !w.isVisible)
     Check.ok("окно приходит на текущий рабочий стол", w.collectionBehavior.contains(.moveToActiveSpace))

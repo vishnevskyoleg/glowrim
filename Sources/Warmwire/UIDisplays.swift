@@ -63,10 +63,10 @@ struct DisplaysTab: View {
                 ForEach(rows) { r in
                     if choice {
                         Toggle(isOn: Binding(get: { r.on }, set: { settings.setDisplay(r.id, on: $0, among: all) })) {
-                            Text(r.title); Text(r.detail)
+                            Text(r.title); Text(r.detail).foregroundStyle(Brand.quiet)
                         }
                     } else {
-                        LabeledContent { EmptyView() } label: { Text(r.title); Text(r.detail) }
+                        LabeledContent { EmptyView() } label: { Text(r.title); Text(r.detail).foregroundStyle(Brand.quiet) }
                     }
                 }
             } header: {
@@ -79,11 +79,11 @@ struct DisplaysTab: View {
                     ForEach(SignStyle.allCases) { Text($0.title).tag($0) }
                 } label: {
                     Text(L("Надпись"))
-                    if let c = signCaption(all) { Text(c) }
+                    if let c = signCaption(all) { Text(c).foregroundStyle(Brand.quiet) }
                 }
                 Toggle(isOn: $settings.notchLights) {
                     Text(L("Огни по контуру выреза камеры"))
-                    if !all.contains(where: \.hasNotch) { Text(L("У подключенных экранов нет выреза")) }
+                    if !all.contains(where: \.hasNotch) { Text(L("У подключенных экранов нет выреза")).foregroundStyle(Brand.quiet) }
                 }
                 .disabled(!all.contains(where: \.hasNotch))
             }

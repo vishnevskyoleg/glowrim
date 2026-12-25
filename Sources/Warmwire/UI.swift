@@ -297,11 +297,11 @@ struct BehaviorTab: View {
                 Toggle(L("Прятать в полноэкранных приложениях"), isOn: $settings.autoHideFullScreen)
                 Toggle(isOn: $settings.hideOnCalls) {
                     Text(L("Прятать, когда впереди Zoom, Teams или FaceTime"))
-                    Text(L("Звонки в браузере не распознаются"))
+                    Text(L("Звонки в браузере не распознаются")).foregroundStyle(Brand.quiet)
                 }
                 Toggle(isOn: $settings.calmWhileTyping) {
                     Text(L("Потише, пока печатаю"))
-                    Text(L("Через 3 секунды набора включается «Дыхание», после паузы в 10 секунд возвращается ваш режим"))
+                    Text(L("Через 3 секунды набора включается «Дыхание», после паузы в 10 секунд возвращается ваш режим")).foregroundStyle(Brand.quiet)
                 }
             }
             Section(L("Запуск и значки")) {
@@ -313,7 +313,7 @@ struct BehaviorTab: View {
                 Toggle(L("Значок в строке меню"), isOn: $settings.menuBarIcon)
                 Toggle(isOn: Binding(get: { settings.dockIcon || !settings.menuBarIcon }, set: { settings.dockIcon = $0 })) {
                     Text(L("Значок в Dock"))
-                    if let c = dockCaption { Text(c) }
+                    if let c = dockCaption { Text(c).foregroundStyle(Brand.quiet) }
                 }
                 .disabled(!settings.menuBarIcon)
             }
