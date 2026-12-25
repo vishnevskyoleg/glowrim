@@ -226,7 +226,7 @@ function New-Report {
     if ($run.stop) { $h += '<p><b>Тест закончился раньше.</b> ' + (Esc $run.stop) + '</p>' }
     $open = @($checks | Where-Object { $_.status -eq $FAIL }) + @($checks | Where-Object { $_.status -eq $NONE })
     if ($open.Count -and -not $run.stop) { $h += '<ul>' + (@($open | ForEach-Object { '<li>' + (Esc $_.title) + ': ' + $_.status + '</li>' }) -join '') + '</ul>' }
-    $h += '<p class="quiet">Перешли этот файл Олегу. В нем есть сведения о Windows, процессоре, видеокарте и экранах. Имени пользователя, путей и списка программ нет.</p>'
+    $h += '<p class="quiet">Если хочешь помочь, прикрепи отчет к issue на GitHub: https://github.com/vishnevskyoleg/glowrim/issues. Issue видят все. В отчете есть версия Windows, процессор, память, видеокарта с драйвером, экраны, тип питания, состояние Defender и Smart App Control, права администратора, время теста, снимки окна теста и твой комментарий. Имени пользователя, имени компьютера, путей и списка программ нет.</p>'
 
     $group = ''
     foreach ($c in $checks) {
@@ -665,7 +665,7 @@ try {
     if ($opened) {
         $answer = ''
         try {
-            [GlowrimTest.Harness]::Finish('Тест закончен', "Перешли Олегу файл $reportName из папки Result. Сам он никуда не отправлен.", [string[]]@('Показать файл', 'Закрыть'), $(if ($Agent) { 60 } else { 600 }), [ref]$answer)
+            [GlowrimTest.Harness]::Finish('Тест закончен', "Отчет $reportName лежит в папке Result и никуда не отправлен. Если хочешь помочь, прикрепи его к issue на GitHub. Внутри сведения о компьютере и снимки окна теста, issue видят все.", [string[]]@('Показать файл', 'Закрыть'), $(if ($Agent) { 60 } else { 600 }), [ref]$answer)
             if ($answer -eq 'Показать файл') { Start-Process explorer.exe -ArgumentList ('/select,"' + (Join-Path $result $reportName) + '"') }
         } catch { }
         [GlowrimTest.Harness]::Close()
