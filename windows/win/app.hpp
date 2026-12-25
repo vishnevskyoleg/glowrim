@@ -35,6 +35,7 @@ private:
     LRESULT status(Status s) const;
     Look look() const;
     LightStyle style() const;
+    double lightTime() const;
     void restyle();
     void rebuild(bool force) noexcept;  // displays or look changed
     void build(bool force);
@@ -64,6 +65,7 @@ private:
     bool ticking_ = false, first_ = true, instant_ = false;
     int failures_ = 0;
     double next_ = 0;
+    bool slow_ = false;             // the next frame is steadyStep away
     std::optional<double> frozen_; // light time stopped by a test
     DWORD frames_ = 0, skipped_ = 0;
 };

@@ -10,6 +10,8 @@ struct LightStyle {
     bool reduceMotion = false;   // Windows animations are off: constant light, no frames
     bool operator==(const LightStyle&) const = default;
 };
+// The steady light drifts by 6% in 5 to 9 seconds: in this time by less than 3 levels of 255.
+inline constexpr double steadyStep = .3;
 constexpr int framesPerSecond(const LightStyle& s) { return s.eco ? 10 : 15; }
 
 class LightEngine {
@@ -29,6 +31,8 @@ public:
     static void restartClock();
     // True when frames after t stay the same: the timer can stop.
     bool still(double t) const;
+    // The steady light with no change going on: a frame every steadyStep is enough.
+    bool settled() const;
 private:
     struct State;
     std::shared_ptr<State> state_;

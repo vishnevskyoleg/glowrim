@@ -61,8 +61,9 @@ public static class Tray {
         List<Item> list = new List<Item>();
         for (uint i = 0; i < GetMenuItemCount(m); i++) {
             StringBuilder s = new StringBuilder(200); GetMenuStringW(m, i, s, 200, 0x400);
+            // A submenu (0x10) has its number of lines in the high byte: eight of them look like a separator.
             uint f = GetMenuState(m, i, 0x400); Box b; GetMenuItemRect(IntPtr.Zero, m, i, out b);
-            list.Add(new Item { Text = s.ToString().Split('\t')[0], Checked = (f & 8) != 0, Line = (f & 0x800) != 0, X = (b.L + b.R) / 2, Y = (b.T + b.B) / 2 });
+            list.Add(new Item { Text = s.ToString().Split('\t')[0], Checked = (f & 0x18) == 8, Line = (f & 0x810) == 0x800, X = (b.L + b.R) / 2, Y = (b.T + b.B) / 2 });
         }
         return list.ToArray();
     }

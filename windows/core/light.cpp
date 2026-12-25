@@ -350,12 +350,15 @@ bool LightEngine::still(double) const {
     return !s.fresh && (s.dark() || (s.style.reduceMotion && s.from.empty() && !s.igniting && !s.off));
 }
 
+bool LightEngine::settled() const {
+    const State& s = *state_;
+    return s.style.mode == Mode::Steady && !s.fresh && s.from.empty() && !s.igniting && !s.off;
+}
+
 void LightEngine::frame(double now) {
     State& s = *state_;
     if (!s.joined) s.join(false, now);
-    // The steady light drifts by 6% in seconds. Five steps a second look the same and cost a third.
-    const bool settled = s.style.mode == Mode::Steady && !s.fresh && s.from.empty() && !s.igniting && !s.off;
-    if (settled && now >= s.last && now - s.last < .19) return;
+    if (settled() && now >= s.last && now - s.last < steadyStep - .01) return;
     s.last = now;
     if (s.igniting && now - *s.igniting > igniteTotal) s.igniting.reset();
     if (!s.from.empty() && now - s.changed >= blend) s.from.clear();

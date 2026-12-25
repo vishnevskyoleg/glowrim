@@ -234,8 +234,13 @@ try {
         "$($seen.Count) stops: $($seen -join ' ')"
     }
     Step 'Every value goes to the file' {
+        # A repaint after the previous change may put the old line back before the program hears of the new one, so look and repeat.
         $pick = { param($number, $line) $c = Find-Control $w $number
-                  [void](Send $c 0x14E $line); [void][Ui]::PostMessageW($w, 0x111, [IntPtr](0x10000 + $number), $c); Start-Sleep -Milliseconds 150 }  # CB_SETCURSEL, CBN_SELCHANGE
+                  for ($try = 0; $try -lt 5; $try++) {
+                      [void](Send $c 0x14E $line); [void][Ui]::PostMessageW($w, 0x111, [IntPtr](0x10000 + $number), $c); Start-Sleep -Milliseconds 400
+                      if ((Send $c 0x147) -eq $line) { return }
+                  }
+                  throw "list $number does not keep line $line" }  # CB_SETCURSEL, CBN_SELCHANGE, CB_GETCURSEL
         Click $w $id.Tab
         $slider = Find-Control $w $id.Brightness
         [void](Send $slider 0x405 1 64); [void][Ui]::PostMessageW($w, 0x114, [IntPtr]4, $slider)   # TBM_SETPOS

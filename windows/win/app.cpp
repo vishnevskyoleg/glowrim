@@ -75,8 +75,10 @@ void App::change(const Settings& wanted) {
     updated();
     wake();
 }
+// In a frozen frame the clock of the light stands, so a new mode has to begin with its change already over.
+double App::lightTime() const { return frozen_ ? *frozen_-1 : seconds(); }
 void App::restyle() {
-    const double t = seconds();
+    const double t = lightTime();
     for (auto& g : garlands_) g->setStyle(style(),t);
 }
 void App::preview(std::optional<Model> model, std::optional<Mode> mode) {
@@ -185,7 +187,7 @@ void App::decideAgain() {
     const bool changed = next != decision_;
     decision_ = next;
     for (std::size_t i = 0; i < garlands_.size(); ++i) {
-        if (styled) garlands_[i]->setStyle(style(),t);
+        if (styled) garlands_[i]->setStyle(style(),lightTime());
         // Before show: a garland that appears is already in its place, one that goes out stays where it is.
         if (next.visible[i]) garlands_[i]->slide(i < next.topUp.size() && next.topUp[i],t,instant_ || next.reduceMotion);
         const bool turn = next.visible[i] != garlands_[i]->wanted(), wave = wave_ && turn && !next.reduceMotion;
@@ -207,24 +209,26 @@ void App::schedule(double after) {
     SetTimer(window_,lateTimer,UINT(std::max(0.,after)*1000)+30,nullptr);
 }
 void App::wake() {
-    if (!ticking_) { next_ = seconds(); schedule(0); }
+    if (!ticking_ || slow_) { slow_ = false; next_ = seconds(); schedule(0); } // a slow frame is too far away to wait for
 }
 
 void App::tick() {
     const double t = seconds();
     POINT cursor{};
     const bool dim = settings_.dimAtCursor && GetCursorPos(&cursor);
-    bool good = true, idle = true, hoverable = false, fading = false;
+    bool good = true, idle = true, hoverable = false, fading = false, settled = true;
     for (auto& g : garlands_) {
         good = g->frame(t,frozen_.value_or(t),settings_.brightness,dim ? &cursor : nullptr) && good;
         fading = fading || g->fading(t);
         idle = idle && g->idle(t);
+        settled = settled && g->settled();
         hoverable = hoverable || (dim && g->wanted());
     }
     // Windows may refuse a frame while the session or a display changes. Draw again a bit later.
     good ? ++frames_ : ++skipped_;
     failures_ = good ? 0 : failures_+1;
-    const double step = fading ? 1./30 : 1./framesPerSecond(style()); // a fade of 0.25 s needs more steps
+    slow_ = settled && !hoverable && !fading;
+    const double step = fading ? 1./30 : slow_ ? steadyStep : 1./framesPerSecond(style()); // a fade of 0.25 s needs more steps
     if (!good) { schedule(std::min(2.,.1*failures_)); return; }
     if (idle && !hoverable) { CancelWaitableTimer(timer_); KillTimer(window_,lateTimer); ticking_ = false; return; }
     next_ = std::max(next_+step,t+step/4); // keeps the rhythm, never tries to catch up

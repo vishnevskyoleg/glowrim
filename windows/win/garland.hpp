@@ -19,6 +19,7 @@ public:
     // Needs no more frames until something changes.
     bool idle(double t) const;
     bool fading(double t) const { return !fade_.done(t) || (wanted() && !up_.done(t)); }
+    bool settled() const { return light_.settled(); }
     bool wanted() const { return wanted_; }
     bool atEdge(POINT cursor) const;
     const ScreenSpec& screen() const { return screen_; }

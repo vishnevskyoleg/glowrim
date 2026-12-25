@@ -525,7 +525,11 @@ LRESULT UiWindow::handle(UINT m, WPARAM w, LPARAM l) {
         const auto header = reinterpret_cast<const NMHDR*>(l);
         if (header->code == NM_CUSTOMDRAW && item(header->hwndFrom)) return draw(*reinterpret_cast<const NMCUSTOMDRAW*>(l));
         if (header->code == BCN_HOTITEMCHANGE) if (const Item* i = item(header->hwndFrom); i && (i->kind == Kind::Card || i->kind == Kind::Tile))
-            hover(i->id,(reinterpret_cast<const NMBCHOTITEM*>(l)->dwFlags & HICF_ENTERING) && !i->on);
+        {
+            // The next card says "entered" before the last one says "left": only the current one may end the preview.
+            const bool entered = reinterpret_cast<const NMBCHOTITEM*>(l)->dwFlags & HICF_ENTERING;
+            if (entered || hover_ == i->id) hover(i->id,entered && !i->on);
+        }
         break;
     }
     case WM_TIMER:

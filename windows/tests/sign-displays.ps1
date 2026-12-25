@@ -173,10 +173,14 @@ try {
             $p = New-Object GlowrimTest.Win+Drawing_Point; $p.X = $s.X + $s.W / 2; $p.Y = $s.Y + $s.H * 2 / 3
             if ([GlowrimTest.Win]::WindowFromPoint($p) -ne $form.Handle) { throw 'a click does not reach the window below' }
             $picture = Shot "sign-$($case[0])" (New-Object Drawing.Rectangle ($s.X - 100), $work.Y, ($s.W + 200), ($s.Y + $s.H + 60 - $work.Y))
-            # One row through the letters, under the branch, over the plain window.
-            $lit = 0; for ($x = 0; $x -lt $picture.Width; $x += 2) { $c = $picture.GetPixel($x, $s.Y + $s.H * 2 / 3 - $work.Y); if ([Math]::Abs($c.R - 105) + [Math]::Abs($c.B - 105) -gt 40) { $lit++ } }
+            # Columns with a letter in them, below the edge of the plain window. Script letters are thin and of different height.
+            $low1 = [Math]::Max($s.Y + [int]($s.H * .3), $low.Y + 2) - $work.Y; $low2 = $s.Y + [int]($s.H * .9) - $work.Y
+            $lit = 0
+            for ($x = 100; $x -lt $picture.Width - 100; $x += 2) { for ($y = $low1; $y -lt $low2; $y += 2) {
+                $c = $picture.GetPixel($x, $y); if ([Math]::Abs($c.R - 105) + [Math]::Abs($c.B - 105) -gt 40) { $lit++; break }
+            } }
             $picture.Dispose()
-            if ($lit -lt 20) { throw "letters are not seen, $lit points" }
+            if ($lit -lt 40) { throw "letters are not seen, $lit columns" }
             '{0} x {1}, {2:P0} of the width' -f $s.W, $s.H, $part
         }
     }
@@ -202,7 +206,7 @@ try {
     }
     if ($script:parts.Count) {
         Step 'A display goes away and comes back: no windows are left behind' {
-            Set-Garland @{ sign = 1 }; $full = @(Windows-Now); $handles = @(On-Display $script:parts[0].Bounds | ForEach-Object { $_.Handle })
+            Set-Garland @{ sign = 1 }; $full = @(Windows-Now); $handles = @((On-Display $script:parts[0].Bounds) | ForEach-Object { $_.Handle })
             foreach ($round in 1..5) {
                 foreach ($n in 2, 1, 3) {
                     [void](Send 0x801F $n); if (-not (Wait-Count $n)) { throw "garlands $(Ask 8), not $n" }; Wait-Pumping 700
@@ -212,7 +216,7 @@ try {
                     if ((Ask 3) -ne $now.Count) { throw "windows $($now.Count), Glowrim counts $(Ask 3)" }
                 }
             }
-            $end = @(Windows-Now); $same = @(On-Display $script:parts[0].Bounds | Where-Object { $handles -contains $_.Handle }).Count
+            $end = @(Windows-Now); $same = @((On-Display $script:parts[0].Bounds) | Where-Object { $handles -contains $_.Handle }).Count
             if ($end.Count -ne $full.Count) { throw "windows $($end.Count), at first $($full.Count)" }
             if ($same -ne $handles.Count) { throw "the display that stayed was built again, the same windows $same of $($handles.Count)" }
             "15 changes, windows $($end.Count), the first display kept its $same"

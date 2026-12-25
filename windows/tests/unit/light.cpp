@@ -80,6 +80,14 @@ void transitions() {
     e.setStyle({Mode::Wave,Speed::Normal,true},1);
     e.frame(1);
     CHECK(e.lamps()[7] == v);
+    // The steady light needs few frames, but not while it changes.
+    LightEngine calm(l,{Mode::Twinkle});
+    calm.frame(1);
+    calm.setStyle({Mode::Steady},1.1);
+    calm.frame(1.2);
+    CHECK(!calm.settled());
+    for (double t = 1.3; t < 2; t += .1) calm.frame(t);
+    CHECK(calm.settled());
     CHECK(framesPerSecond({}) == 15 && framesPerSecond({Mode::Wave,Speed::Normal,true}) == 10);
 }
 

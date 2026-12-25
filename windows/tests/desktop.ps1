@@ -113,7 +113,7 @@ function Test-Load4k {
     $cores = [Environment]::ProcessorCount; $code = [Desk]::SetMode(3840, 2160); Start-Sleep -Seconds 3
     try {
         $m = $H::Screens()[0]
-        Step 'Экран 4K' { Need ($code -eq 0 -and $m.Width -eq 3840) "код $code, $($m.Width)x$($m.Height)"; "$($m.Width)x$($m.Height), $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()), потоков $cores" }
+        Step 'Экран 4K' { if ($code -eq -2) { return "- у сервера нет режима 3840x2160, замеры ниже сделаны на $($m.Width)x$($m.Height)" }; Need ($code -eq 0 -and $m.Width -eq 3840) "код $code, $($m.Width)x$($m.Height)"; "$($m.Width)x$($m.Height), $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()), потоков $cores" }
         $H::MoveTo(0); $H::Say('Измеряю нагрузку', '4K')
         for ($n = 0; $n -lt 6; $n++) {
             foreach ($speed in @(1, 'Мерцание'), @(2, 'Мерцание, быстро')) {

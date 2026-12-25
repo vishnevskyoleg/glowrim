@@ -107,8 +107,8 @@ jobs:
 
   # The archive for a person with a PC, by the same steps an agent takes from AGENT.md.
   package:
-    needs: installer
-    if: ${{ !cancelled() }}
+    needs: [build, installer]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
