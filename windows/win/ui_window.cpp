@@ -29,6 +29,12 @@ std::wstring caption(const Item& item) {
     for (std::size_t i = 0; (i = s.find(L'&',i)) != s.npos; i += 2) s.insert(i,1,L'&');
     return s;
 }
+// Windows 10 1703 and later. The import library of llvm-mingw does not have it.
+HTHEME buttonTheme(HWND window, UINT dpi) {
+    using Open = HTHEME (WINAPI*)(HWND,LPCWSTR,UINT);
+    static const auto open = reinterpret_cast<Open>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"uxtheme.dll"),"OpenThemeDataForDpi")));
+    return open ? open(window,VSCLASS_BUTTON,dpi) : OpenThemeData(window,VSCLASS_BUTTON);
+}
 void setText(HWND window, const std::wstring& text) {
     std::wstring now(std::size_t(GetWindowTextLengthW(window))+1,L'\0');
     now.resize(std::size_t(GetWindowTextW(window,now.data(),int(now.size()))));
@@ -370,7 +376,7 @@ LRESULT UiWindow::draw(const NMCUSTOMDRAW& d) {
     } else {
         const int size = px(16), left = px(4), top = (h-size)/2;
         RECT mark{left,top,left+size,top+size};
-        if (const HTHEME t = OpenThemeDataForDpi(d.hdr.hwndFrom,VSCLASS_BUTTON,UINT(std::lround(96*scale_)))) {
+        if (const HTHEME t = buttonTheme(d.hdr.hwndFrom,UINT(std::lround(96*scale_)))) {
             const int state = (on ? CBS_CHECKEDNORMAL : CBS_UNCHECKEDNORMAL)+(pressed ? 2 : hot ? 1 : 0);
             DrawThemeBackground(t,dc,BP_CHECKBOX,state,&mark,nullptr);
             CloseThemeData(t);

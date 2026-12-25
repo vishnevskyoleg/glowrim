@@ -29,11 +29,6 @@ std::string clock(std::int64_t unix) {
     GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT,TIME_NOSECONDS,&local,nullptr,out,ARRAYSIZE(out));
     return narrow(out);
 }
-int utcOffset() {
-    TIME_ZONE_INFORMATION zone{};
-    const DWORD kind = GetTimeZoneInformation(&zone);
-    return -int(zone.Bias+(kind == TIME_ZONE_ID_DAYLIGHT ? zone.DaylightBias : kind == TIME_ZONE_ID_STANDARD ? zone.StandardBias : 0))*60;
-}
 // The number from the properties of this EXE.
 std::string version() {
     const HRSRC found = FindResourceW(nullptr,MAKEINTRESOURCEW(1),MAKEINTRESOURCEW(16)); // RT_VERSION
@@ -203,7 +198,7 @@ void Ui::State::menu(POINT at) {
     if (registered) toggle += "\t"+keyName(asked);
     m.add(UINT(hidden ? Command::Show : Command::Hide),toggle);
     m.add(UINT(Command::PauseHour),until(Text::HideHour,now+3600));
-    m.add(UINT(Command::PauseMorning),until(Text::HideMorning,nextMorning(now,utcOffset())));
+    m.add(UINT(Command::PauseMorning),until(Text::HideMorning,nextMorning(now)));
     m.line();
     const UINT dpi = GetDpiForSystem();
     for (const ModelInfo& info : models()) {
