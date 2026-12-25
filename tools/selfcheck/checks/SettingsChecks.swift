@@ -9,7 +9,6 @@ import SwiftUI
     previewChecks()
     keyChecks()
     menuChecks()
-    windowChecks()
     wordChecks()
 }
 
@@ -201,7 +200,8 @@ private func wordChecks() {
 @MainActor private var keptAlive: AppDelegate?
 
 /// Настоящее окно настроек, созданное, но не показанное: размер, поведение и доступность.
-@MainActor private func windowChecks() {
+/// Отдельный запуск (-window YES): SwiftUI нужна видеокарта, без нее процесс падает и уносит остальные проверки.
+@MainActor func windowChecks() {
     let app = AppDelegate()
     app.garland = GarlandController(settings: app.settings)
     keptAlive = app

@@ -3,8 +3,9 @@ import AppKit
 // Быстрые проверки логики без окон: tools/selfcheck/fast.sh
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.prohibited)
-    supportChecks()
-    let parts: [(String, () -> Void)] = [("мониторы", { displayChecks() }), ("раскладка", { layoutChecks() }), ("видимость", { visibilityChecks() }),
+    let window = UserDefaults.standard.bool(forKey: "window")
+    if !window { supportChecks() }
+    let parts: [(String, () -> Void)] = window ? [("окно настроек", { windowChecks() })] : [("мониторы", { displayChecks() }), ("раскладка", { layoutChecks() }), ("видимость", { visibilityChecks() }),
                                          ("свет", { lightChecks() }), ("скорость", { perfChecks() }), ("настройки", { settingsChecks() }),
                                          ("установка", { installChecks() })]
     for (name, run) in parts {

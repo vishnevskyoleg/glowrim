@@ -9,6 +9,8 @@ struct Monitor: Equatable {
     /// Часть экрана без строки меню и Dock.
     var visible: CGRect
     var name = ""
+    /// Оценка длины Dock на этом экране; nil — неизвестна.
+    var dockLength: CGFloat?
     var menuHeight: CGFloat { visible.minY - frame.minY }
 }
 
@@ -53,7 +55,7 @@ enum PanelRules {
             // остается больше угловой детали и еще 60 pt; без оценки длины Dock требование не снимаем.
             let dockBelow = f.maxY - m.visible.maxY > 8
             let corner = own.filter { abs($0.width - $0.height) < 1 }.map(\.width).max() ?? 0
-            let free = (f.width - (dockLength ?? 0)) / 2 - 9
+            let free = (f.width - (m.dockLength ?? dockLength ?? 0)) / 2 - 9
             if !dockBelow || free > corner + 60, !wide.contains(where: { abs($0.maxY - f.maxY) < 2 }) { out.append("\(label): нет нижней полосы") }
         }
         return out

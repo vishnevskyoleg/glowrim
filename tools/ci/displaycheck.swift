@@ -70,6 +70,44 @@ final class Virtual {
     }
 }
 
+/// Экран глазами кода программы (switchcheck --probe). Свежий процесс, потому что NSScreen в этой программе после полного экрана
+/// на macOS 26 отдает прежние границы Dock.
+struct Seen: Equatable {
+    var frame: CGRect, visible: CGRect
+    var scale: Double, color: String
+    var dockSide: Int, dockLength: Double
+    var bottom: [[Double]]
+    var text: String {
+        let parts = bottom.map { "\(Int($0[0]))–\(Int($0[1]))" }
+        return "рамка \(PanelRules.text(frame)), видимая область \(PanelRules.text(visible)), масштаб \(scale), \(color), Dock: сторона \(dockSide), длина \(Int(dockLength)), низ \(parts)"
+    }
+}
+var seen: [UInt32: Seen] = [:]
+@discardableResult func look() -> [UInt32: Seen] {
+    let out = shell(switchCheck, ["--probe", "-migratedFromWarmwire", "YES"])
+    guard let line = out.split(separator: "\n").first(where: { $0.hasPrefix("PROBE ") }),
+          let list = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8)) as? [[String: Any]] else {
+        print("    экраны глазами программы не прочитаны: \(out.suffix(300))"); seen = [:]; return seen
+    }
+    func rect(_ v: Any?) -> CGRect { let a = v as? [Double] ?? []; return a.count == 4 ? CGRect(x: a[0], y: a[1], width: a[2], height: a[3]) : .null }
+    seen = [:]
+    for d in list {
+        seen[UInt32(d["id"] as? Int ?? 0)] = Seen(frame: rect(d["frame"]), visible: rect(d["visible"]), scale: d["scale"] as? Double ?? 0,
+                                                  color: d["color"] as? String ?? "", dockSide: d["dockSide"] as? Int ?? -9,
+                                                  dockLength: d["dockLength"] as? Double ?? 0, bottom: d["bottom"] as? [[Double]] ?? [])
+    }
+    return seen
+}
+/// Мониторы для правил: Dock и строка меню такие, какими их видит программа.
+func judged() -> [Monitor] {
+    monitors().map { m in
+        guard let s = seen[m.id], PanelRules.near(s.frame, m.frame) else { return m }
+        var m = m
+        m.visible = s.visible; m.dockLength = CGFloat(s.dockLength)
+        return m
+    }
+}
+
 /// Подключенные виртуальные мониторы по номеру. Монитор живет, пока на него есть ссылка, поэтому она одна и только здесь.
 var plugged: [UInt32: Virtual] = [:]
 
@@ -135,6 +173,7 @@ func settingsEverywhere() {
     if started, !wait(90, until: { !p.isRunning }) { p.terminate() }
     let lines = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     print(lines.map { "    " + $0 }.joined(separator: "\n"))
+    for l in lines where l.contains("не проверено") { report("Экранов \(n)", .skipped, l.replacingOccurrences(of: "не проверено", with: "").trimmingCharacters(in: .whitespaces)) }
     let bad = lines.filter { $0.contains("СБОЙ") }.map { $0.trimmingCharacters(in: .whitespaces) }
     let done = lines.contains { $0.hasPrefix("ИТОГ") }
     report("Настройки действуют на всех экранах, \(n)", done && bad.isEmpty ? .ok : .bad,
@@ -167,8 +206,10 @@ func screensSettled() -> Bool {
 @discardableResult func expect(_ name: String, lit: Set<UInt32>? = nil, picture: Bool = true) -> Bool {
     if !wait(8, until: screensSettled) { print("    AppKit и CoreGraphics расходятся в списке экранов") }
     func want() -> Set<UInt32> { lit ?? Set(monitors().map(\.id)) }
-    func problems() -> [String] { PanelRules.problems(panels: panels().map(\.frame), monitors: monitors(), lit: want(), dockLength: dockLength) }
+    func problems() -> [String] { PanelRules.problems(panels: panels().map(\.frame), monitors: judged(), lit: want(), dockLength: dockLength) }
+    look()
     let start = Date()
+    var looked = Date()
     var numbers = Set<Int>(), since = Date(), first: Double?, changes = 0, broken: [String] = []
     while Date().timeIntervalSince(start) < 20 {
         broken = problems()
@@ -177,7 +218,10 @@ func screensSettled() -> Bool {
             if first == nil { first = Date().timeIntervalSince(start); numbers = now; since = Date() }
             else if now != numbers { changes += 1; numbers = now; since = Date() }
             if Date().timeIntervalSince(since) >= 2 { break }
-        } else { since = Date() }
+        } else {
+            since = Date()
+            if Date().timeIntervalSince(looked) > 3 { look(); looked = Date() }      // Dock мог сдвинуться уже после первого взгляда
+        }
         pump(0.1)
     }
     let ok = broken.isEmpty && Date().timeIntervalSince(since) >= 2
@@ -185,6 +229,7 @@ func screensSettled() -> Bool {
     else {
         report(name, .bad, broken.isEmpty ? "окна пересоздаются без остановки: \(changes)" : broken.joined(separator: "; "))
         print("    мониторы: \(monitors().map { "\($0.id) \(PanelRules.text($0.frame))" })\n    окна: \(panels().map { PanelRules.text($0.frame) })")
+        for (id, s) in seen { print("    программа видит \(id): \(s.text)") }
     }
     if picture || !ok { shot(ok ? String(format: "%02d", rows.count) : "СБОЙ-\(rows.count)") }
     return ok
@@ -192,7 +237,7 @@ func screensSettled() -> Bool {
 
 /// Окна одного экрана: по ним видно, что соседний монитор их не тронул.
 func numbers(on id: CGDirectDisplayID) -> Set<Int> {
-    let ms = monitors()
+    let ms = judged()
     return Set(panels().filter { PanelRules.owner(of: $0.frame, in: ms) == id }.map(\.number))
 }
 
@@ -225,17 +270,23 @@ print("сводка приложения:\n\(about)")
 guard launch() else { report("Запуск приложения", .bad, "окна гирлянды не появились за 20 с"); finish() }
 expect("Один экран после запуска")
 let home = panels().map(\.frame)
-let mainID = CGMainDisplayID(), mainFrame = CGDisplayBounds(CGMainDisplayID())
+let mainID = CGMainDisplayID()
+/// Машина GitHub меняет разрешение своего экрана, когда подключают второй.
+var mainFrame: CGRect { CGDisplayBounds(mainID) }
 
 fullScreen(on: mainID, "один экран")
 lockSignal()
 hotKey()
-displayScenarios()
+let second = displayScenarios()
 if monitors().count == 1 {
     expect("В конце снова один экран")
     report("Окна вернулись на прежние места", PanelRules.same(home, panels().map(\.frame)) ? .ok : .bad)
 }
 secondCopy()
+// Последним: на машине macos-15 GitHub оборвал задание как раз на видеоповторе, причина неизвестна
+if let second {
+    if quit(), launch() { mirror(second) } else { report("Видеоповтор", .bad, "приложение не перезапустилось") }
+}
 report("После выхода окон нет", quit() ? .ok : .bad)
 report("Гирлянда не забирает фокус у активной программы", .skipped, "проверяется вживую")
 report("Настоящая блокировка экрана, сон, кабель, вырез", .skipped, "у машины GitHub их нет, проверяется вживую")
@@ -271,18 +322,25 @@ func uuidOf(_ id: CGDirectDisplayID) -> String {
     CGDisplayCreateUUIDFromDisplayID(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? "нет"
 }
 
-func displayScenarios() {
-    guard let a = plug(1, "Test A", 1920, 1080) else {
+/// Возвращает второй экран, если он остался подключен.
+func displayScenarios() -> CGDirectDisplayID? {
+    let was = look()[mainID], kept = numbers(on: mainID)
+    guard let first = plug(3, "Test C", 1920, 1080) else {
         report("Виртуальные мониторы", .skipped, "машина их не создала, сценарии с несколькими экранами пропущены")
-        return
+        return nil
     }
-    let before = Set(home.map { $0.debugDescription }), kept = numbers(on: mainID)
     expect("Подключен второй экран")
-    // Dock стал шире или главный экран сменил размер: тогда пересборка первого экрана по делу
-    let sameFrames = Set(panels().filter { kept.contains($0.number) }.map { $0.frame.debugDescription }) == before
-    report("Первый экран при подключении не пересобран", kept.isSubset(of: numbers(on: mainID)) && !kept.isEmpty ? .ok : .bad, sameFrames ? "" : "рамки изменились")
+    let now = look()[mainID], name = "Первый экран при подключении не пересобран зря"
+    if !kept.isEmpty, kept.isSubset(of: numbers(on: mainID)) { report(name, .ok, "окна прежние") }
+    else if let was, let now, was != now { report(name, .ok, "пересобран по делу, экран изменился") }
+    else { report(name, .bad, "окна новые, а экран прежний") }
+    print("    было:  \(was?.text ?? "не прочитано")\n    стало: \(now?.text ?? "не прочитано")")
+    reconnect(first)
+    guard let a = plug(1, "Test A", 1920, 1080) else { report("Второй экран для остальных сценариев", .bad, "не создался"); return nil }
+    expect("Подключен другой второй экран")
     settingsEverywhere()
-    arrange(a); resize(a); mirror(a); threeScreens(a); burst(a); reconnect(a)
+    arrange(a); resize(a); threeScreens(a); burst(a)
+    return a
 }
 
 func arrange(_ a: CGDirectDisplayID) {
@@ -347,14 +405,16 @@ func burst(_ a: CGDirectDisplayID) {
 
 func reconnect(_ a: CGDirectDisplayID) {
     let uuid = uuidOf(a)
-    guard unplug(1) else { report("Отключение и повторное подключение", .skipped, "экран не исчез"); return }
+    guard unplug(3) else { report("Отключение и повторное подключение", .skipped, "экран не исчез"); return }
     expect("Второй экран отключен")
-    guard let again = plug(1, "Test A", 1920, 1080) else { report("Повторное подключение", .skipped, "экран не создался"); return }
+    guard let again = plug(3, "Test C", 1920, 1080) else { report("Повторное подключение", .skipped, "экран не создался"); return }
     let same = uuidOf(again) == uuid
     report("UUID экрана после переподключения", same ? .ok : .skipped, same ? "прежний" : "macOS выдала другой")
     expect("Тот же экран подключен снова")
     oldChoice(uuidOf(again))
-    if !unplug(1) { report("Отключение в конце", .skipped, "экран не исчез") }
+    guard unplug(3) else { report("Отключение в конце", .skipped, "экран не исчез"); return }
+    expect("Снова один экран после отключения")
+    report("Окна вернулись на прежние места после отключения", PanelRules.same(home, panels().map(\.frame)) ? .ok : .bad)
 }
 
 /// Настоящий полный экран macOS: гирлянда прячется только на этом экране, потом возвращается.
