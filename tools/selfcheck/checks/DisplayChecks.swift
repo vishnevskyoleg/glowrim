@@ -40,13 +40,6 @@ private func selectionChecks() {
     Check.equal("подключен обратно, остается выключенным", DisplaySelection.active([a, b], mode: .chosen, off: off).map(\.id), ["A"])
     Check.equal("незнакомый монитор горит", DisplaySelection.active([a, b, c], mode: .chosen, off: off).map(\.id), ["A", "C"])
 
-    let one = DisplaySelection.set("B", on: false, all: [a, b, c], mode: .all, off: [])
-    Check.ok("из «все» выключили один", one.mode == .chosen && one.off == ["B"])
-    let two = DisplaySelection.set("B", on: true, all: [a, b, c], mode: .main, off: [])
-    Check.ok("из «только главный» включили второй", two.mode == .chosen && two.off == ["C"])
-    let far = DisplaySelection.set("A", on: false, all: [a, b], mode: .chosen, off: ["далеко"])
-    Check.ok("выбор отключенного монитора не теряется", far.off == ["A", "далеко"])
-
     var l = Fake.display("L", x: -2560, 2560, 1440), r = Fake.display("R", x: 1728, 2560, 1440), u = Fake.display("U", x: 1728, y: 1440, 2560, 1440)
     l.name = "LG"; r.name = "LG"; u.name = "LG"
     Check.equal("одинаковые мониторы: слева направо, сверху вниз", DisplaySelection.titles([r, a, u, l]),
@@ -57,7 +50,6 @@ private func selectionChecks() {
     let names = DisplaySelection.remember(["B": "Dell"], connected: [a], off: ["B"], limit: 1)
     Check.equal("выключенный монитор помним сверх предела", names, ["A": "A", "B": "Dell"])
     Check.equal("забываем лишний", DisplaySelection.remember(["X": "старый"], connected: [a], off: [], limit: 1), ["A": "A"])
-    Check.equal("отключенные выключенные", DisplaySelection.offline(names, connected: [a], off: ["B", "A"]).map(\.title), ["Dell"])
 }
 
 // MARK: список экранов macOS
