@@ -1,26 +1,63 @@
-# Glowrim for Windows, early beta
+# Glowrim for Windows, beta
 
-A spruce branch with warm bulbs in the top left corner of the main display. Clicks go through it. The app for Mac is a finished product; this is the first step of the Windows version.
+A photoreal garland along the edges of every display on Windows 11. Clicks, drags and scrolling go through it to the window underneath. [По-русски](#по-русски)
 
-**Not tested on a real Windows 11 PC yet.** The parts that need no person are built and tested by [GitHub Actions](../.github/workflows/windows.yml) on Windows Server.
+**Not tested on an ordinary Windows 11 PC yet.** [GitHub Actions](../.github/workflows/windows.yml) builds and tests it on Windows Server with a virtual display.
 
 ## What it does
 
-- One branch, 512 × 224 physical pixels, always on top.
-- Clicks, drags and scrolling go to the window underneath. The branch never takes focus.
-- Steady or twinkling light, 15 frames a second by design. No drawing while hidden.
-- A tray icon with Steady, Twinkle, Hide and Exit. Windows 11 may keep it under the arrow next to the clock.
-- No network, no settings file, no administrator rights, no autostart.
+- Six garlands and eight light modes from the Mac app. Three sizes, three speeds, brightness, a choice of edges.
+- Every display, or only the main one, at the scale set in Windows.
+- Hides on the display where an app is full screen. Dims near the pointer.
+- A tray icon next to the clock: garland, light mode, hide for an hour or until morning, settings, exit. Windows 11 may keep the icon under the arrow.
+- **Ctrl+Alt+G** hides and shows the lights. You can change it or turn it off.
+- English and Russian.
+- Start at sign-in is off until you turn it on in Settings.
+- It never goes online and needs no administrator rights. The releases page opens in your browser only when you choose it.
 
-## What is missing
+Not in the Windows version: lights around a camera notch, the caption, recording mode, and the calmer light during calls and typing. Windows 10 and Windows on Arm are not supported.
 
-- The full garland around the screen, the other five models and all the light modes of the Mac app.
-- Other displays, scaling with the Windows display scale, hiding in full-screen apps.
-- Settings, autostart, an installer, updates and a digital signature.
+## Install
+
+You need 64-bit Windows 11 on an Intel or AMD processor. Pick one of the two files:
+
+- `Glowrim-0.2.0-Setup.exe` installs Glowrim for your account and adds it to the Start menu. No administrator password.
+- `Glowrim-0.2.0-Portable.zip` runs without installation: unpack it into a folder of its own, then start `Glowrim.exe`. Don't start it from inside the ZIP.
+
+**Windows will probably warn you.** Glowrim has no digital signature, so SmartScreen may say "Windows protected your PC". Check that the file came from [this repository](https://github.com/vishnevskyoleg/glowrim/releases) and that its SHA-256 matches the release page:
+
+```powershell
+Get-FileHash .\Glowrim-0.2.0-Setup.exe
+```
+
+If it matches, you can choose More info, then Run anyway. If it doesn't, delete the file. If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
+
+## Update
+
+Run the new installer over the old version. It closes Glowrim, replaces the program and keeps your settings and the start at sign-in. For the ZIP: choose Exit in the tray menu, then replace the files in the folder.
+
+## Go back to an earlier version
+
+1. Choose Exit in the tray menu.
+2. Run the installer of the earlier version over the new one, or unpack its ZIP over the files in your folder.
+3. Your settings stay. If the earlier version doesn't know a new setting, it ignores it, and the newer file is kept next to it as `settings.newer-1.json`.
+
+Betas 0.1.x were ZIP only and kept no settings. To return to one, remove 0.2.0 and unpack the old ZIP into a new folder.
+
+## Remove
+
+- Installed: Windows Settings › Apps › Installed apps › Glowrim › Uninstall. Glowrim closes, and its files, shortcut and start at sign-in are removed. You choose whether to delete the settings.
+- ZIP: turn off start at sign-in in Settings, choose Exit in the tray menu, delete the folder. The settings are in `%LOCALAPPDATA%\Glowrim`.
 
 ## Command line
 
-`Glowrim.exe --steady`, `--twinkle`, `--hide`, `--show`, `--exit`. The command goes to the running copy. Exit codes: 0 done, 1 failed to start, 3 not running, 4 no answer, 5 unknown option.
+`Glowrim.exe --steady`, `--twinkle`, `--hide`, `--show`, `--settings`, `--exit`. The command goes to the running copy. Without a command a second copy opens the settings of the first. Exit codes: 0 done, 1 failed to start, 3 not running, 4 no answer, 5 unknown option.
+
+The installer takes the usual [Inno Setup options](https://jrsoftware.org/ishelp/topic_setupcmdline.htm), for example `/VERYSILENT /DIR="D:\Glowrim"`. A silent removal keeps the settings unless you add `/DELETESETTINGS`:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Glowrim\unins000.exe" /VERYSILENT /DELETESETTINGS
+```
 
 ## Build
 
@@ -32,10 +69,30 @@ cmake --build windows/build/msvc --config Release
 ctest --test-dir windows/build/msvc -C Release --output-on-failure
 ```
 
-The app appears in `windows/build/msvc/Release/Glowrim.exe`. The images come from the Mac app in `Sources/Warmwire/Resources` and are built into the EXE.
+The images come from the Mac app in `Sources/Warmwire/Resources` and are built into the EXE. For the installer and the ZIP add [Inno Setup 6.7](https://jrsoftware.org/isdl.php) and PowerShell 7:
 
-`package/` holds a guided test for a Windows 11 PC, in Russian. `tests/` holds the automatic checks.
+```powershell
+./windows/installer/build.ps1 -Exe windows/build/msvc/Release/Glowrim.exe -Icon windows/build/msvc/Glowrim.ico -Out windows/build/release
+```
+
+The script signs the files only when `GLOWRIM_SIGN_PFX` (a `.pfx` file in Base64) and `GLOWRIM_SIGN_PASSWORD` are set. `installer/test.ps1` installs, updates and removes Glowrim for real, so run it only on a test machine.
+
+[CONTRACT.md](CONTRACT.md) explains the code. `package/` holds a guided test for a Windows 11 PC, in Russian. `tests/` holds the automatic checks.
 
 ## License
 
-Everything in `windows/` is under the [PolyForm Noncommercial License 1.0.0](LICENSE), in every version starting with 0.1.2. See [NOTICE](NOTICE), the [artwork license](package/license/LICENSE-ART.md), [commercial use](package/license/COMMERCIAL.md) and [name rules](package/license/TRADEMARKS.md).
+Source available, free for noncommercial use. Everything in `windows/` is under the [PolyForm Noncommercial License 1.0.0](LICENSE), in every version starting with 0.1.2. See [NOTICE](NOTICE), the [artwork license](package/license/LICENSE-ART.md), [commercial use](package/license/COMMERCIAL.md) and [name rules](package/license/TRADEMARKS.md).
+
+## По-русски
+
+Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. На обычном ПК с Windows 11 программу еще не проверяли, только на Windows Server в GitHub Actions.
+
+**Установка.** Скачайте `Glowrim-0.2.0-Setup.exe`, пароль администратора не нужен. Или распакуйте `Glowrim-0.2.0-Portable.zip` в отдельную папку и запустите `Glowrim.exe`.
+
+**Предупреждение Windows.** Цифровой подписи у программы нет, SmartScreen может написать «Система Windows защитила ваш компьютер». Скачивайте только [отсюда](https://github.com/vishnevskyoleg/glowrim/releases) и сверьте SHA-256 командой `Get-FileHash` с суммой на странице выпуска. Сумма совпала: можно нажать «Подробнее» и «Выполнить в любом случае». Не совпала: удалите файл. Если программу блокирует «Интеллектуальное управление приложениями» или антивирус, защиту не отключайте.
+
+**Обновление.** Запустите новый установщик поверх старой версии. Настройки и автозапуск сохранятся.
+
+**Откат.** Нажмите «Выход» в меню у часов и запустите установщик прошлой версии поверх новой. Настройки останутся, незнакомые прошлая версия пропустит. Беты 0.1.x были только в ZIP: удалите 0.2.0 и распакуйте старый архив в новую папку.
+
+**Удаление.** «Параметры › Приложения › Установленные приложения › Glowrim › Удалить». Программа закроется сама, автозапуск уберется, про настройки будет вопрос. Для ZIP: выключите автозапуск в настройках, нажмите «Выход» и удалите папку.
