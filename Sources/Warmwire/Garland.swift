@@ -91,6 +91,13 @@ final class ScreenGarland {
             return c
         }
         let glowC = container(), wideC = container(), contactC = container(), bodyC = container()
+        // у углов ветки, тени и отсвет обрываются под угловой деталью
+        let clip = CGRect(x: max(st.clipFrom, 0), y: 0, width: min(st.clipTo, length) - max(st.clipFrom, 0), height: Dc)
+        for c in [glowC, wideC, contactC, bodyC] {
+            c.masksToBounds = true
+            c.bounds = clip
+            c.anchorPoint = CGPoint(x: (length / 2 - clip.minX) / clip.width, y: 0.5)
+        }
         // тень: смещение вниз и чуть вправо на экране → в координаты полосы
         func toStrip(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
             // экран: y вверх; полоса: y вниз (flipped) и повернута на angle
@@ -102,9 +109,8 @@ final class ScreenGarland {
         curBases = []; curLights = []
         let u0 = units.count
         for seg in st.segments {
-            layoutSegment(from: seg.from, to: seg.to, endAtStart: seg.endAtStart, endAtEnd: seg.endAtEnd, ov: ov, overlapPt: layout.overlap,
-                          body: bodyC, glow: glowC, wide: wideC, contact: contactC,
-                          contactOff: contactOff, wideOff: wideOff, sOffset: sOffset, scale: scale, shadowRange: (st.shadowFrom, st.shadowTo))
+            layoutSegment(seg, strip: st, body: bodyC, glow: glowC, wide: wideC, contact: contactC,
+                          contactOff: contactOff, wideOff: wideOff, scale: scale)
         }
         contactC.opacity = light ? 0.45 : 0.40
         wideC.opacity = light ? 0.20 : 0.24
@@ -113,6 +119,7 @@ final class ScreenGarland {
         // Тени и хвоя по-прежнему одна картинка на панель; анимируются огни и 4–8 корзин отсвета.
         let glowImg = renderAlone(root: root, keep: glowC, size: frame.size)
         flatten(root: root, size: frame.size, scale: scale, statics: [glowC, wideC, contactC])
+        bodyC.masksToBounds = false      // хвоя уже запечена, живым слоям огней обрезка не нужна
         if let glowImg {
             let alongX = angle == 0 || angle == .pi
             func axis(_ s: CGFloat) -> CGFloat {      // позиция огня вдоль панели (x или y панели)
@@ -178,10 +185,9 @@ final class ScreenGarland {
         }
 
         // --- огни по контуру выреза камеры (опция): U-образная нить вдоль кромки выреза, над строкой меню
-        if settings.notchLights, hostsSign, let l = display.notchLeft, let r = display.notchRight,
-           r.minX - l.maxX > 40 {
+        if settings.notchLights, hostsSign, let notch = GarlandLayout.notchSpan(display) {
             let nh = display.safeTop
-            let nx0 = l.maxX, nx1 = r.minX
+            let nx0 = notch.lowerBound, nx1 = notch.upperBound
             let pad: CGFloat = 26
             let frame = NSRect(x: f.minX + nx0 - pad, y: f.maxY - nh - pad, width: nx1 - nx0 + 2 * pad, height: nh + pad)
             let p = GarlandPanel(frame: frame, level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1))
@@ -190,21 +196,9 @@ final class ScreenGarland {
             root.contentsScale = scale
             let lights = CALayer(); lights.frame = root.bounds; lights.allowsGroupOpacity = false
             root.addSublayer(lights)
-            // путь в координатах панели (y вверх): вниз по левой кромке, по низу, вверх по правой; 5 pt от кромки
-            let off: CGFloat = 5, rad: CGFloat = 10
-            let xl = pad - off, xr = frame.width - pad + off, yb = pad - off, yt = frame.height
-            let len = (yt - yb) * 2 + (xr - xl)
-            let step: CGFloat = 13
-            let n = max(6, Int(len / step))
+            let rad: CGFloat = 10
             let (coreImg, emberImg) = NotchArt.images(scale: scale)
-            for i in 0..<n {
-                let d = (CGFloat(i) + 0.5) * len / CGFloat(n)
-                var pt: CGPoint
-                if d < yt - yb { pt = CGPoint(x: xl, y: yt - d) }
-                else if d < yt - yb + (xr - xl) { pt = CGPoint(x: xl + (d - (yt - yb)), y: yb) }
-                else { pt = CGPoint(x: xr, y: yb + (d - (yt - yb) - (xr - xl))) }
-                // скругление нижних углов выреза
-                if pt.y < yb + rad && (pt.x < xl + rad || pt.x > xr - rad) { pt.y = max(pt.y, yb + 2) }
+            for (i, pt) in GarlandLayout.notchLamps(width: nx1 - nx0, height: nh, pad: pad).enumerated() {
                 let e = CALayer(); e.frame = CGRect(x: pt.x - rad, y: pt.y - rad, width: rad * 2, height: rad * 2)
                 e.contents = emberImg; e.contentsScale = scale; e.allowsGroupOpacity = false
                 let c = CALayer(); c.frame = CGRect(x: rad - 2.2, y: rad - 2.2, width: 4.4, height: 4.4)
@@ -244,7 +238,10 @@ final class ScreenGarland {
                 let u0 = units.count
                 placePiece(corner, rect: rect, flipX: false, body: bodyC, glow: glowC, wide: wideC, contact: contactC,
                            contactOff: toLocal(1.0, -2.5), wideOff: toLocal(2.5, -7.0), scale: scale,
-                           sFor: { x, y in sBase + (x > y ? x : -y) })
+                           sFor: { x, y in
+                               let s = sBase + (x > y ? x : -y)
+                               return s < 0 ? s + perimeter : s      // левый верхний угол: левое плечо — конец круга
+                           })
                 contactC.opacity = light ? 0.45 : 0.40
                 wideC.opacity = light ? 0.20 : 0.24
                 glowC.opacity = light ? 0.4 : 1.0
@@ -266,56 +263,35 @@ final class ScreenGarland {
         }
     }
 
-    /// Укладка участков на отрезке [a, b] полосы: без зеркала, случайный порядок и сдвиг начала,
-    /// внахлест 0,55 F (следующий участок лежит сверху, край — по ломаной между ветками).
-    private func layoutSegment(from a: CGFloat, to b: CGFloat, endAtStart: Bool, endAtEnd: Bool, ov: CGFloat, overlapPt: CGFloat,
+    /// Участки одного отрезка. Порядок, нахлест и повтор решает GarlandLayout.weave, здесь только слои.
+    private func layoutSegment(_ seg: GarlandLayout.Segment, strip st: GarlandLayout.Strip,
                                body: CALayer, glow: CALayer, wide: CALayer, contact: CALayer,
-                               contactOff: CGPoint, wideOff: CGPoint, sOffset: CGFloat, scale: CGFloat, shadowRange: (CGFloat, CGFloat)) {
-        let strips = pieces.strips
-        guard !strips.isEmpty else { return }
-        let endP = pieces.end
-        let endW = CGFloat(endP?.info.width ?? 0) * k
-        let segBody = body
-        // у Dock участки не должны вылезать за естественный конец ветки: последний сдвигаем назад
-        let hi = endAtEnd ? b - endW * 0.35 : 1e9
-        func shadowOK(_ r: CGRect) -> Bool { r.midX > shadowRange.0 && r.midX < shadowRange.1 }
-        var x = endAtStart ? a + endW - overlapPt : a - CGFloat(rng.next()) * CGFloat(strips[0].info.width) * k * 0.5
-        let limit = endAtEnd ? b - endW + overlapPt : b
-        var prev = -1
-        while x < limit {
-            var i = Int(rng.next() * Double(strips.count)) % strips.count
-            if strips.count > 1 && i == prev { i = (i + 1) % strips.count }
-            prev = i
-            let p = strips[i]
-            let w = CGFloat(p.info.width) * k
-            if x + w > hi { x = hi - w }
-            let sy = CGFloat(0.96 + rng.next() * 0.06)               // легкая волна по толщине
-            let rect = CGRect(x: x, y: ov * 0, width: w, height: F * sy)
-            placePiece(p, rect: rect, flipX: false, body: segBody, glow: glow, wide: wide, contact: contact,
-                       contactOff: contactOff, wideOff: wideOff, scale: scale, sFor: { px, _ in sOffset + px }, shadow: shadowOK(rect),
-                       gate: true)
-            if x + w >= hi { break }
-            x += w - overlapPt
-        }
-        if let e = endP {
-            if endAtEnd {
-                placePiece(e, rect: CGRect(x: b - endW, y: 0, width: endW, height: F), flipX: false, body: body, glow: glow,
-                           wide: wide, contact: contact, contactOff: contactOff, wideOff: wideOff, scale: scale,
-                           sFor: { px, _ in sOffset + px })
+                               contactOff: CGPoint, wideOff: CGPoint, scale: CGFloat) {
+        let items: [(piece: Piece, rect: CGRect, at: GarlandLayout.Placement)] =
+            GarlandLayout.weave(seg, metrics: pieces.metrics, k: k, thickness: F, random: { rng.next() }).compactMap { it in
+                guard let p = it.piece.map({ pieces.strips[$0] }) ?? pieces.end else { return nil }
+                return (p, CGRect(x: it.x, y: 0, width: it.width, height: it.height), it)
             }
-            if endAtStart {
-                // зеркальная копия конца — единственное место, где зеркало допустимо
-                placePiece(e, rect: CGRect(x: a, y: 0, width: endW, height: F), flipX: true, body: body, glow: glow,
-                           wide: wide, contact: contact, contactOff: contactOff, wideOff: wideOff, scale: scale,
-                           sFor: { px, _ in sOffset + px }, below: true)
-            }
+        for (n, it) in items.enumerated() where it.rect.maxX > st.clipFrom && it.rect.minX < st.clipTo {
+            let above = items[(n + 1)...].filter { $0.rect.minX < it.rect.maxX }
+            placePiece(it.piece, rect: it.rect, flipX: it.at.flip, body: body, glow: glow, wide: wide, contact: contact,
+                       contactOff: contactOff, wideOff: wideOff, scale: scale, sFor: { px, _ in st.sOffset + px },
+                       gate: it.at.thinned,
+                       lampHidden: { p in
+                           // под угловой деталью светит она сама; лампа под хвоей соседнего участка не видна
+                           p.x < st.lampsFrom || p.x > st.lampsTo || above.contains {
+                               let u = (p.x - $0.rect.minX) / $0.rect.width
+                               return $0.piece.covers($0.at.flip ? 1 - u : u, p.y / $0.rect.height)
+                           }
+                       })
         }
     }
 
     /// Одна деталь: тени, отсвет, база и свет. rect — в координатах контейнера (y вниз от внешней линии).
     private func placePiece(_ p: Piece, rect: CGRect, flipX: Bool, body: CALayer, glow: CALayer, wide: CALayer, contact: CALayer,
                             contactOff: CGPoint, wideOff: CGPoint, scale: CGFloat,
-                            sFor: (CGFloat, CGFloat) -> CGFloat, below: Bool = false, shadow: Bool = true, gate: Bool = false) {
+                            sFor: (CGFloat, CGFloat) -> CGFloat, gate: Bool = false,
+                            lampHidden: (CGPoint) -> Bool = { _ in false }) {
         let kx = rect.width / CGFloat(p.info.width), ky = rect.height / CGFloat(p.info.height)
         let tf = flipX ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         @discardableResult func layer(_ img: CGImage, pad: CGFloat, off: CGPoint, in g: CALayer) -> CALayer {
@@ -331,16 +307,14 @@ final class ScreenGarland {
             return l
         }
         layer(p.glow, pad: CGFloat(p.info.glowPad), off: .zero, in: glow)
-        if shadow {    // под угловыми деталями тень не дублируем
-            layer(p.shadowWide, pad: CGFloat(p.info.shadowPad), off: wideOff, in: wide)
-            layer(p.shadowContact, pad: CGFloat(p.info.shadowPad), off: contactOff, in: contact)
-        }
+        layer(p.shadowWide, pad: CGFloat(p.info.shadowPad), off: wideOff, in: wide)
+        layer(p.shadowContact, pad: CGFloat(p.info.shadowPad), off: contactOff, in: contact)
 
         let holder = CALayer()
         holder.bounds = CGRect(x: 0, y: 0, width: rect.width, height: rect.height)
         holder.position = CGPoint(x: rect.midX, y: rect.midY)
         holder.setAffineTransform(tf)
-        if below { body.insertSublayer(holder, at: 0) } else { body.addSublayer(holder) }
+        body.addSublayer(holder)
         let base = CALayer()
         base.frame = holder.bounds
         base.contents = p.base
@@ -355,6 +329,8 @@ final class ScreenGarland {
         for (i, sp) in p.info.sprites.enumerated() {
             // Повтор участков: на прямых участках ~8% ламп не горят, у каждого участка свой рисунок
             if gate && rng.next() < 0.08 { continue }
+            let lx = flipX ? rect.width - CGFloat(sp.x) * kx : CGFloat(sp.x) * kx
+            if lampHidden(CGPoint(x: rect.minX + lx, y: rect.minY + CGFloat(sp.y) * ky)) { continue }
             let r = sp.ember, rc = light ? sp.lcore : sp.core
             let off = (light ? sp.lcoreOff : sp.coreOff) ?? [0, 0]
             let fr = CGRect(x: CGFloat(sp.origin[0]) * kx, y: CGFloat(sp.origin[1]) * ky,
@@ -366,7 +342,6 @@ final class ScreenGarland {
             e.addSublayer(c)
             c.contents = light ? p.lightCores[i] : p.cores[i]; c.contentsGravity = .resize; c.contentsScale = scale
             embers.append(e); cores.append(c)
-            let lx = flipX ? rect.width - CGFloat(sp.x) * kx : CGFloat(sp.x) * kx
             units.append(LightUnit(core: c, ember: e, s: sFor(rect.minX + lx, rect.minY + CGFloat(sp.y) * ky),
                                    family: famBase + sp.family, j: rng.next(), g: Float(0.88 + rng.next() * 0.12),
                                    ch: (wireIndex + (flipX ? p.info.sprites.count - 1 - i : i)) % 4))
