@@ -99,8 +99,8 @@ struct VisibilityWatch::State {
         for (HWINEVENTHOOK h : list) UnhookWinEvent(h);
         list.clear();
     }
-    static void hook(std::vector<HWINEVENTHOOK>& list, DWORD first, DWORD last, DWORD thread = 0) {
-        if (HWINEVENTHOOK h = SetWinEventHook(first,last,nullptr,event,0,thread,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS))
+    static void hook(std::vector<HWINEVENTHOOK>& list, DWORD first, DWORD last, DWORD thread = 0, DWORD skip = WINEVENT_SKIPOWNPROCESS) {
+        if (HWINEVENTHOOK h = SetWinEventHook(first,last,nullptr,event,0,thread,WINEVENT_OUTOFCONTEXT|skip))
             list.push_back(h);
     }
     // Move and close events of every program would wake us at each mouse move. Only the window in
@@ -130,7 +130,8 @@ VisibilityWatch::VisibilityWatch(Host& host) : host_(host), state_(std::make_uni
     // After an update Windows may sign in, start the programs and lock the screen before we listen.
     s.locked = lockedNow();
     if (s.locked) SetTimer(s.window,Unlock,5000,nullptr);
-    State::hook(s.hooks,EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND);
+    // Our settings window over a call or a film counts too. The garland itself never comes to the front.
+    State::hook(s.hooks,EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND,0,0);
     State::hook(s.hooks,EVENT_SYSTEM_MOVESIZEEND,EVENT_SYSTEM_MOVESIZEEND);
     State::hook(s.hooks,EVENT_SYSTEM_MINIMIZESTART,EVENT_SYSTEM_MINIMIZEEND);
     State::hook(s.hooks,EVENT_OBJECT_CLOAKED,EVENT_OBJECT_UNCLOAKED);

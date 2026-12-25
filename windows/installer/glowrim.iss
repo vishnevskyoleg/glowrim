@@ -56,6 +56,11 @@ SignedUninstaller=yes
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
+; Setup says this on Windows 10 and on Windows for Arm. The usual text names neither.
+[Messages]
+en.WindowsVersionNotSupported=Glowrim needs 64-bit Windows 11 on an Intel or AMD processor.
+ru.WindowsVersionNotSupported=Для Glowrim нужна 64-битная Windows 11 на процессоре Intel или AMD.
+
 [CustomMessages]
 en.StillRunning=Glowrim is still running. Choose Exit in its menu next to the clock, then try again.
 ru.StillRunning=Glowrim еще работает. Выберите «Выход» в меню у часов и повторите.

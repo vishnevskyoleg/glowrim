@@ -1,5 +1,6 @@
 #include "win/calm.hpp"
 #include <ctime>
+#include <utility>
 
 namespace glow {
 bool callInFront(HWND front) {
@@ -34,6 +35,8 @@ void CalmWatch::updated() {
     const std::int64_t left = s.calmUntil-std::time(nullptr);
     if (left > 0) SetTimer(window,HourEnd,UINT(std::min<std::int64_t>(left,86400)*1000+200),nullptr);
     else KillTimer(window,HourEnd);
+    // The hour may end while the PC sleeps. This call then comes before the timer and stops it.
+    if (std::exchange(hour_,left > 0) && left <= 0) PostMessageW(window,msg::Calm,0,0);
     // Nobody sees the difference: no reason to wake up every second.
     const bool useful = s.calmWhileTyping && left <= 0 && s.mode != Mode::Breathe && !d.reduceMotion
         && std::ranges::find(d.visible,true) != d.visible.end();

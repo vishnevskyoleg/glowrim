@@ -13,7 +13,8 @@ struct Theme {
 };
 constexpr COLORREF colorref(unsigned rgb) { return RGB((rgb>>16)&255,(rgb>>8)&255,rgb&255); }
 Theme readTheme();
-// Dark popup menus and controls. Windows has no documented call for this, so a missing one is ignored.
+// Dark popup menus and controls. Once at the start and again when Windows changes the theme.
+// Windows has no documented call for this, so a missing one is ignored.
 void allowDarkMode();
 void themeWindow(HWND window, const Theme& theme);
 void themeControl(HWND control, Kind kind, const Theme& theme);

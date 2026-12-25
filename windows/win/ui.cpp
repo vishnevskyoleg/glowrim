@@ -311,6 +311,8 @@ bool Ui::message(UINT m, WPARAM w, LPARAM l, LRESULT& result) {
         state_->addIcon();
         return true;
     }
+    if (m == WM_SETTINGCHANGE && l && !lstrcmpW(reinterpret_cast<const wchar_t*>(l),L"ImmersiveColorSet"))
+        allowDarkMode(); // the menu keeps the old theme otherwise; the others need this message too
     if (m == WM_HOTKEY && (int(w) == state_->toggle.id || int(w) == state_->open.id)) {
         host_.command(int(w) == state_->toggle.id ? Command::Toggle : Command::Settings);
         return true;

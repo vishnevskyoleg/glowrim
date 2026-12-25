@@ -27,11 +27,29 @@ public static class Ui {
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
     [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p);
+    [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     public static string Place(IntPtr h) { Box b; GetWindowRect(h, out b); return b.L + " " + b.T + " " + b.R + " " + b.B; }
-    [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr p);
-    [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Contrast { public int Size, Flags; public IntPtr Scheme; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfoW(uint what, int n, ref Contrast c, uint how);
+    [DllImport("user32.dll")] static extern uint GetSysColor(int i);
+    public static bool IsContrast() { Contrast c = new Contrast(); c.Size = Marshal.SizeOf(typeof(Contrast)); return SystemParametersInfoW(0x42, c.Size, ref c, 0) && (c.Flags & 1) != 0; }
+    public static bool SetContrast(bool on) {
+        Contrast c = new Contrast(); c.Size = Marshal.SizeOf(typeof(Contrast));
+        if (!SystemParametersInfoW(0x42, c.Size, ref c, 0)) return false;
+        c.Flags = on ? c.Flags | 1 : c.Flags & ~1;
+        return SystemParametersInfoW(0x43, c.Size, ref c, 2);
+    }
+    // The window color of Windows and the color the program really drew, near the lower left corner.
+    public static string Backs(string file) {
+        uint c = GetSysColor(5);
+        using (Bitmap b = new Bitmap(file)) {
+            Color p = b.GetPixel(16, b.Height - 16);
+            return String.Format("{0:X2}{1:X2}{2:X2} {3:X2}{4:X2}{5:X2}", c & 255, (c >> 8) & 255, (c >> 16) & 255, p.R, p.G, p.B);
+        }
+    }
     [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
     public static void Key(byte k) { keybd_event(k, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 2, UIntPtr.Zero); }
     public static IntPtr Window(int pid) {
@@ -290,10 +308,20 @@ try {
     Step 'Opened 20 times: no leaks' {
         $open = { [void](Send $script:main 0x8002 6); $h = Get-Window; foreach ($p in 1, 2, 0) { Click $h ($id.Tab + $p) }; [void][Ui]::PostMessageW($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
                   if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'not closed' } }
+        # A window is out of sight a moment before its controls are gone, so count when the numbers stand still.
+        $count = {
+            $now = ''; $same = 0
+            for ($i = 0; $i -lt 40 -and $same -lt 4; $i++) {
+                Start-Sleep -Milliseconds 150
+                $was = $now; $now = "$([Ui]::GetGuiResources($script:glow.Handle, 0)) $([Ui]::GetGuiResources($script:glow.Handle, 1))"
+                if ($now -eq $was) { $same++ } else { $same = 0 }
+            }
+            [int[]]($now -split ' ')
+        }
         foreach ($i in 1..3) { & $open }
-        $gdi = [Ui]::GetGuiResources($script:glow.Handle, 0); $user = [Ui]::GetGuiResources($script:glow.Handle, 1)
+        $gdi, $user = & $count
         foreach ($i in 1..17) { & $open }
-        $gdi2 = [Ui]::GetGuiResources($script:glow.Handle, 0); $user2 = [Ui]::GetGuiResources($script:glow.Handle, 1)
+        $gdi2, $user2 = & $count
         if ($gdi2 -gt $gdi + 5 -or $user2 -gt $user + 5) { throw "GDI $gdi to $gdi2, USER $user to $user2" }
         "GDI $gdi to $gdi2, USER $user to $user2"
     }
@@ -353,6 +381,23 @@ try {
             Expect 0 2
             'the settings are open, the garland is lit'
         }
+    }
+    Stop-Glow
+    Step 'High contrast, switched while the window is open' {
+        if ([Ui]::IsContrast()) { throw 'it is on already' }
+        Start-Glow 2 $true @('--settings')
+        $h = Get-Window
+        try {
+            if (-not [Ui]::SetContrast($true) -or -not (Wait-For { [Ui]::IsContrast() } 8000)) { return 'NOT CHECKED: Windows did not switch' }
+            Start-Sleep -Seconds 3
+            foreach ($page in 0, 1, 2) {
+                Click $h ($id.Tab + $page)
+                Save-Picture $h "contrast-en-$($page + 1)" (@(@($id.Tab, ($id.Mode + 3), $id.CalmHour), @($id.FullScreen, $id.Autostart), @($id.Tab + 2))[$page])
+                $asked, $drawn = [Ui]::Backs((Join-Path $Out "contrast-en-$($page + 1).png")) -split ' '
+                if ($asked -ne $drawn) { throw "page $($page + 1): the background is $drawn, Windows asks for $asked" }
+            }
+            "three pages on the color of Windows, $asked"
+        } finally { [void][Ui]::SetContrast($false); [void](Wait-For { -not [Ui]::IsContrast() } 8000) }
     }
 } finally {
     Stop-Glow

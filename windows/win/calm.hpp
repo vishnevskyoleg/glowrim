@@ -23,6 +23,6 @@ private:
     enum : UINT_PTR { Look = timer::Settings, HourEnd };
     Host& host_;
     Typing typing_;
-    bool looking_ = false;
+    bool looking_ = false, hour_ = false;
 };
 }

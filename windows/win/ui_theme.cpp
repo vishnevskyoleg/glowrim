@@ -47,6 +47,7 @@ Theme readTheme() {
 
 void allowDarkMode() {
     if (const auto prefer = themeCall<Prefer>(135)) prefer(1); // follow the Windows setting
+    if (const auto refresh = themeCall<Flush>(104)) refresh(); // read that setting again
     if (const auto flush = themeCall<Flush>(136)) flush();
 }
 void themeWindow(HWND window, const Theme& theme) {

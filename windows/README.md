@@ -31,13 +31,19 @@ You need 64-bit Windows 11 on an Intel or AMD processor. Pick one of the two fil
 - `Glowrim-0.2.0-Setup.exe` installs Glowrim for your account and adds it to the Start menu. No administrator password.
 - `Glowrim-0.2.0-Portable.zip` runs without installation: unpack it into a folder of its own, then start `Glowrim.exe`. Don't start it from inside the ZIP.
 
-**Windows will probably warn you.** Glowrim has no digital signature, so SmartScreen may say "Windows protected your PC". Check that the file came from [this repository](https://github.com/vishnevskyoleg/glowrim/releases) and that its SHA-256 matches the release page:
+**The browser and Windows will probably warn you.** Glowrim has no digital signature.
 
-```powershell
-Get-FileHash .\Glowrim-0.2.0-Setup.exe
-```
+1. The browser may hold the download back. Open its list of downloads, click … next to the file and choose Keep. The words differ between browsers.
+2. Check that the file came from [this repository](https://github.com/vishnevskyoleg/glowrim/releases). Then open PowerShell from the Start menu and paste this line. If the file is not in Downloads, change the path:
 
-If it matches, you can choose More info, then Run anyway. If it doesn't, delete the file. If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
+   ```powershell
+   Get-FileHash "$HOME\Downloads\Glowrim-0.2.0-Setup.exe"
+   ```
+
+   Compare the result with the SHA-256 on the release page. Capital and small letters are the same here. If the sums differ, delete the file.
+3. Start the file. If SmartScreen says "Windows protected your PC", choose More info, then Run anyway.
+
+If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
 
 ## Update
 
@@ -96,7 +102,19 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 
 **Установка.** Скачайте `Glowrim-0.2.0-Setup.exe`, пароль администратора не нужен. Или распакуйте `Glowrim-0.2.0-Portable.zip` в отдельную папку и запустите `Glowrim.exe`.
 
-**Предупреждение Windows.** Цифровой подписи у программы нет, SmartScreen может написать «Система Windows защитила ваш компьютер». Скачивайте только [отсюда](https://github.com/vishnevskyoleg/glowrim/releases) и сверьте SHA-256 командой `Get-FileHash` с суммой на странице выпуска. Сумма совпала: можно нажать «Подробнее» и «Выполнить в любом случае». Не совпала: удалите файл. Если программу блокирует «Интеллектуальное управление приложениями» или антивирус, защиту не отключайте.
+**Предупреждение Windows.** Цифровой подписи у программы нет, поэтому предупредить могут и браузер, и Windows.
+
+1. Браузер может придержать файл. Откройте список загрузок, нажмите «…» рядом с файлом и выберите, что его нужно сохранить.
+2. Скачивайте только [отсюда](https://github.com/vishnevskyoleg/glowrim/releases). Откройте PowerShell из меню «Пуск» и вставьте строку. Если файл лежит не в «Загрузках», поменяйте путь:
+
+   ```powershell
+   Get-FileHash "$HOME\Downloads\Glowrim-0.2.0-Setup.exe"
+   ```
+
+   Сравните ответ с суммой SHA-256 на странице выпуска, большие и маленькие буквы здесь одинаковы. Суммы разные: удалите файл.
+3. Запустите файл. Если SmartScreen пишет «Система Windows защитила ваш компьютер», нажмите «Подробнее» и «Выполнить в любом случае».
+
+Если программу блокирует «Интеллектуальное управление приложениями» или антивирус, защиту не отключайте.
 
 **Сеть.** Программа выходит в сеть, только когда вы нажимаете «Проверить обновления». GitHub получает номер версии Glowrim и, как любой сайт, видит ваш IP-адрес. Сама она ничего не скачивает.
 

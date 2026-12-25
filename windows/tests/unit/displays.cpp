@@ -198,6 +198,17 @@ int main() {
         CHECK((decide({},st).visible == std::vector<bool>{true,false,true}));
     }
 
+    // The settings open on the display with the pointer, also when it is next to an edge.
+    for (const auto& [here,next] : {std::pair{fullHd,at(uhd,1920,0)},{at(fullHd,-1920,-300),at(fullHd,0,0)},{fullHd,at(uhd,0,1080)}}) {
+        const auto home = [&](Rect r) { // the display Windows gives it to; a window with a title is at least 136 wide
+            r.w = std::max(r.w,136);
+            const auto part = [&](Rect s) { const Rect p = intersect(r,s); return std::int64_t(p.w)*p.h; };
+            return part(here) > part(next);
+        };
+        CHECK(!home({here.right()-20,here.bottom()-20,100,100})); // at the pointer
+        CHECK(home(birthplace(here)));
+    }
+
     // A burst ends 0.3 s after its last message, an endless one is cut after 2 s.
     SettleWait s;
     CHECK(s.event(10) == .3 && s.event(10.2) == .3 && s.event(11.6) == .3);

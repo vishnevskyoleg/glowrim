@@ -97,6 +97,8 @@ void App::command(Command c, LPARAM number) {
     switch (c) {
     case Command::Exit: PostQuitMessage(0); return;
     case Command::Settings:
+        // A second start may ask while the first one still adds its icon: waiting for Explorer lets messages in.
+        if (!ui_) { start_.command = c; return; } // run opens the window as soon as everything is ready
         // Autostart may have been switched off in Task Manager since the start.
         if (start_.profile.empty() && settings_.autostart != store_.autostart()) {
             settings_.autostart = store_.autostart();
@@ -280,7 +282,11 @@ int App::run() {
     rebuild(true);
     updated();
     if (start_.command == Command::Settings) command(Command::Settings);
-    else if (!settings_.welcomed && !start_.background && start_.command == Command::None) ui_->welcome();
+    else if (!start_.background && start_.command == Command::None) {
+        if (!settings_.welcomed) ui_->welcome();
+        // Started by hand, but switched off or hidden last time: without a window it looks as if nothing happened.
+        else if (decision_.reason == Reason::Off || decision_.reason == Reason::Paused) command(Command::Settings);
+    }
     for (;;) {
         const DWORD got = MsgWaitForMultipleObjectsEx(1,&timer_,INFINITE,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
         if (got == WAIT_FAILED) return 1;

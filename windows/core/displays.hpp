@@ -12,6 +12,9 @@ std::vector<ScreenSpec> tidyScreens(std::vector<ScreenSpec> all);
 // Tests on a PC with one display: the display cut into 1, 2 or 3 of different sizes, as in tests/monitors.
 // On 1920x1080 they are 1200x1080, 720x600 and 720x480. Each one keeps its place when the count changes.
 std::vector<ScreenSpec> standIns(const ScreenSpec& real, int count);
+// Where a new window is born, 100 x 100, before its scale and size are known: in the middle of the display.
+// Born at the pointer near an edge it would lie mostly on the next display and stay there.
+constexpr Rect birthplace(Rect work) { return {work.x+work.w/2-50,work.y+work.h/2-50,100,100}; }
 struct ScreenChange {
     std::vector<std::pair<int,int>> keep; // old index, new index: nothing changed
     std::vector<int> remove, add;         // positions in the old and new lists

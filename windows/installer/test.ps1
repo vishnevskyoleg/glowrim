@@ -17,7 +17,9 @@ public static class Win {
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Proc p, IntPtr l);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint ms, out IntPtr r);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -33,16 +35,26 @@ public static class Win {
         }, IntPtr.Zero);
         return found;
     }
-    // What Windows sends when a person clicks the button with this text.
+    // Clicks the button with this text. The click also moves the focus there, as with a mouse: a bare WM_COMMAND leaves it
+    // on the first tab, and a radio button that gets the focus back after a dialog counts that as a click.
     public static bool Press(IntPtr window, string text) {
         IntPtr found = IntPtr.Zero;
         EnumChildWindows(window, delegate(IntPtr h, IntPtr l) {
             if (!IsWindowVisible(h) || Text(h) != text) return true;
             found = h; return false;
         }, IntPtr.Zero);
-        return window != IntPtr.Zero && found != IntPtr.Zero && PostMessageW(window, 0x111, new IntPtr(GetDlgCtrlID(found)), found);
+        return window != IntPtr.Zero && found != IntPtr.Zero && PostMessageW(found, 0xF5, IntPtr.Zero, IntPtr.Zero);
     }
+    // The cross in the title, or a button of a task dialog by its number.
     public static void Close(IntPtr h) { PostMessageW(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+    public static void Click(IntPtr h, int button) { PostMessageW(h, 0x466, new IntPtr(button), IntPtr.Zero); }
+    // What is left of a window, for the note of a failed check.
+    public static string State(IntPtr h) {
+        if (!IsWindow(h)) return "the window is destroyed";
+        var s = new StringBuilder("visible " + IsWindowVisible(h) + ", enabled " + IsWindowEnabled(h) + ", hung " + IsHungAppWindow(h) + ", title '" + Text(h) + "', shows:");
+        EnumChildWindows(h, delegate(IntPtr c, IntPtr l) { if (IsWindowVisible(c)) s.Append(" [" + Text(c) + "]"); return true; }, IntPtr.Zero);
+        return s.ToString();
+    }
 }
 '@
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -131,26 +143,36 @@ try {
     Check 'Portable ZIP starts' (Until { -not $p.HasExited -and (MutexExists) })
     Start-Sleep 2
 
-    # "Check for updates" from the settings window to the answer, with the real GitHub. Twice: the button must work again.
-    [void](Start-And-Wait "$portable\Glowrim.exe" '--settings' 15)
-    [void](Until { ($script:window = [Win]::Top($p.Id, 'Glowrim.Window', 'Glowrim Settings')) -ne [IntPtr]::Zero })
-    $about = Until { [Win]::Press($script:window, 'About') }
-    foreach ($i in 1, 2) {
+    # "Check for updates" from the settings window to the answer, with the real GitHub. The answer is closed by its
+    # button, then by the cross, and each time the settings window must stay and the button must work again.
+    function Open-About {
+        [void](Start-And-Wait "$portable\Glowrim.exe" '--settings' 15)
+        [void](Until { ($script:window = [Win]::Top($p.Id, 'Glowrim.Window', 'Glowrim Settings')) -ne [IntPtr]::Zero })
+        Until { [Win]::Press($script:window, 'About') }
+    }
+    $about = Open-About
+    foreach ($way in 'button', 'cross', 'button again') {
         $pressed = Until { [Win]::Press($script:window, 'Check for updates') }
         # Up to a minute without a network, see win/update_net.cpp.
-        $answered = Until { ($script:answer = [Win]::Top($p.Id, '#32770', 'Glowrim')) -ne [IntPtr]::Zero } 60
+        $answered = $pressed -and (Until { ($script:answer = [Win]::Top($p.Id, '#32770', 'Glowrim')) -ne [IntPtr]::Zero } 60)
         $text = ''
         if ($answered) {
             Start-Sleep 1
             $all = [Windows.Automation.AutomationElement]::FromHandle($script:answer).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
             $text = @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique) -join ' / '
-            [Win]::Close($script:answer)
+            # OK is 1. Next to a link button there is "not now", it is 2.
+            if ($way -eq 'cross') { [Win]::Close($script:answer) }
+            else { [Win]::Click($script:answer, $(if ($text -match 'You have the latest version') { 1 } else { 2 })) }
         }
         # GitHub limits requests from shared addresses. Then the failure window with its link is the right answer.
-        Check "Check for updates, answer $i of 2" ($about -and $pressed -and $text -match "You have the latest version|Version available|Couldn't check for updates.*Open GitHub") "button pressed: $pressed. $text"
-        Check "The answer $i closes" ($answered -and (Until { [Win]::Top($p.Id, '#32770', 'Glowrim') -eq [IntPtr]::Zero }))
-        # The window disappears a moment before the program is ready for the next check. Nobody clicks that fast.
+        Check "Check for updates, closed by the $way" ($about -and $pressed -and $text -match "You have the latest version|Version available|Couldn't check for updates.*Open GitHub") "button pressed: $pressed. $text"
+        Check "The answer closes by the $way" ($answered -and (Until { [Win]::Top($p.Id, '#32770', 'Glowrim') -eq [IntPtr]::Zero }))
         Start-Sleep 1
+        $state = [Win]::State($script:window)
+        $stays = $state -match '\[Check for updates\]'
+        Check "The settings window stays after the $way" $stays $(if (-not $stays) { $state })
+        # The next way of closing gets a fresh window, so one failure does not hide the others.
+        if (-not $stays) { $about = Open-About }
     }
     $code = Start-And-Wait "$portable\Glowrim.exe" '--exit' 15
     Check 'Portable copy exits' ($code -eq 0 -and $p.WaitForExit(5000)) "exit code $code"

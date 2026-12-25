@@ -1,4 +1,5 @@
 #include "win/ui_window.hpp"
+#include "core/displays.hpp"
 #include <cmath>
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -13,10 +14,10 @@ constexpr wchar_t formClass[] = L"Glowrim.Window";
 constexpr UINT refreshMessage = WM_APP+20;
 constexpr UINT_PTR hoverTimer = 1, hintTimer = 2;
 
-RECT workArea(HWND window) {
+RECT workArea(HMONITOR monitor) {
     MONITORINFO info{};
     info.cbSize = sizeof(info);
-    if (!GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&info)) return {0,0,1024,720};
+    if (!GetMonitorInfoW(monitor,&info)) return {0,0,1024,720};
     return info.rcWork;
 }
 bool radio(Kind k) { return k == Kind::Tab || k == Kind::Card || k == Kind::Tile; }
@@ -65,7 +66,12 @@ UiWindow::UiWindow(Host& host, UiActions& actions, Page page) : host_(host), act
     // Starts on the display with the pointer, so the right scale is known from the first moment.
     // The hint is always on the main one.
     POINT at{};
-    if (!hint()) GetCursorPos(&at);
+    if (!hint()) {
+        GetCursorPos(&at);
+        const RECT work = workArea(MonitorFromPoint(at,MONITOR_DEFAULTTONEAREST));
+        const Rect born = birthplace({int(work.left),int(work.top),int(work.right-work.left),int(work.bottom-work.top)});
+        at = {born.x,born.y};
+    }
     window_ = CreateWindowExW(extended(),formClass,L"Glowrim",style(),at.x,at.y,100,100,
                               nullptr,nullptr,host.instance(),this);
     if (!window_) throw std::runtime_error("no settings window");
@@ -122,9 +128,10 @@ void UiWindow::refresh() {
 }
 void UiWindow::page(Page p) {
     if (page_ == p || page_ > Page::About) return;
+    hover(0,false);
     page_ = p;
     scroll_ = 0;
-    arrange();
+    refresh();
 }
 
 void UiWindow::deleteFonts() {
@@ -151,7 +158,7 @@ void UiWindow::fonts(double scale) {
 void UiWindow::arrange() {
     const FormState state = actions_.formState(page_);
     const UINT dpi = GetDpiForWindow(window_);
-    const RECT work = workArea(window_);
+    const RECT work = workArea(MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST));
     RECT frame{};
     AdjustWindowRectExForDpi(&frame,style() & ~WS_VSCROLL,FALSE,extended(),dpi);
     const int bar = GetSystemMetricsForDpi(SM_CXVSCROLL,dpi);
@@ -436,7 +443,12 @@ void UiWindow::askReset() {
 
 void UiWindow::click(int number, HWND from) {
     if (number >= id::Tab && number < id::Tab+3) {
-        if (page_ != Page(number-id::Tab)) { page_ = Page(number-id::Tab); scroll_ = 0; refresh(); }
+        if (page_ != Page(number-id::Tab)) {
+            hover(0,false); // the card under a resting pointer goes away without saying "left"
+            page_ = Page(number-id::Tab);
+            scroll_ = 0;
+            refresh();
+        }
         return;
     }
     switch (number) {

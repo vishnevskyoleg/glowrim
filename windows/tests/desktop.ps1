@@ -161,7 +161,9 @@ $t.Start(); [System.Windows.Forms.Application]::Run($f)
 '@
     $file = Join-Path ([IO.Path]::GetTempPath()) 'glowrim-veil.ps1'; [IO.File]::WriteAllText($file, $code)
     $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"", "`"$flag`"", $H::WorkWidth, $H::WorkHeight -PassThru
-    Start-Sleep -Seconds 4; return $p
+    # На медленной машине окно строится дольше четырех секунд: ждем его, а не время.
+    for ($i = 0; $i -lt 60; $i++) { $p.Refresh(); if ($p.HasExited -or $p.MainWindowHandle -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 1; return $p
 }
 function Test-Shot([string]$name, [bool]$want) {
     Remove-Item -LiteralPath (Join-Path $Out $name) -ErrorAction SilentlyContinue
