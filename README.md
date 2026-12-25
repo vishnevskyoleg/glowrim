@@ -54,7 +54,7 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 - **Respects Reduce Motion.** With Reduce Motion on, the lights stay steady.
 - **Several displays.** One garland on all of them: change the style, lights or size once and every screen follows, in step. A monitor you connect gets the garland by itself.
 - **Light on the battery.** Bulbs update 15 times a second instead of 120, and on battery or in Low Power Mode the app switches to a lighter energy saver mode by itself.
-- **Lives in the menu bar.** The menu shows whether the lights are on, hides them for an hour or until morning, and switches garlands. **⌃⌥⌘G** hides the garland, **⌃⌥⌘,** opens settings.
+- **Lives in the menu bar.** The menu shows whether the lights are on, hides them for an hour or until morning, and switches garlands. **⌃⌥⌘G** hides the garland, **⌃⌥⌘,** opens settings; you can pick other shortcuts in Settings › Behavior.
 - **Optional lights around the camera notch** on MacBooks that have one.
 - **English and Russian** interface.
 

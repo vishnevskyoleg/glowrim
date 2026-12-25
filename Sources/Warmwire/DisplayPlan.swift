@@ -4,17 +4,15 @@ import Foundation
 struct DisplaySlot: Equatable, Identifiable {
     var display: DisplayInfo
     var dock: DockInfo
-    /// Здесь надпись или огни вокруг выреза.
-    var hostsSign: Bool
     var layout: GarlandLayout
     var id: String { display.id }
 
-    /// Окна можно оставить: рамки, строка меню, плотность, цвет и надпись прежние. Имя, частота, displayID и «главный» на вид не влияют.
+    /// Окна можно оставить: рамки, строка меню, плотность, цвет и вырез прежние. Имя, частота, displayID и «главный» на вид не влияют.
     func looksSame(as o: DisplaySlot) -> Bool {
         let a = display, b = o.display
         guard a.frame == b.frame, a.visibleFrame.maxY == b.visibleFrame.maxY, a.scale == b.scale, a.safeTop == b.safeTop else { return false }
-        guard a.colorSpace == b.colorSpace, hostsSign == o.hostsSign, layout == o.layout else { return false }
-        return !hostsSign || (a.notchLeft == b.notchLeft && a.notchRight == b.notchRight)
+        guard a.colorSpace == b.colorSpace, layout == o.layout else { return false }
+        return a.notchLeft == b.notchLeft && a.notchRight == b.notchRight
     }
 }
 
@@ -25,19 +23,15 @@ enum DisplayPlan {
         var isEmpty: Bool { rebuild.isEmpty && add.isEmpty && remove.isEmpty }
     }
 
-    /// Экраны с гирляндой по выбору человека. Надпись достается одному из них: с вырезом, а если такого нет, главному.
-    static func slots(all: [DisplayInfo], mode: DisplayMode, off: Set<String>, usesSign: Bool, metrics: ModelMetrics, edges: Edges,
-                      thickness: Thickness, dock: (DisplayInfo) -> DockInfo) -> [DisplaySlot] {
-        let active = DisplaySelection.active(all, mode: mode, off: off)
-        let host = usesSign ? DisplaySelection.signHost(active)?.id : nil
-        return active.map { d in
+    /// Гирлянда горит на каждом подключенном экране с одними и теми же настройками. Размер считается от самого экрана.
+    static func slots(all: [DisplayInfo], metrics: ModelMetrics, edges: Edges, thickness: Thickness, dock: (DisplayInfo) -> DockInfo) -> [DisplaySlot] {
+        all.map { d in
             let k = dock(d)
-            return DisplaySlot(display: d, dock: k, hostsSign: d.id == host,
-                               layout: GarlandLayout.make(display: d, dock: k, metrics: metrics, edges: edges, thickness: thickness))
+            return DisplaySlot(display: d, dock: k, layout: GarlandLayout.make(display: d, dock: k, metrics: metrics, edges: edges, thickness: thickness))
         }
     }
 
-    /// contentChanged — сменились модель, размер или края: общие экраны пересобираются все.
+    /// contentChanged — сменились модель, размер, края, фон или надпись: общие экраны пересобираются все.
     static func diff(old: [DisplaySlot], new: [DisplaySlot], contentChanged: Bool = false) -> Diff {
         var out = Diff()
         for n in new {

@@ -1,6 +1,6 @@
 import AppKit
 
-/// Экран числами. Вся логика раскладки, выбора и видимости работает с этим типом, а не с NSScreen:
+/// Экран числами. Вся логика раскладки и видимости работает с этим типом, а не с NSScreen:
 /// поэтому ее можно проверить на искусственных наборах мониторов (tools/selfcheck).
 struct DisplayInfo: Equatable, Identifiable {
     /// Устойчивый идентификатор: UUID экрана. Не меняется при переподключении, смене порядка и главного экрана.
@@ -98,49 +98,5 @@ extension DisplayInfo {
     static var mainHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
 }
 
-/// На каких экранах горит гирлянда.
-enum DisplayMode: Int, CaseIterable, Identifiable {
-    case all = 0, main, chosen
-    var id: Int { rawValue }
-}
-
-enum DisplaySelection {
-    /// Экраны с гирляндой, порядок сохраняется. off — UUID экранов, выключенных человеком, действует в режиме chosen.
-    /// Незнакомый экран в этом режиме включен, как в 1.0.1.
-    static func active(_ all: [DisplayInfo], mode: DisplayMode, off: Set<String>) -> [DisplayInfo] {
-        switch mode {
-        case .all: return all
-        case .main: return all.filter(\.isMain)
-        case .chosen: return all.filter { !off.contains($0.id) }
-        }
-    }
-
-    /// Экран для надписи и огней вокруг выреза: с вырезом, а если такого нет, главный.
-    static func signHost(_ all: [DisplayInfo]) -> DisplayInfo? {
-        all.first(where: \.hasNotch) ?? all.first(where: \.isMain) ?? all.first
-    }
-
-    /// Имена для человека, ключ — id. Одинаковые мониторы получают номера слева направо, затем сверху вниз.
-    static func titles(_ all: [DisplayInfo]) -> [String: String] {
-        func base(_ d: DisplayInfo) -> String {
-            let n = d.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !n.isEmpty { return n }
-            if d.isBuiltin { return Loc.english ? "Built-in display" : "Встроенный экран" }
-            return Loc.english ? "Display" : "Экран"
-        }
-        var out: [String: String] = [:]
-        for (name, group) in Dictionary(grouping: all, by: base) {
-            let sorted = group.sorted { ($0.frame.minX, -$0.frame.maxY, $0.id) < ($1.frame.minX, -$1.frame.maxY, $1.id) }
-            for (i, d) in sorted.enumerated() { out[d.id] = sorted.count > 1 ? "\(name) (\(i + 1))" : name }
-        }
-        return out
-    }
-
-    /// Пополняет запомненные имена (id → имя). Лишнее забываем, подключенные и выключенные экраны остаются всегда.
-    static func remember(_ names: [String: String], connected: [DisplayInfo], off: Set<String>, limit: Int = 16) -> [String: String] {
-        let now = titles(connected)
-        var out = names.merging(now) { $1 }
-        for id in names.keys.sorted() where out.count > limit && now[id] == nil && !off.contains(id) { out[id] = nil }
-        return out
-    }
-}
+/// Прежний выбор экранов. На гирлянду не влияет: она горит на всех. Удалить вместе с полем displayMode в Settings.swift.
+enum DisplayMode: Int { case all = 0, main, chosen }
