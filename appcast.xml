@@ -2,17 +2,17 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
     <title>Glowrim</title>
-    <link>https://lovelyfriendly.com/garland</link>
+    <link>https://github.com/vishnevskyoleg/glowrim</link>
     <description>Glowrim updates</description>
     <language>en</language>
     <item>
-      <title>Glowrim 1.0</title>
-      <pubDate>Fri, 25 Dec 2026 01:47:48 +0400</pubDate>
-      <sparkle:version>10</sparkle:version>
-      <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
+      <title>Glowrim 1.0.1</title>
+      <pubDate>Fri, 25 Dec 2026 04:05:10 +0400</pubDate>
+      <sparkle:version>11</sparkle:version>
+      <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/vishnevskyoleg/glowrim/releases/tag/v1.0</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0/Glowrim.dmg" length="9633157" type="application/octet-stream"/>
+      <sparkle:releaseNotesLink>https://github.com/vishnevskyoleg/glowrim/releases/tag/v1.0.1</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0.1/Glowrim.dmg" length="9661183" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>

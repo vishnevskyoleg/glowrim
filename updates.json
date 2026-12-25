@@ -2,13 +2,13 @@
   "app": "Glowrim",
   "bundleId": "com.glowrim.app",
   "latest": {
-    "version": "1.0",
-    "build": "10",
+    "version": "1.0.1",
+    "build": "11",
     "date": "2026-12-25",
     "minimumSystemVersion": "13.0",
-    "dmg": { "url": "https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0/Glowrim.dmg", "size": 9633157, "sha256": "3774802f34e7e994b21fe578f6279ebd251f2a9e506afe6ea05cc54e7b43b4bd" },
-    "zip": { "url": "https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0/Glowrim.zip", "sha256": "85a3a34559bf6171789877d85cb2d0ce1a0794b6fe76b1cab29ae8cc5a9289dc" },
-    "notes": "https://github.com/vishnevskyoleg/glowrim/releases/tag/v1.0",
-    "page": "https://lovelyfriendly.com/garland"
+    "dmg": { "url": "https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0.1/Glowrim.dmg", "size": 9661183, "sha256": "27fa245301f49003c2448772036bafe91e30881a0392fc8a17c0024045ee0ddb" },
+    "zip": { "url": "https://github.com/vishnevskyoleg/glowrim/releases/download/v1.0.1/Glowrim.zip", "sha256": "c39d673ad8124f67645069324535b51b3f66cee600fd5467c29dbd25afd97d7a" },
+    "notes": "https://github.com/vishnevskyoleg/glowrim/releases/tag/v1.0.1",
+    "page": "https://github.com/vishnevskyoleg/glowrim"
   }
 }

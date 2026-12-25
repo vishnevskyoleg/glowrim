@@ -1,7 +1,7 @@
 import Foundation
 import QuartzCore
 
-/// Мигание по экспертизе аниматора.
+/// Мигание огней.
 /// - Яркость L(t) запекается заранее с инерцией накала (разгорание 60 мс, остывание 160 мс) в
 ///   CAKeyframeAnimation (~24 точки/с) — анимации живут в render server, приложение не просыпается.
 /// - Два слоя на диод: ядро = L^1,6 (белое уходит быстро), тело = L^0,6 (оранжевое тлеет) — «лампа остывает».
@@ -34,7 +34,7 @@ enum Blink {
         if UserDefaults.standard.bool(forKey: "testNoAnim") { LightDriver.shared.remove(key: key); return }
         let fpsOverride = Float(UserDefaults.standard.integer(forKey: "testFps"))
         let fps: Float = fpsOverride > 0 ? fpsOverride : (eco ? 10 : 15)
-        // «Уменьшить движение»: ровный свет (раньше было «Дыхание» — пульсация всей рамки, разбор 24.12, п. 3)
+        // «Уменьшить движение»: ровный свет, без пульсации всей рамки
         let mode = reduceMotion ? .steady : mode
         let P = Double(max(perimeter, 1))
 
@@ -64,7 +64,7 @@ enum Blink {
             pick = { u, r in (0, 0.15 * Double(u.s) / P + (r.next() - 0.5) * 0.08) }
         case .chase:
             // кометы: λ = P/n (целое число комет); 3–4 кометы длиной ~350 pt на периметр, 160 pt/с
-            // (было 240: на 15 кадрах в секунду голова прыгала по 16 pt, разбор 24.12, п. 2); база 0,42 — гирлянда не гаснет
+            // (при 240 на 15 кадрах в секунду голова прыгает по 16 pt); база 0,42 — гирлянда не гаснет
             let n = min(4, max(3, Int((P / 1500).rounded())))
             let lambda = P / Double(n)
             let per = lambda / (160 / sp)
@@ -317,7 +317,14 @@ final class LightDriver {
     private var groups: [ObjectIdentifier: Group] = [:]
     private var timer: Timer?
     private var fps: Double = 15
-    var paused = false
+    /// Пауза останавливает таймер целиком: спрятанная гирлянда не будит процессор.
+    var paused = false {
+        didSet {
+            guard paused != oldValue else { return }
+            if paused { timer?.invalidate(); timer = nil } else { restart() }
+        }
+    }
+    var isTicking: Bool { timer != nil }
 
     func set(key: AnyObject, curves: [Blink.Curve], tracks: [Track], glows: [ScreenGarland.GlowBucket] = [], fps: Double,
              softenAfter: Double? = nil) {
@@ -332,7 +339,7 @@ final class LightDriver {
         groups[ObjectIdentifier(key)]?.glows = glows
         groups[ObjectIdentifier(key)]?.glowLast = Array(repeating: -1, count: glows.count)
         groups[ObjectIdentifier(key)]?.softenAfter = softenAfter
-        if self.fps != fps || timer == nil { self.fps = fps; restart() }
+        if self.fps != fps || timer == nil { self.fps = fps; if !paused { restart() } }
         tick()
     }
 

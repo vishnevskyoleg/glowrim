@@ -1,3 +1,5 @@
+<!-- Glowrim does not accept outside code. Please open an issue instead: see CONTRIBUTING.md. -->
+
 ## What changes
 
 ## How I checked it

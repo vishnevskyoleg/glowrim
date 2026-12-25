@@ -1,6 +1,14 @@
 # Contributing to Glowrim
 
-Thanks for helping. Glowrim is a small, seasonal macOS app, so the bar is simple: keep it light, keep it permission-free.
+Thanks for helping. The most useful things are bug reports and ideas: [open an issue](https://github.com/vishnevskyoleg/glowrim/issues/new/choose).
+
+## Outside code is not accepted
+
+Please don't send pull requests or paste patches into issues. Glowrim is source available: free for noncommercial use, with commercial rights kept by Oleg Vishnevsky. Code added to this repository by someone else would come under the same noncommercial license, and Oleg could not include it in a commercial version without a separate agreement with its author.
+
+If you have a fix, describe the problem and how to reproduce it. If your code is needed, Oleg will offer a written agreement first.
+
+You can still change Glowrim for yourself and share your version free of charge under [LICENSE](LICENSE), [LICENSE-ART.md](LICENSE-ART.md) and [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Build
 
@@ -15,12 +23,14 @@ open build/Glowrim.app
 
 ## Ground rules
 
+These are the rules Glowrim is built by. They also help if you change it for yourself.
+
 - **No new permissions.** No Accessibility, Screen Recording, camera, microphone or event taps. If a feature needs one, open an issue first.
 - **No network calls** except Check for Updates, and only when the user clicks it.
 - **Mind the load.** The garland runs all day. Measure CPU and WindowServer before and after a change that touches `Blink.swift` or `Garland.swift` (`tools/cpu.sh`).
-- **Artwork is not MIT.** The garland images are under [LICENSE-ART.md](LICENSE-ART.md); don't add, regenerate or modify them in a pull request.
+- **Artwork has its own license.** The garland images are under [LICENSE-ART.md](LICENSE-ART.md), not under the code license.
 - **Texts in both languages.** Every new interface string goes through `L("…")` with an English entry in `Settings.swift`.
 
 ## Pull requests
 
-Small and focused, one change per PR, with a short description of what you checked. The `Build` workflow must pass.
+Only for collaborators invited by Oleg: small and focused, one change per PR, with a short description of what you checked. The `Build` workflow must pass.

@@ -9,14 +9,16 @@ cd "$(dirname "$0")"
 
 APP_NAME="Glowrim"                        # в коде — AppName.value (бывший Warmwire)
 BUNDLE_ID="com.glowrim.app"               # настройки из com.warmwire.prototype переносятся при первом запуске
-VERSION="1.0"; BUILD="10"
+VERSION="1.0.1"; BUILD="11"
 ICON="Sources/Warmwire/Resources/AppIcon.icns"
 
-if swift build -c release 2>/tmp/warmwire-spm.log; then
+SPM_LOG="$(mktemp -t glowrim-spm)"        # свой журнал у каждой сборки: параллельные не затирают друг друга
+if swift build -c release 2>"$SPM_LOG"; then
+  rm -f "$SPM_LOG"
   BIN="$(swift build -c release --show-bin-path)/Warmwire"   # модуль/папка проекта остаются Warmwire
 else
   # SwiftPM может не собрать манифест после частичного обновления Command Line Tools — собираем напрямую
-  echo "swift build не прошёл (см. /tmp/warmwire-spm.log), собираю swiftc напрямую"
+  echo "swift build не прошел (см. $SPM_LOG), собираю swiftc напрямую"
   mkdir -p .build/direct
   swiftc -O -target "$(uname -m)-apple-macosx13.0" -module-name Warmwire Sources/Warmwire/*.swift -o .build/direct/Warmwire
   BIN=".build/direct/Warmwire"
@@ -30,6 +32,9 @@ cp "$BIN" "$APP/Contents/MacOS/Glowrim"
 strip -x "$APP/Contents/MacOS/Glowrim" 2>/dev/null || true     # без локальных символов: меньше бинарник
 cp Sources/Warmwire/Resources/*.png Sources/Warmwire/Resources/*.jpg Sources/Warmwire/Resources/*.json "$APP/Contents/Resources/"
 cp "$ICON" "$APP/Contents/Resources/AppIcon.icns"
+# Условия внутри приложения: так они есть и в DMG, и в zip, и в копии, которой поделились
+mkdir -p "$APP/Contents/Resources/Licenses"
+cp LICENSE NOTICE LICENSE-ART.md COMMERCIAL.md TRADEMARKS.md "$APP/Contents/Resources/Licenses/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -47,13 +52,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>LSUIElement</key><false/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>$APP_NAME</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Oleg Vishnevsky</string>
 </dict>
 </plist>
 PLIST
 if [ "${SANDBOX:-0}" = "1" ]; then
-  codesign --force --sign - --entitlements Warmwire.entitlements "$APP" >/dev/null 2>&1
+  codesign --force --sign - --entitlements Warmwire.entitlements "$APP"
 else
-  codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+  codesign --force --sign - "$APP"
 fi
 echo "OK: $APP"

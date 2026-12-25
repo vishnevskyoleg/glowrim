@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Подготовка ассетов Warmwire (этап 2: детали крупного плана на синем фоне).
+"""Подготовка картинок гирлянды: детали крупного плана на синем фоне.
 
 Вход: assets-src/closeup/{model}-{1..3}-on.png (прямые участки), {model}-corner-on.png (угол, левый верхний),
       {model}-end-on.png (конец справа); пары *-off.png, если есть.
@@ -258,7 +258,7 @@ def disc(shape, cx, cy, r, soft):
 
 # Параметры моделей: alternate — зажигать диоды «через один» (у крупных планов хвои диоды вдвое гуще эскиза);
 # у моделей без хвои огонь — главное, горят все.
-MODELS = [   # порядок = эскизы v9 01–08 (выбор Олега в Figma 20.12)
+MODELS = [   # порядок как в окне настроек
     # keep — зажигать каждый n-й найденный огонь (плотность как на эскизе), cornerKeep — то же в углу;
     # haloScale — сила ореолов, baseGain — яркость базы (снег ночью не белый, иначе мигание тонет в постоянном свете)
     ("fir", "Пихта", {"coreScale": 0.6, "alternate": False, "bpLum": 0.90, "bpWarm": 0.06}),
@@ -268,7 +268,6 @@ MODELS = [   # порядок = эскизы v9 01–08 (выбор Олега �
                                                    "haloScale": 0.5, "baseGain": 0.8}),
     ("whitesnow", "Белая снежная", {"keep": 2, "cornerKeep": 2, "bpLum": 0.95, "bpWarm": 0.06, "haloScale": 0.5, "baseGain": 0.72}),
     ("sprucecluster", "Ель и кластер", {"keep": 2, "cornerKeep": 2, "bpLum": 0.90, "bpWarm": 0.06}),
-    # 07 «Мех света» и 08 «Пихта и мех света» убраны 24.12 по комментарию Олега в Figma («хуевый вариант, убираем»)
 ]
 OPTS = {}
 
@@ -330,7 +329,7 @@ def build_light(name, alpha, light):
             b = dist < best
             best[b], owner[b] = dist[b], ui
 
-    c_core, c_edge = hexc("FFFDF3"), hexc("FFF0C4")     # этап 7: ядро светлее (рефы Dribbble 01, 08, 16)
+    c_core, c_edge = hexc("FFFDF3"), hexc("FFF0C4")     # светлое ядро, чуть теплее к краю
     c_n, c_w = hexc("FFC878"), hexc("FFA848")
     sc = OPTS.get("coreScale", 0.6 if dense else 1.0)
     core_r, s_n, s_w = pt(3.5) * sc, pt(5.0) * sc, pt(12.5) * (0.8 if dense else 1.0)   # ореол крупнее…
@@ -420,7 +419,7 @@ def save_aux(name, alpha_b, lum):
         .save(OUT / f"{name}-shadow.png", optimize=True)
     G = int(pt(44))
     g = blur(np.pad(lum, G), pt(26)) * 10.0
-    ga = np.clip(g, 0, 1) * 0.24       # теплый отсвет на край экрана под лампой (рефы 09–11)
+    ga = np.clip(g, 0, 1) * 0.24       # теплый отсвет на край экрана под лампой
     if OPTS.get("key") == "light":
         # плотный свет насыщает отсвет до ровной полосы — держим пик как у ели (~6–7%) и форму по огням
         ga = blur(np.pad(lum, G), pt(26))
@@ -492,7 +491,7 @@ def process_strip(name, on_p, end=False):
     a = a * soft
     light = light * soft[..., None]
     print(f"    толщина в кадре {H}px ({H/1312*100:.0f}% высоты), масштаб {s:.3f}, деталь {Wo}×{H_OUT}")
-    return finish(name, "end" if end else "strip", fg, a, light, synth, {"overlap": int(OPTS.get("overlap", 0.55) * H_OUT + 0.5)})   # 0.55 (было 0.4): концы участков сужаются, при 0.4 на стыке «дырка» (комментарий Олега 24.12)
+    return finish(name, "end" if end else "strip", fg, a, light, synth, {"overlap": int(OPTS.get("overlap", 0.55) * H_OUT + 0.5)})   # 0.55 (было 0.4): концы участков сужаются, при 0.4 на стыке «дырка»
 
 
 def process_corner(name, on_p):
