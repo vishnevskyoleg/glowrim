@@ -128,7 +128,8 @@ void UiWindow::refresh() {
 }
 void UiWindow::page(Page p) {
     if (page_ == p || page_ > Page::About) return;
-    hover(0,false);
+    KillTimer(window_,hoverTimer);
+    turned_ = true;
     page_ = p;
     scroll_ = 0;
     refresh();
@@ -443,12 +444,7 @@ void UiWindow::askReset() {
 
 void UiWindow::click(int number, HWND from) {
     if (number >= id::Tab && number < id::Tab+3) {
-        if (page_ != Page(number-id::Tab)) {
-            hover(0,false); // the card under a resting pointer goes away without saying "left"
-            page_ = Page(number-id::Tab);
-            scroll_ = 0;
-            refresh();
-        }
+        page(Page(number-id::Tab));
         return;
     }
     switch (number) {
@@ -514,6 +510,12 @@ LRESULT UiWindow::handle(UINT m, WPARAM w, LPARAM l) {
     case refreshMessage:
         pending_ = false;
         arrange();
+        if (std::exchange(turned_,false)) {
+            // The card under a resting pointer goes away without saying "left". Its garland is taken back
+            // after the page is on the screen: that takes a moment, and the person waits for the page.
+            RedrawWindow(window_,nullptr,nullptr,RDW_UPDATENOW|RDW_ALLCHILDREN);
+            hover(0,false);
+        }
         return 0;
     case WM_ERASEBKGND: {
         RECT r{};

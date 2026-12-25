@@ -157,12 +157,14 @@ $f.BackColor = 'Magenta'; $f.TransparencyKey = 'Magenta'; $f.SetBounds(0, 0, $w,
 $l = New-Object System.Windows.Forms.Label; $l.AutoSize = $true; $l.Font = New-Object System.Drawing.Font 'Segoe UI', 40; $l.ForeColor = 'Lime'; $l.BackColor = 'Black'; $l.Text = 'PRIVATE'; $l.Visible = $false; $f.Controls.Add($l)
 $t = New-Object System.Windows.Forms.Timer; $t.Interval = 100
 $t.Add_Tick({ $on = Test-Path -LiteralPath $flag; if ($on) { $l.Left = 300; $l.Top = 250 }; $l.Visible = $on; $f.TopMost = $true })
+$f.Add_Shown({ [IO.File]::WriteAllText("$flag.up", '1') })
 $t.Start(); [System.Windows.Forms.Application]::Run($f)
 '@
     $file = Join-Path ([IO.Path]::GetTempPath()) 'glowrim-veil.ps1'; [IO.File]::WriteAllText($file, $code)
+    Remove-Item -LiteralPath "$flag.up" -ErrorAction SilentlyContinue
     $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"", "`"$flag`"", $H::WorkWidth, $H::WorkHeight -PassThru
-    # На медленной машине окно строится дольше четырех секунд: ждем его, а не время.
-    for ($i = 0; $i -lt 60; $i++) { $p.Refresh(); if ($p.HasExited -or $p.MainWindowHandle -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 500 }
+    # Окно само сообщает, что оно на экране. MainWindowHandle не годится: без кнопки на панели задач он всегда ноль.
+    for ($i = 0; $i -lt 120 -and -not (Test-Path -LiteralPath "$flag.up") -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 500 }
     Start-Sleep -Seconds 1; return $p
 }
 function Test-Shot([string]$name, [bool]$want) {
@@ -181,7 +183,7 @@ function Test-Layer {
     $veil = $null
     try {
         $veil = Start-Layer $flag
-        Step 'Новое чужое окно посреди теста' { Test-Shot 'layer-new.png' $false; Test-Scene $false; 'не проверено на пустоту: снимка и записи нет' }
+        Step 'Новое чужое окно посреди теста' { Need (Test-Path -LiteralPath "$flag.up") 'чужое окно так и не появилось, проверять нечего'; Test-Shot 'layer-new.png' $false; Test-Scene $false; 'не проверено на пустоту: снимка и записи нет' }
         [void]$H::Command(3); Start-Sleep -Seconds 1
         Step 'Пустое чужое окно, проверено заранее' {
             $n = $H::Layers(); Need ($n -eq 0) "рисует окон: $n"; [void]$H::Command(5); Start-Sleep -Seconds 3; $H::Ground(-15189808, $false)
@@ -193,7 +195,7 @@ function Test-Layer {
             [void]$H::Command(3); Start-Sleep -Seconds 1; $n = $H::Layers(); [void]$H::Command(5); Start-Sleep -Seconds 3
             Need ($n -gt 0) 'проверка перед тестом не заметила текст'; "рисует окон: $n"
         }
-    } finally { if ($veil) { Stop-Process -Id $veil.Id -Force -ErrorAction SilentlyContinue }; Remove-Item -LiteralPath $flag -ErrorAction SilentlyContinue }
+    } finally { if ($veil) { Stop-Process -Id $veil.Id -Force -ErrorAction SilentlyContinue }; Remove-Item -LiteralPath $flag, "$flag.up" -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1; $H::Ground(-15189808, $false)
     Step 'Чужое окно закрыто' { Test-Shot 'layer-gone.png' $true; Test-Scene $true; 'снимок и запись снова есть' }
 }

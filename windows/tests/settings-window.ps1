@@ -31,6 +31,7 @@ public static class Ui {
     [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr p);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
     public static string Place(IntPtr h) { Box b; GetWindowRect(h, out b); return b.L + " " + b.T + " " + b.R + " " + b.B; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Contrast { public int Size, Flags; public IntPtr Scheme; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfoW(uint what, int n, ref Contrast c, uint how);
@@ -369,20 +370,61 @@ try {
     }
     Stop-Glow
     if ($Runner) {
-        # Explorer is busy after sign-in. While the icon waits for it, a second click on Glowrim asks for the settings.
-        Step 'A second start while the first one still adds its icon' {
+        # Explorer is busy after sign-in. Until it answers, Glowrim may leave a second start without an answer, but it has to go on.
+        Step 'Started and asked for the settings while Explorer hangs' {
             $shell = @(Get-Process explorer)
             foreach ($p in $shell) { [void][Ui]::NtSuspendProcess($p.Handle) }
-            try { Start-Glow 2 $true @('--background'); [void](Send $script:main 0x8002 6) }
+            try { Start-Glow 2 $true @('--background'); try { [void](Send $script:main 0x8002 6); $reply = 'answered' } catch { $reply = 'no answer until Explorer is back' } }
             finally { foreach ($p in $shell) { [void][Ui]::NtResumeProcess($p.Handle) } }
-            [void](Get-Window)
             Start-Sleep -Milliseconds 500
             if ($script:glow.HasExited) { throw "Glowrim has stopped, code $($script:glow.ExitCode)" }
             Expect 0 2
-            'the settings are open, the garland is lit'
+            [void](Send $script:main 0x8002 6); [void](Get-Window)
+            "$reply, then the garland is lit and the settings open"
         }
     }
     Stop-Glow
+    if ($Runner) {
+        Start-Glow 1 $true @('--settings')
+        $first = [Ui]::Size((Get-Window))
+        try {
+            foreach ($scale in 125, 150, 175, 200) {
+                Step "Screen scale $scale%, switched while the window is open" {
+                    $h = Get-Window
+                    if ($why = [Desk]::SetScale($scale)) { return "NOT CHECKED: $why" }
+                    if (-not (Wait-For { [Ui]::GetDpiForWindow($h) -eq 96 * $scale / 100 } 8000)) { throw "the window stays at $([Ui]::GetDpiForWindow($h)) dpi" }
+                    Start-Sleep -Milliseconds 700
+                    $area = [Desk]::WorkArea()
+                    foreach ($page in 0, 1, 2) {
+                        Click $h ($id.Tab + $page)
+                        $drawn = @(@($id.Tab, ($id.Model + 2)), @($id.Tab, $id.FullScreen), @($id.Tab))[$page]
+                        [void](Find-Control $h $drawn[-1]); Start-Sleep -Milliseconds 300
+                        Save-Picture $h "scale-$scale-$($page + 1)" $drawn
+                        $l, $t, $r, $b = [int[]]([Ui]::Place($h) -split ' ')
+                        if ($l -lt $area.L -or $t -lt $area.T -or $r -gt $area.R -or $b -gt $area.B) { throw "page $($page + 1) at $l $t $r $b sticks out of $($area.L) $($area.T) $($area.R) $($area.B)" }
+                    }
+                    Click $h $id.Tab; Start-Sleep -Milliseconds 300
+                    $live = [Ui]::Size($h) -join ' x '
+                    # A window opened at this scale must be the same as the one that lived through the switch.
+                    [void][Ui]::PostMessageW($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+                    if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'not closed' }
+                    [void](Send $script:main 0x8002 6)
+                    $fresh = [Ui]::Size((Get-Window)) -join ' x '
+                    if ($live -ne $fresh) { throw "$live after the switch, $fresh when opened again" }
+                    "$live, the same when opened again"
+                }
+            }
+        } finally { [void][Desk]::SetScale(100) }
+        Step 'Screen scale back to 100%' {
+            $h = Get-Window
+            if (-not (Wait-For { [Ui]::GetDpiForWindow($h) -eq 96 } 8000)) { throw "the window stays at $([Ui]::GetDpiForWindow($h)) dpi" }
+            Start-Sleep -Milliseconds 700
+            $now = [Ui]::Size($h) -join ' x '
+            if ($now -ne ($first -join ' x ')) { throw "$now, was $($first -join ' x ')" }
+            $now
+        }
+        Stop-Glow
+    }
     Step 'High contrast, switched while the window is open' {
         if ([Ui]::IsContrast()) { throw 'it is on already' }
         Start-Glow 2 $true @('--settings')

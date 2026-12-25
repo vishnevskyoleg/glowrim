@@ -49,7 +49,9 @@ namespace GlowrimTest
 
         static IntPtr Item(int id)
         {
+            // Вкладка рисуется не сразу: если под курсором была карточка, Glowrim сначала возвращает прежнюю гирлянду.
             IntPtr h = GetDlgItem(Find(), id);
+            for (int n = 0; n < 60 && h == IntPtr.Zero; n++) { Harness.Checkpoint(); Thread.Sleep(50); h = GetDlgItem(Find(), id); }
             if (h == IntPtr.Zero) throw new LostException("в окне нет элемента с номером " + id);
             return h;
         }
@@ -62,6 +64,16 @@ namespace GlowrimTest
 
         public static bool Has(int id) { return GetDlgItem(Find(), id) != IntPtr.Zero; }
         public static void Press(int id) { PostMessageW(Item(id), 0xF5, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(500); }
+        // Открывает вкладку и ждет ее последний элемент. Возвращает миллисекунды, -1 если не дождались.
+        public static int Turn(int tab, int last)
+        {
+            System.Diagnostics.Stopwatch t = System.Diagnostics.Stopwatch.StartNew();
+            PostMessageW(Item(tab), 0xF5, IntPtr.Zero, IntPtr.Zero);
+            while (!Has(last)) { if (t.ElapsedMilliseconds > 4000) return -1; Thread.Sleep(10); }
+            int took = (int)t.ElapsedMilliseconds;
+            Thread.Sleep(500); // дорисовывается
+            return took;
+        }
         public static int Lines(int id) { return Send(Item(id), 0x146, 0, IntPtr.Zero); }
         public static int Chosen(int id) { return Send(Item(id), 0x147, 0, IntPtr.Zero); }
 

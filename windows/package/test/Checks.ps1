@@ -379,19 +379,20 @@ function Test-Settings {
         Step "Окно настроек, язык $($names[$n])" {
             Need ($H::Configure("language=$($n + 1)")) 'Glowrim не ответил'
             Open-Settings
-            $bad = ''
+            $bad = ''; $slow = 0
             $pages = @(
                 @(0, 'Гирлянда', @(@(0..5 | ForEach-Object { $ids.Model + $_ }) + @($modes | ForEach-Object { $ids.Mode + $_[0] }) + $ids.Size, $ids.Brightness, $ids.Speed, $ids.Edges, $ids.Backdrop, $ids.Sign, $ids.CalmHour)),
-                @(1, 'Поведение', @($ids.FullScreen, $ids.Calls, $ids.CalmTyping, $ids.DimAtCursor, $ids.Autostart, $ids.Language, $ids.Hotkey, $ids.SettingsHotkey)),
+                @(1, 'Поведение', @($ids.FullScreen, $ids.Calls, $ids.CalmTyping, $ids.DimAtCursor, $ids.Autostart, $ids.Hotkey, $ids.SettingsHotkey, $ids.Language)),
                 @(2, 'О программе', @($ids.Updates, $ids.Releases, $ids.Source, $ids.License, $ids.Reset)))
             foreach ($page in $pages) {
-                $W::Press($ids.Tab + $page[0])
+                $took = $W::Turn($ids.Tab + $page[0], $page[2][-1]); if ($took -lt 0) { $bad += " $($page[1]): не открылась за 4 с" }
+                $slow = [Math]::Max($slow, $took)
                 $b = $W::Broken([int[]]$page[2]); if ($b) { $bad += " $($page[1]): $b" }
                 Save-Part 'Glowrim.Window' "settings-$($names[$n])-$($page[0]).png" "Настройки, $($page[1]), язык $($names[$n])"
             }
             $W::Close()
             Need (-not $bad) $bad
-            'три страницы, все элементы на месте'
+            "три страницы, все элементы на месте, самая долгая открылась за $slow мс"
         }
     }
     [void]$H::Configure('language=1;model=2;mode=3')

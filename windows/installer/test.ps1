@@ -8,9 +8,9 @@ $Setup = (Resolve-Path -LiteralPath $Setup).ProviderPath
 $Zip = (Resolve-Path -LiteralPath $Zip).ProviderPath
 [void](New-Item -ItemType Directory -Force -Path $Out)
 $Out = (Resolve-Path -LiteralPath $Out).ProviderPath
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices; using System.Text;
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text;
 public static class Win {
     delegate bool Proc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(Proc p, IntPtr l);
@@ -48,6 +48,31 @@ public static class Win {
     // The cross in the title, or a button of a task dialog by its number.
     public static void Close(IntPtr h) { PostMessageW(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
     public static void Click(IntPtr h, int button) { PostMessageW(h, 0x466, new IntPtr(button), IntPtr.Zero); }
+    [StructLayout(LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Box b);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
+    static IntPtr Button(IntPtr window, string text) {
+        IntPtr found = IntPtr.Zero;
+        EnumChildWindows(window, delegate(IntPtr h, IntPtr l) {
+            if (!IsWindowVisible(h) || !IsWindowEnabled(h) || Text(h).Replace("&", "") != text) return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    // The visible window of Setup or of the uninstaller that has this button. Both run as a copy with a name of its own.
+    public static IntPtr Asks(string button) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr h, IntPtr l) {
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            if (!IsWindowVisible(h) || !IsWindowEnabled(h)) return true;
+            string name; try { name = Process.GetProcessById((int)pid).ProcessName; } catch (ArgumentException) { return true; }
+            if (!name.StartsWith("Glowrim-") && !name.StartsWith("unins") && !name.StartsWith("_")) return true;
+            if (Button(h, button) == IntPtr.Zero) return true;
+            found = h; return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static void Push(IntPtr window, string button) { PostMessageW(Button(window, button), 0xF5, IntPtr.Zero, IntPtr.Zero); }
     // What is left of a window, for the note of a failed check.
     public static string State(IntPtr h) {
         if (!IsWindow(h)) return "the window is destroyed";
@@ -85,6 +110,25 @@ function Until([scriptblock]$what, [int]$seconds = 15) {
     $end = (Get-Date).AddSeconds($seconds)
     do { if (& $what) { return $true }; Start-Sleep -Milliseconds 200 } while ((Get-Date) -lt $end)
     $false
+}
+function Save-Picture([IntPtr]$window, [string]$file) {
+    $b = [Win+Box]::new(); [void][Win]::GetWindowRect($window, [ref]$b)
+    $image = [Drawing.Bitmap]::new($b.R - $b.L, $b.B - $b.T); $g = [Drawing.Graphics]::FromImage($image)
+    try { $dc = $g.GetHdc(); [void][Win]::PrintWindow($window, $dc, 2); $g.ReleaseHdc($dc) } finally { $g.Dispose() }
+    $image.Save($file); $image.Dispose()
+}
+# Goes through the windows of Setup or of the uninstaller as a person does, a picture of each one.
+function Walk([string]$name, [string[]]$buttons) {
+    $n = 0
+    foreach ($button in $buttons) {
+        $n++
+        if (-not (Until { ($script:form = [Win]::Asks($button)) -ne [IntPtr]::Zero } 30)) { return "no window with the button '$button', step $n" }
+        Start-Sleep -Milliseconds 700
+        Save-Picture $script:form "$Out\$name-$n.png"
+        [Win]::Push($script:form, $button)
+        # The next window may have the same button.
+        Start-Sleep -Milliseconds 700
+    }
 }
 function Autostart { (Get-ItemProperty $run -ErrorAction SilentlyContinue).Glowrim }
 function Log([string]$name) { "/LOG=`"$Out\$name.log`"" }
@@ -137,6 +181,24 @@ try {
     Check 'Autostart of a copy in another folder is kept' ((Autostart) -eq '"C:\Portable\Glowrim.exe" --background')
     Check 'Default folder is gone' (Until { -not (Test-Path $default) })
 
+    # The same by hand, in both languages: every window of Setup and of the removal, Glowrim running at the end of Setup.
+    foreach ($way in @(@{n='ru'; setup='Далее >', 'Установить', 'Завершить'; remove='Да', 'Нет', 'OK'; keeps=$true},
+                       @{n='en'; setup='Next >', 'Install', 'Finish'; remove='Yes', 'Yes', 'OK'; keeps=$false})) {
+        $wizard = Start-Process -FilePath $Setup -ArgumentList "/LANG=$($way.n) /NORESTART $(Log "wizard-$($way.n)")" -PassThru
+        [void]$wizard.Handle
+        $why = Walk "wizard-$($way.n)" $way.setup
+        Check "Setup by hand, $($way.n)" (-not $why -and $wizard.WaitForExit(20000) -and $wizard.ExitCode -eq 0 -and (Test-Path "$default\Glowrim.exe")) $why
+        Check "Glowrim starts from the last page, $($way.n)" (Until { (Running).Count -eq 1 -and (MutexExists) })
+        if ($why) { Get-Process Glowrim-* | Stop-Process -Force; continue }
+        [void](New-Item -ItemType Directory -Force $settings)
+        [IO.File]::WriteAllText("$settings\settings.broken-9.json", 'настройки')
+        $away = Start-Process -FilePath "$default\unins000.exe" -ArgumentList (Log "wizard-remove-$($way.n)") -PassThru
+        $why = Walk "remove-$($way.n)" $way.remove
+        Check "Removal by hand, $($way.n)" (-not $why -and (Until { (Running).Count -eq 0 -and -not (Test-Path $default) })) $why
+        Check "The answer about the settings is obeyed, $($way.n)" ((Test-Path "$settings\settings.broken-9.json") -eq $way.keeps)
+    }
+    Remove-Item -LiteralPath $settings -Recurse -Force -ErrorAction SilentlyContinue
+
     $portable = "$Out\Без установки"
     Expand-Archive -LiteralPath $Zip -DestinationPath $portable
     $p = Start-Process -FilePath "$portable\Glowrim.exe" -PassThru
@@ -179,6 +241,7 @@ try {
 } finally {
     # This machine had no Glowrim before the test, so everything left belongs to the test.
     Running | Stop-Process -Force
+    Get-Process Glowrim-*, unins*, _unins*, _iu* -ErrorAction SilentlyContinue | Stop-Process -Force
     foreach ($d in $dir, "$env:LOCALAPPDATA\Programs\Glowrim") { if (Test-Path -LiteralPath "$d\unins000.exe") { [void](Start-And-Wait "$d\unins000.exe" $silent) } }
     Remove-ItemProperty $run Glowrim -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $settings, "$Out\Без установки" -Recurse -Force -ErrorAction SilentlyContinue

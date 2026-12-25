@@ -70,6 +70,6 @@ private:
     std::map<int,Control> controls_;
     int scroll_ = 0, view_ = 0, hover_ = 0;
     bool trying_ = false;
-    bool pending_ = false, placed_ = false, theming_ = false;
+    bool pending_ = false, turned_ = false, placed_ = false, theming_ = false;
 };
 }
