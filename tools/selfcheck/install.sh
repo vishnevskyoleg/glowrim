@@ -86,7 +86,7 @@ two "работает 1.0.1, открыли 1.1.0" "$OUT/Old.app" "$OUT/New.app"
 two "работает 1.1.0, открыли 1.0.1" "$OUT/New.app" "$OUT/Old.app" 1.5 1.1.0 0
 two "работает 1.1.0 из образа, открыли установленную" "$MNT/A.app" "$OUT/New.app" 1.5 1.1.0 1
 two "та же версия дважды" "$OUT/New.app" "$OUT/New.app" 1.5 1.1.0 0
-for i in 1 2 3; do two "две одновременно, раз $i" "$OUT/New.app" "$OUT/New.app" 0 1.1.0 1; done
+for i in $(seq 20); do two "две одновременно, раз $i" "$OUT/New.app" "$OUT/New.app" 0 1.1.0 1; done
 }
 old_settings() {
 echo "== Настройки прежних версий"
