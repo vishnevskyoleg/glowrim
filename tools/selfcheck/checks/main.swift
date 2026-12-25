@@ -4,11 +4,13 @@ import AppKit
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let window = UserDefaults.standard.bool(forKey: "window")
+    let only = UserDefaults.standard.string(forKey: "only")      // одна часть: fastcheck -only надежность
+    setvbuf(stdout, nil, _IOLBF, 0)      // если проверка упадет, все напечатанное до нее останется
     if !window { supportChecks() }
     let parts: [(String, () -> Void)] = window ? [("окно настроек", { windowChecks() })] : [("мониторы", { displayChecks() }), ("раскладка", { layoutChecks() }), ("видимость", { visibilityChecks() }),
                                          ("свет", { lightChecks() }), ("скорость", { perfChecks() }), ("настройки", { settingsChecks() }),
-                                         ("установка", { installChecks() })]
-    for (name, run) in parts {
+                                         ("установка", { installChecks() }), ("надежность", { reliabilityChecks() }), ("события", { soakChecks() })]
+    for (name, run) in parts where only == nil || only == name {
         let passed = Check.passed, failed = Check.failed, start = Date()
         run()
         let ok = Check.passed - passed, bad = Check.failed - failed, took = Date().timeIntervalSince(start)

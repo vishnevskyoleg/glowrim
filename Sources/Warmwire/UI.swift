@@ -633,7 +633,7 @@ enum Icons {
     }
 
     static func appIcon(size: CGFloat) -> NSImage {
-        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"), let i = NSImage(contentsOf: url) {
+        if let url = Assets.file("AppIcon.icns"), let i = NSImage(contentsOf: url) {
             i.size = NSSize(width: size, height: size)
             return i
         }
@@ -644,7 +644,7 @@ enum Icons {
     /// Превью 16:9 (360×202) для окна и приветствия: горизонтальный отрезок гирлянды крупно — `tools/make_previews.py`.
     static func preview(_ model: String) -> NSImage {
         if let i = previews[model] { return i }
-        if let url = Bundle.main.url(forResource: "preview-\(model)", withExtension: "jpg"), let i = NSImage(contentsOf: url) { previews[model] = i; return i }
+        if let url = Assets.file("preview-\(model).jpg"), let i = NSImage(contentsOf: url) { previews[model] = i; return i }
         return thumb(model)
     }
     /// Превью 54×18 pt для подменю «Вид».
@@ -662,7 +662,7 @@ enum Icons {
     private static var thumbs: [String: NSImage] = [:]
     static func thumb(_ model: String) -> NSImage {
         if let i = thumbs[model] { return i }      // без чтения с диска на каждую перерисовку окна
-        if let url = Bundle.main.url(forResource: "thumb-\(model)", withExtension: "jpg"), let i = NSImage(contentsOf: url) { thumbs[model] = i; return i }
+        if let url = Assets.file("thumb-\(model).jpg"), let i = NSImage(contentsOf: url) { thumbs[model] = i; return i }
         return NSImage(size: NSSize(width: 200, height: 60))
     }
 }

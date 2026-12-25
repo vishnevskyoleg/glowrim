@@ -376,6 +376,7 @@ extension GarlandController {
         let live = Set(screens.map(ObjectIdentifier.init))
         watch.faded.formIntersection(live)
         watch.turns = watch.turns.filter { live.contains($0.key) }
+        var returned = false
         for s in screens {
             s.panels.forEach { $0.setFullScreenAllowed(!settings.autoHideFullScreen) }
             let want = d.visible.contains(s.display.id)
@@ -385,6 +386,7 @@ extension GarlandController {
             let turn = (watch.turns[key] ?? 0) + 1
             watch.turns[key] = turn
             if want {
+                returned = true
                 let relight = wave && wasHidden
                 s.setVisible(true, animated: !relight, duration: 0.25)
                 // Выключатель в окне зажигает огни волной по периметру. После гашения волной их надо зажечь заново в любом случае:
@@ -407,6 +409,7 @@ extension GarlandController {
             }
         }
         watch.apply(d)
+        if returned { refreshHover() }
 
         let text: String?
         switch d.reason {

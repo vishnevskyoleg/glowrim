@@ -8,6 +8,7 @@ final class GarlandController {
     var screens: [ScreenGarland] = []
     private var bag = Set<AnyCancellable>()
     private var builtKey = ""
+    private var incomplete = false      // собрать не вышло: картинок не было на месте
     var appliedKey = ""
     var powerSource: CFRunLoopSource?
     var eco = false
@@ -56,6 +57,7 @@ final class GarlandController {
         eco = GarlandController.computeEco()
         hiddenTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             guard let self else { return }
+            if self.incomplete, self.screenWork == nil { self.rebuild() }
             if let u = self.settings.hiddenUntil, u <= Date() { self.settings.hiddenUntil = nil }
             if let c = self.settings.calmUntil, c <= Date() { self.settings.calmUntil = nil }   // «спокойный час» закончился
         }
@@ -71,10 +73,10 @@ final class GarlandController {
     func mouseMoved(_ p: NSPoint) {
         if Self.noHover { return }
         for s in screens where !s.suppressed {
-            for (panel, r) in s.hoverRects {
-                guard let mask = s.hoverMasks[panel] else { continue }
+            for (panel, mask) in s.hoverMasks {
                 let id = ObjectIdentifier(panel)
-                if r.contains(p) {
+                // у углового окна две полосы: указатель ушел, только если его нет ни в одной
+                if s.hoverRects.contains(where: { $0.0 === panel && $0.1.contains(p) }) {
                     unhoverWork[id]?.cancel(); unhoverWork[id] = nil
                     mask.show(at: CGPoint(x: p.x - panel.frame.minX, y: p.y - panel.frame.minY))
                 } else if mask.active, unhoverWork[id] == nil {
@@ -85,6 +87,10 @@ final class GarlandController {
             }
         }
     }
+
+    /// Пока гирлянда была спрятана, движения мыши не читались: прозрачное место могло остаться там, где указателя уже нет.
+    func refreshHover() { mouseMoved(pointerLocation()) }
+    var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
 
     // MARK: фон, питание
 
@@ -165,6 +171,7 @@ final class GarlandController {
     // MARK: построение и применение
 
     /// Приводит окна к текущим экранам и настройкам. Экраны, где ничего не изменилось, не трогает.
+    /// Картинок нет на месте: прежние окна остаются, новые соберутся, когда файлы вернутся.
     func rebuild() {
         screenWork?.cancel()
         screenWork = nil
@@ -177,6 +184,17 @@ final class GarlandController {
                                      edges: settings.effectiveEdges, thickness: settings.thickness,
                                      dock: { DockInfo.make(display: $0, contents: dock) })
         let plan = DisplayPlan.diff(old: slots, new: next, contentChanged: buildKey != builtKey)
+        if !(plan.add.isEmpty && plan.rebuild.isEmpty), !pieces.filesExist {
+            trace("картинок нет на месте, оставляем прежние окна")
+            let pairs = Array(zip(slots, screens)), gone = Set(plan.remove)
+            for (slot, s) in pairs where gone.contains(slot.id) { retire(s) }
+            slots = pairs.filter { !gone.contains($0.0.id) }.map(\.0)
+            screens = pairs.filter { !gone.contains($0.0.id) }.map(\.1)
+            incomplete = true      // повторит следующая перемена настроек или hiddenTimer
+            apply(force: false)
+            return
+        }
+        incomplete = false
         builtKey = buildKey
         if !plan.isEmpty {
             trace("пересборка: оставлены \(plan.keep.count), новые \(plan.add.count), убраны \(plan.remove.count), заново \(plan.rebuild.count)")
@@ -229,7 +247,10 @@ final class GarlandController {
     var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     func sync(force: Bool = false) {
-        if buildKey != builtKey { rebuild(); return }
+        if incomplete || buildKey != builtKey { rebuild() } else { apply(force: force) }
+    }
+
+    private func apply(force: Bool) {
         applyBrightness(screens)
         if applyKey != appliedKey {
             appliedKey = applyKey
