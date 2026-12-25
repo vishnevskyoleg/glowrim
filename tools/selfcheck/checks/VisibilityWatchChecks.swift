@@ -2,7 +2,7 @@ import AppKit
 
 /// Живой контроллер с настоящими уведомлениями macOS. Окна не показываются: GarlandPanel.probe только считает показы.
 @MainActor func visibilityWatchChecks() {
-    func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    func wait(_ s: Double) { waitDelivered(s) }
     /// Ждет события, а не времени: быстрее обычной паузы и не зависит от загрузки Mac.
     func until(_ limit: Double = 5, _ done: () -> Bool) { let end = Date().addingTimeInterval(limit); while !done() && Date() < end { wait(0.02) } }
     var shown = 0

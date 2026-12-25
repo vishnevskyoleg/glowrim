@@ -27,7 +27,7 @@ import AppKit
 /// Пока держат ползунок или открыто меню, главный цикл macOS работает в режиме слежения за мышью.
 @MainActor private func trackingChecks() {
     let g = stand(Fake.display("A", 1000, 640, scale: 1, main: true))
-    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    waitDelivered(0.1)
     g.settings.brightness = 0.4
     let end = Date().addingTimeInterval(1)
     // таймер нужен, чтобы цикл в этом режиме не вышел сразу
@@ -57,13 +57,13 @@ import AppKit
             // место указателя задаем сами: иначе настоящая мышь за эти доли секунды уведет его с угла
             g.pointerLocation = { at }
             g.refreshHover()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            waitDelivered(0.1)
             g.refreshHover()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+            waitDelivered(0.7)
             Check.ok("указатель стоит на углу, полоса \(n + 1): угол прозрачный", mask.active)
             g.pointerLocation = { CGPoint(x: 500, y: 320) }
             g.refreshHover()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            waitDelivered(0.8)
             Check.ok("указатель ушел с угла, полоса \(n + 1): угол снова плотный", !mask.active)
         }
     }
@@ -75,7 +75,7 @@ import AppKit
         g.settings.autoHideFullScreen = false; g.settings.edges = .all; g.settings.hideOnCalls = false; g.settings.enabled = true
         g.sync()
         let end = Date().addingTimeInterval(3)
-        while Date() < end, mask.active { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        while Date() < end, mask.active { waitDelivered(0.05) }
         Check.ok("гирлянда вернулась, указателя рядом нет: прозрачного места не осталось", !s.suppressed && !mask.active)
         g.settings.enabled = false; g.settings.autoHideFullScreen = true; g.settings.hideOnCalls = true; g.sync()
     }

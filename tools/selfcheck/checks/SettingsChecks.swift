@@ -120,7 +120,7 @@ private func placementChecks() {
 @MainActor private func previewChecks() {
     withSuite { suite in
         let s = Settings(suite: suite), h = HoverPreview(s)
-        func wait(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+        @MainActor func wait(_ t: Double) { waitDelivered(t) }
         h.hover(.model("fir"), inside: true, selected: false)
         Check.ok("наведение: сразу ничего", s.previewModel == nil)
         wait(0.3); Check.equal("наведение: модель через 0,2 с", s.previewModel, "fir")
@@ -163,7 +163,7 @@ private func placementChecks() {
         // строка состояния освобождается вместе с меню
         weak var row: NSView?
         autoreleasepool { row = mb.quickMenu(includeQuit: true).items[0].view; Check.ok("строка состояния есть", row != nil) }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        waitDelivered(0.05)
         Check.ok("строка состояния не остается в памяти", row == nil)
         let v = StatusRowView()
         v.update(text: L("Спрятана: полноэкранное приложение") + L("Спрятана: полноэкранное приложение"), on: true)
@@ -212,7 +212,7 @@ private func wordChecks() {
     for (name, v) in [("обычный", CGRect(x: 0, y: 0, width: 1512, height: 879)), ("низкий", CGRect(x: 0, y: 60, width: 1024, height: 572))] {
         app.place(w, ideal: SettingsView.idealSize, visible: v, keepPosition: false)
         w.contentView?.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        waitDelivered(0.2)
         Check.ok("\(name) экран: окно целиком на экране (\(w.frame))", v.contains(w.frame))
         Check.equal("\(name) экран: содержимое по размеру окна", w.contentView?.frame.width, SettingsView.idealSize.width)
     }
@@ -224,7 +224,7 @@ private func wordChecks() {
     let roles: Set<NSAccessibility.Role> = [.button, .checkBox, .slider, .popUpButton, .radioButton, .radioGroup]
     for tab in SettingsTab.allCases {
         GarlandStatus.shared.settingsTab = tab
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        waitDelivered(0.2)
         w.contentView?.layoutSubtreeIfNeeded()
         var found = 0, unnamed: [String] = [], chosen: [String] = []
         func walk(_ e: Any, _ depth: Int) {

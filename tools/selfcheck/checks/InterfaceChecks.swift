@@ -7,7 +7,7 @@ import AppKit
     batteryHintChecks()
 }
 
-private func pause(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+@MainActor private func pause(_ t: Double) { waitDelivered(t) }
 
 /// Пока открыто меню или тянут ползунок, цикл событий идет в режиме eventTracking: гирлянда обязана меняться и в нем.
 @MainActor private func trackingChecks() {

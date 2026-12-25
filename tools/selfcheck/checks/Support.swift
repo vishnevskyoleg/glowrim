@@ -23,6 +23,17 @@ enum Fake {
     }
 }
 
+/// Ждет время и все, что уже поставлено в главную очередь: через нее приходят перемены настроек.
+/// На загруженной машине одного времени мало: оно истекает раньше, чем очередь доходит до доставки.
+@MainActor func waitDelivered(_ s: TimeInterval) {
+    RunLoop.main.run(until: Date().addingTimeInterval(s))
+    var done = false
+    DispatchQueue.main.async { done = true }
+    let limit = Date().addingTimeInterval(20)
+    while !done, Date() < limit { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
+    if !done { Check.ok("главная очередь ответила за 20 с", false) }
+}
+
 /// Искусственные экраны сами должны быть верными: на них держатся остальные проверки.
 func supportChecks() {
     Check.ok("настройки проверок отдельно от установленного Glowrim", Bundle.main.bundleIdentifier?.hasPrefix("com.glowrim.selfcheck.") == true)

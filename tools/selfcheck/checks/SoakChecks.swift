@@ -28,7 +28,7 @@ import AppKit
     g.isConnected = { _ in false }
     g.pointerLocation = { .zero }
     g.rebuild()
-    func wait(_ t: Double) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+    func wait(_ t: Double) { waitDelivered(t) }
 
     let acts: [(String, () -> Void)] = [
         ("кабель", { now = sets[pick(sets.count)].map { all[$0] }; g.screensChanged() }),

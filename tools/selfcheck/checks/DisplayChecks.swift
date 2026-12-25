@@ -264,7 +264,7 @@ private func near(_ a: CGRect, _ b: CGRect) -> Bool {
     }
     var ids: [String] { g.screens.map(\.display.id) }
     var panels: [GarlandPanel] { g.screens.flatMap(\.panels) }
-    func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    func wait(_ s: TimeInterval) { waitDelivered(s) }
     func connect(_ list: [DisplayInfo]) { now = list; g.screensChanged(); wait(0.5) }
     func close() { now = []; g.rebuild() }
 

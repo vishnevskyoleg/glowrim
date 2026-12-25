@@ -79,11 +79,19 @@ two() { # <название> <первая> <вторая> <одна за дру
   if [ "$n" = 1 ] && [ "$last" = "$5" ] && [ "$closed" -le "$6" ]; then echo "  ок    $1: осталась ${last}"
   else echo "  СБОЙ  $1: живых ${n}, осталась «${last}», закрыто ${closed}"; cat "$LOG"; exit 1; fi
 }
+# Образ нужен только как место запуска. На машине GitHub hdiutil иногда не срабатывает: повторяем и показываем его ответ.
+disk() {
+  local n; for n in 1 2 3 4 5; do
+    hdiutil "$@" >"$OUT/disk.txt" 2>&1 && return 0
+    echo "  hdiutil $1, попытка $n: $(tail -1 "$OUT/disk.txt")"; sleep 3
+  done
+  echo "  СБОЙ  hdiutil $1 не сработал 5 раз, до проверки копий дело не дошло"; return 1
+}
 live() {
 echo "== Образ диска"
 mkdir -p "$OUT/dmg" "$MNT"; bundle "$OUT/dmg/A.app" "$OUT/check" "$ID.copy" 1.1.0
-hdiutil create -volname GlowrimCheck -srcfolder "$OUT/dmg" -format UDZO -quiet "$OUT/check.dmg"
-hdiutil attach "$OUT/check.dmg" -nobrowse -readonly -noautoopen -mountpoint "$MNT" -quiet
+disk create -volname GlowrimCheck -srcfolder "$OUT/dmg" -format UDZO -ov "$OUT/check.dmg"
+disk attach "$OUT/check.dmg" -nobrowse -readonly -noautoopen -mountpoint "$MNT"
 P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$MNT/A.app")"
 [ "$P" = diskImage ] && echo "  ок    настоящий образ опознан" || { echo "  СБОЙ  образ опознан как $P"; exit 1; }
 P="$("$OUT/Rules.app/Contents/MacOS/check" place "$PWD/$OUT/Rules.app")"
