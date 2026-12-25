@@ -4,13 +4,15 @@ import AppKit
 
 @MainActor func displayChecks() {
     Check.group("Экраны")
-    selectionChecks()
+    everyDisplayChecks()
     identityChecks()
     dockSideChecks()
     frameTableChecks()
     planChecks()
     burstChecks()
     controllerChecks()
+    sharedSettingsChecks()
+    oldChoiceChecks()
 }
 
 /// Размеры деталей, близкие к настоящим.
@@ -18,38 +20,29 @@ private let metrics = ModelMetrics(hOut: 270, arm: 500, overlap: 149, corner: 56
 private func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
 private let macbook = Fake.display("A", 1728, 1117, main: true, safeTop: 32)
 
-private func slots(_ all: [DisplayInfo], mode: DisplayMode = .all, off: Set<String> = [], sign: Bool = false, edges: Edges = .all,
+private func slots(_ all: [DisplayInfo], edges: Edges = .all, thickness: Thickness = .medium,
                    dock: DockContents = DockContents(tile: 48, icons: 12, separators: 2)) -> [DisplaySlot] {
-    DisplayPlan.slots(all: all, mode: mode, off: off, usesSign: sign, metrics: metrics, edges: edges, thickness: .medium,
+    DisplayPlan.slots(all: all, metrics: metrics, edges: edges, thickness: thickness,
                       dock: { DockInfo.make(display: $0, contents: dock) })
 }
 
-// MARK: выбор и имена
+// MARK: одна гирлянда на все мониторы
 
-private func selectionChecks() {
-    let a = macbook, b = Fake.display("B", x: -1920, y: 40, 1920, 1080, scale: 1), c = Fake.display("C", x: 1728, y: 0, 2560, 1440)
-    Check.equal("все", DisplaySelection.active([a, b], mode: .all, off: ["A"]).map(\.id), ["A", "B"])
-    Check.equal("только главный", DisplaySelection.active([a, b], mode: .main, off: ["A"]).map(\.id), ["A"])
-    Check.equal("выбранные", DisplaySelection.active([a, b], mode: .chosen, off: ["A", "нет такого"]).map(\.id), ["B"])
-    Check.equal("надпись на экране с вырезом", DisplaySelection.signHost([b, a])?.id, "A")
-    Check.equal("крышка закрыта, надпись на главном", DisplaySelection.signHost([c, b].map { var d = $0; d.isMain = d.id == "B"; return d })?.id, "B")
-
-    // отключили и подключили обратно: выбор на месте
-    let off: Set<String> = ["B"]
-    Check.equal("монитор отключен", DisplaySelection.active([a], mode: .chosen, off: off).map(\.id), ["A"])
-    Check.equal("подключен обратно, остается выключенным", DisplaySelection.active([a, b], mode: .chosen, off: off).map(\.id), ["A"])
-    Check.equal("незнакомый монитор горит", DisplaySelection.active([a, b, c], mode: .chosen, off: off).map(\.id), ["A", "C"])
-
-    var l = Fake.display("L", x: -2560, 2560, 1440), r = Fake.display("R", x: 1728, 2560, 1440), u = Fake.display("U", x: 1728, y: 1440, 2560, 1440)
-    l.name = "LG"; r.name = "LG"; u.name = "LG"
-    Check.equal("одинаковые мониторы: слева направо, сверху вниз", DisplaySelection.titles([r, a, u, l]),
-                ["A": "A", "L": "LG (1)", "U": "LG (2)", "R": "LG (3)"])
-    var nameless = b; nameless.name = " "
-    Check.equal("монитор без имени", DisplaySelection.titles([nameless])["B"], "Экран")
-
-    let names = DisplaySelection.remember(["B": "Dell"], connected: [a], off: ["B"], limit: 1)
-    Check.equal("выключенный монитор помним сверх предела", names, ["A": "A", "B": "Dell"])
-    Check.equal("забываем лишний", DisplaySelection.remember(["X": "старый"], connected: [a], off: [], limit: 1), ["A": "A"])
+private func everyDisplayChecks() {
+    let b = Fake.display("B", x: 1728, y: 37, 1920, 1080, scale: 1), c = Fake.display("C", x: -1440, y: -700, 1440, 2560)
+    for all in [[macbook], [macbook, b], [macbook, b, c]] {
+        for edges in Edges.allCases {
+            for t in Thickness.allCases {
+                let got = slots(all, edges: edges, thickness: t), name = "экранов \(all.count), \(edges), \(t)"
+                Check.equal("\(name): гирлянда на каждом", got.map(\.id), all.map(\.id))
+                for s in got {
+                    let short = min(s.display.frame.width, s.display.frame.height)
+                    Check.equal("\(name), \(s.id): толщина от короткой стороны", s.layout.thickness, (short * t.fraction).rounded())
+                    Check.equal("\(name), \(s.id): края те же", Set(s.layout.strips.map(\.side)), Set(got[0].layout.strips.map(\.side)))
+                }
+            }
+        }
+    }
 }
 
 // MARK: список экранов macOS
@@ -113,35 +106,32 @@ private func frameTableChecks() {
     let right = Fake.display("B", x: 1728, y: 37, 1920, 1080, scale: 1)
     let wantRight = Want(id: "B", top: rect(1728, 953, 1920, 139), right: rect(3505, 37, 143, 1055), bottom: rect(1728, 37, 1920, 137), left: rect(1728, 37, 143, 1055))
     var twin = a; twin.id = "T"
-    let table: [(String, [DisplayInfo], DisplayMode, Set<String>, [Want])] = [
-        ("один MacBook с вырезом", [a], .all, [], [wantA]),
-        ("внешний справа, масштаб 1", [a, right], .all, [], [wantA, wantRight]),
-        ("тот же внешний, масштаб 2", [a, { var d = right; d.scale = 2; d.refresh = 144; return d }()], .all, [], [wantA, wantRight]),
-        ("внешний слева, x отрицательный", [a, Fake.display("B", x: -1920, y: 40, 1920, 1080)], .all, [], [wantA,
+    let table: [(String, [DisplayInfo], [Want])] = [
+        ("один MacBook с вырезом", [a], [wantA]),
+        ("внешний справа, масштаб 1", [a, right], [wantA, wantRight]),
+        ("тот же внешний, масштаб 2", [a, { var d = right; d.scale = 2; d.refresh = 144; return d }()], [wantA, wantRight]),
+        ("внешний слева, x отрицательный", [a, Fake.display("B", x: -1920, y: 40, 1920, 1080)], [wantA,
             Want(id: "B", top: rect(-1920, 956, 1920, 139), right: rect(-143, 40, 143, 1055), bottom: rect(-1920, 40, 1920, 137), left: rect(-1920, 40, 143, 1055))]),
-        ("внешний сверху", [a, Fake.display("B", x: -96, y: 1117, 1920, 1080)], .all, [], [wantA,
+        ("внешний сверху", [a, Fake.display("B", x: -96, y: 1117, 1920, 1080)], [wantA,
             Want(id: "B", top: rect(-96, 2033, 1920, 139), right: rect(1681, 1117, 143, 1055), bottom: rect(-96, 1117, 1920, 137), left: rect(-96, 1117, 143, 1055))]),
-        ("внешний снизу, y отрицательный", [a, Fake.display("B", x: -400, y: -1440, 2560, 1440)], .all, [], [wantA,
+        ("внешний снизу, y отрицательный", [a, Fake.display("B", x: -400, y: -1440, 2560, 1440)], [wantA,
             Want(id: "B", top: rect(-400, -195, 2560, 170), right: rect(1984, -1440, 176, 1415), bottom: rect(-400, -1440, 2560, 167), left: rect(-400, -1440, 176, 1415))]),
-        ("главный 4K, MacBook справа ниже", [Fake.display("B", 3840, 2160, scale: 1, main: true), { var d = Fake.display("A", x: 3840, y: -300, 1728, 1117, safeTop: 32); d.isMain = false; return d }()], .all, [], [
+        ("главный 4K, MacBook справа ниже", [Fake.display("B", 3840, 2160, scale: 1, main: true), { var d = Fake.display("A", x: 3840, y: -300, 1728, 1117, safeTop: 32); d.isMain = false; return d }()], [
             Want(id: "B", top: rect(0, 1902, 3840, 233), right: rect(3599, 0, 241, 2135), bottom: rect(0, 0, 3840, 228), left: rect(0, 0, 241, 2135)),
             Want(id: "A", top: rect(3840, 643, 1728, 142), right: rect(5422, -300, 146, 1085), bottom: rect(3840, -300, 1728, 139), left: rect(3840, -300, 146, 1085))]),
-        ("крышка закрыта, остался внешний", [Fake.display("B", 2560, 1440, main: true)], .all, [], [
+        ("крышка закрыта, остался внешний", [Fake.display("B", 2560, 1440, main: true)], [
             Want(id: "B", top: rect(0, 1245, 2560, 170), right: rect(2384, 0, 176, 1415), bottom: rect(0, 0, 2560, 167), left: rect(0, 0, 176, 1415))]),
-        ("экран размером с iPad (Sidecar)", [a, Fake.display("S", x: 1728, y: 93, 1366, 1024)], .chosen, ["A"], [
+        ("экран размером с iPad (Sidecar)", [a, Fake.display("S", x: 1728, y: 93, 1366, 1024)], [wantA,
             Want(id: "S", top: rect(1728, 959, 1366, 133), right: rect(2957, 93, 137, 999), bottom: rect(1728, 93, 1366, 131), left: rect(1728, 93, 137, 999))]),
-        ("на втором экране нет строки меню", [a, Fake.display("B", x: 1728, y: 37, 1920, 1080, menu: 0)], .chosen, ["A"], [
+        ("на втором экране нет строки меню", [a, Fake.display("B", x: 1728, y: 37, 1920, 1080, menu: 0)], [wantA,
             Want(id: "B", top: rect(1728, 978, 1920, 139), right: rect(3505, 37, 143, 1080), bottom: rect(1728, 37, 1920, 137), left: rect(1728, 37, 143, 1080))]),
-        ("сменилось разрешение: 1920×1080", [Fake.display("B", 1920, 1080, main: true)], .all, [], [
+        ("сменилось разрешение: 1920×1080", [Fake.display("B", 1920, 1080, main: true)], [
             Want(id: "B", top: rect(0, 916, 1920, 139), right: rect(1777, 0, 143, 1055), bottom: rect(0, 0, 1920, 137), left: rect(0, 0, 143, 1055))]),
-        ("видеоповтор: два экрана с одной картинкой", DisplayInfo.normalized([a, twin]), .all, [], [wantA]),
-        ("только главный", [a, right], .main, [], [wantA]),
-        ("MacBook выключен", [a, right], .chosen, ["A"], [wantRight]),
-        ("выключены все", [a, right], .chosen, ["A", "B"], []),
-        ("экранов нет", [], .all, [], []),
+        ("видеоповтор: два экрана с одной картинкой", DisplayInfo.normalized([a, twin]), [wantA]),
+        ("экранов нет", [], []),
     ]
-    for (name, all, mode, off, want) in table {
-        let got = slots(all, mode: mode, off: off)
+    for (name, all, want) in table {
+        let got = slots(all)
         Check.equal("\(name): экраны", got.map(\.id), want.map(\.id))
         guard got.count == want.count else { continue }
         for (s, w) in zip(got, want) {
@@ -231,15 +221,10 @@ private func planChecks() {
     // смена главного: начало координат переезжает, рамки обоих экранов другие
     var a2 = a, b2 = b
     for i in [0, 1] { let d = i == 0 ? a : b; var n = d; n.frame.origin.x -= 1728; n.frame.origin.y -= 37; n.visibleFrame.origin.x -= 1728; n.visibleFrame.origin.y -= 37; n.isMain = i == 1; if i == 0 { a2 = n } else { b2 = n } }
-    Check.equal("сменился главный, горят все", diff(two, slots([b2, a2])), D(rebuild: ["B", "A"]))
-    Check.equal("сменился главный, горит только он", diff(slots([a, b], mode: .main), slots([b2, a2], mode: .main)), D(add: ["B"], remove: ["A"]))
+    Check.equal("сменился главный", diff(two, slots([b2, a2])), D(rebuild: ["B", "A"]))
 
-    Check.equal("выключили один экран, второй не тронут", diff(two, slots([a, b], mode: .chosen, off: ["B"])), D(keep: ["A"], remove: ["B"]))
-    let lid = slots([a, b], sign: true)
-    Check.equal("надпись на экране с вырезом", lid.map(\.hostsSign), [true, false])
     var alone = b; alone.isMain = true
-    Check.equal("крышку закрыли, надпись перешла на внешний", diff(lid, slots([alone], sign: true)), D(rebuild: ["B"], remove: ["A"]))
-    Check.equal("экран с вырезом выключен, надпись на оставшемся", slots([a, b], mode: .chosen, off: ["A"], sign: true).map(\.hostsSign), [true])
+    Check.equal("крышку закрыли, внешний стал главным и не тронут", diff(two, slots([alone])), D(keep: ["B"], remove: ["A"]))
     Check.equal("сменилась модель: пересобраны все", DisplayPlan.diff(old: two, new: two, contentChanged: true), D(rebuild: ["A", "B"]))
 }
 
@@ -254,38 +239,54 @@ private func burstChecks() {
 
 // MARK: контроллер с настоящими окнами, которые не показываются (гирлянда выключена, показ подменен счетчиком)
 
-@MainActor private func controllerChecks() {
+/// Рамки совпали с точностью до целых пикселей.
+private func near(_ a: CGRect, _ b: CGRect) -> Bool {
+    let d: [CGFloat] = [a.minX - b.minX, a.minY - b.minY, a.width - b.width, a.height - b.height]
+    return d.allSatisfy { abs($0) <= 1 }
+}
+
+/// Контроллер на искусственных экранах.
+@MainActor private final class Stand {
     let settings = Settings()
-    settings.enabled = false; settings.hiddenUntil = nil; settings.previewModel = nil
-    settings.model = "spruce"; settings.edges = .all; settings.thickness = .thin; settings.backdrop = .dark
-    settings.sign = .none; settings.notchLights = false
-    settings.displayMode = .all; settings.displaysOff = []
-    let g = GarlandController(settings: settings)
-    let a = Fake.display("A", 1000, 640, scale: 1, main: true), b = Fake.display("B", x: 1000, y: -60, 900, 600, scale: 1)
-    let c = Fake.display("C", x: -800, y: 20, 800, 600, scale: 1)
-    var now = [a, b], shown: [String] = [], lists: [[String]] = []
-    g.readDisplays = { now }
-    g.readDock = { DockContents(tile: 48, icons: 5, separators: 1) }
-    g.fingerprint = { [] }
-    g.present = { shown.append($0.display.id) }
-    g.onDisplaysChange = { lists.append($0.map(\.id)) }
-    func ids() -> [String] { g.screens.map(\.display.id) }
+    let g: GarlandController
+    var now: [DisplayInfo], shown: [String] = []
+
+    init(_ all: [DisplayInfo]) {
+        now = all
+        settings.enabled = false; settings.hiddenUntil = nil; settings.previewModel = nil; settings.previewMode = nil; settings.calmUntil = nil
+        settings.model = "spruce"; settings.edges = .all; settings.thickness = .thin; settings.backdrop = .dark
+        settings.mode = .chase; settings.speed = .normal; settings.brightness = 0.85; settings.sign = .none; settings.notchLights = false
+        g = GarlandController(settings: settings)
+        g.readDisplays = { [unowned self] in now }
+        g.readDock = { DockContents(tile: 48, icons: 5, separators: 1) }
+        g.fingerprint = { [] }
+        g.present = { [unowned self] in shown.append($0.display.id) }
+    }
+    var ids: [String] { g.screens.map(\.display.id) }
+    var panels: [GarlandPanel] { g.screens.flatMap(\.panels) }
     func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-    func panels() -> [GarlandPanel] { g.screens.flatMap(\.panels) }
+    func connect(_ list: [DisplayInfo]) { now = list; g.screensChanged(); wait(0.5) }
+    func close() { now = []; g.rebuild() }
+
     /// На экранах ровно те окна, что в раскладке: ничего лишнего и ничего не видно.
     func clean(_ name: String) {
-        Check.equal("\(name): окон столько, сколько в раскладке", panels().count, g.slots.reduce(0) { $0 + $1.layout.strips.count + $1.layout.corners.count })
+        Check.equal("\(name): окон столько, сколько в раскладке", panels.count, g.slots.reduce(0) { $0 + $1.layout.strips.count + $1.layout.corners.count })
         for (s, slot) in zip(g.screens, g.slots) {
             let want = slot.layout.strips.map(\.frame) + slot.layout.corners.map(\.frame)
-            let near = zip(s.panels.map(\.frame), want).allSatisfy { p, w in
-                abs(p.minX - w.minX) <= 1 && abs(p.minY - w.minY) <= 1 && abs(p.width - w.width) <= 1 && abs(p.height - w.height) <= 1 }
-            Check.ok("\(name), \(s.display.id): окна по раскладке", s.display.id == slot.id && near)
+            Check.ok("\(name), \(s.display.id): окна по раскладке", s.display.id == slot.id && zip(s.panels, want).allSatisfy { near($0.frame, $1) })
         }
-        Check.ok("\(name): на экран ничего не вышло", !panels().contains(where: \.isVisible))
+        hidden(name)
     }
+    func hidden(_ name: String) { Check.ok("\(name): на экран ничего не вышло", !panels.contains(where: \.isVisible)) }
+}
+
+@MainActor private func controllerChecks() {
+    let a = Fake.display("A", 1000, 640, scale: 1, main: true), b = Fake.display("B", x: 1000, y: -60, 900, 600, scale: 1)
+    let c = Fake.display("C", x: -800, y: 20, 800, 600, scale: 1)
+    let t = Stand([a, b]), g = t.g
 
     g.rebuild()
-    Check.equal("старт: два экрана", ids(), ["A", "B"]); clean("старт")
+    Check.equal("старт: два экрана", t.ids, ["A", "B"]); t.clean("старт")
     let a1 = g.screens[0]; var b1: ScreenGarland? = g.screens[1]
     g.rebuild()
     Check.ok("повтор без изменений: окна те же", g.screens[0] === a1 && g.screens[1] === b1)
@@ -293,52 +294,150 @@ private func burstChecks() {
     Check.ok("запуск программы без изменений Dock: окна те же", g.screens[0] === a1 && g.screens[1] === b1)
 
     // пачка событий: подключение третьего
-    now = [a, b, c]
-    for _ in 0..<8 { g.screensChanged(); wait(0.02) }
-    Check.equal("пачка еще идет, пересборки не было", ids(), ["A", "B"])
-    wait(0.6)
-    Check.equal("третий экран добавлен один раз", ids(), ["A", "B", "C"]); clean("третий")
+    t.now = [a, b, c]
+    for _ in 0..<8 { g.screensChanged(); t.wait(0.02) }
+    Check.equal("пачка еще идет, пересборки не было", t.ids, ["A", "B"])
+    t.wait(0.6)
+    Check.equal("новый монитор получил гирлянду сам", t.ids, ["A", "B", "C"]); t.clean("третий")
     Check.ok("соседние экраны не тронуты", g.screens[0] === a1 && g.screens[1] === b1)
-    Check.equal("список экранов сообщен по разу на изменение", lists, [["A", "B"], ["A", "B", "C"]])
+    Check.equal("список экранов у контроллера", g.displays, [a, b, c])
 
     // отключение: окна уходят сразу, не дожидаясь тишины
     let leaving = { [weak b1] in b1 }
     b1 = nil
-    now = [a, c]
+    t.now = [a, c]
     g.screensChanged()
-    Check.equal("окна отключенного монитора убраны сразу", ids(), ["A", "C"]); clean("отключение")
+    Check.equal("окна отключенного монитора убраны сразу", t.ids, ["A", "C"]); t.clean("отключение")
     // дребезг кабеля: вернулся, пропал и вернулся за доли секунды
-    for list in [[a, b, c], [a, c], [a, b, c]] { now = list; g.screensChanged(); wait(0.05) }
-    wait(0.6)
-    Check.equal("дребезг: экраны без повторов", ids(), ["A", "B", "C"]); clean("дребезг")
+    for list in [[a, b, c], [a, c], [a, b, c]] { t.now = list; g.screensChanged(); t.wait(0.05) }
+    t.wait(0.6)
+    Check.equal("дребезг: экраны без повторов", t.ids, ["A", "B", "C"]); t.clean("дребезг")
     Check.ok("дребезг: главный не тронут", g.screens[0] === a1)
     Check.ok("окна отключенного монитора освобождены из памяти", leaving() == nil)
 
     // все экраны пропали на время переключения
-    now = []; g.screensChanged(); wait(0.5)
+    t.connect([])
     Check.ok("экранов нет, окон тоже", g.screens.isEmpty && g.slots.isEmpty)
-    now = [a, b]; g.screensChanged(); wait(0.5)
-    Check.equal("экраны вернулись", ids(), ["A", "B"]); clean("возврат")
+    t.connect([a, b])
+    Check.equal("экраны вернулись", t.ids, ["A", "B"]); t.clean("возврат")
 
-    // выбор экранов
-    let a2 = g.screens[0]
-    settings.displayMode = .chosen; settings.displaysOff = ["B"]; wait(0.1)
-    Check.equal("второй выключен", ids(), ["A"])
-    Check.ok("первый не пересобирался", g.screens.first === a2)
-    now = [a]; g.screensChanged(); wait(0.5); now = [a, b]; g.screensChanged(); wait(0.5)
-    Check.equal("второй отключили и подключили: остается выключенным", ids(), ["A"])
-    settings.displaysOff = []; wait(0.1)
-    Check.equal("второй включен", ids(), ["A", "B"])
-    Check.ok("первый так и не пересобирался", g.screens.first === a2)
-    settings.displayMode = .main; wait(0.1)
-    Check.equal("только главный", ids(), ["A"]); clean("только главный")
+    // настройку сменили, пока монитор был отключен: он возвращается уже с новой
+    t.connect([a])
+    t.settings.edges = .topSides; t.wait(0.1)
+    t.connect([a, b])
+    Check.equal("вернувшийся монитор взял новые края", g.screens.map { $0.layout.strips.count }, [3, 3]); t.clean("новые края")
 
     // пересборка не показывает гирлянду там, где она спрятана (фильм на втором экране)
-    settings.displayMode = .all; wait(0.1)
-    shown = []
+    t.shown = []
     g.screens[0].suppressed = false; g.screens[1].suppressed = true
-    settings.thickness = .medium; g.rebuild()
-    Check.equal("смена размера: сразу показан только видимый экран", shown, ["A"])
-    clean("смена размера")
-    now = []; g.rebuild()
+    t.settings.thickness = .medium; g.rebuild()
+    Check.equal("смена размера: сразу показан только видимый экран", t.shown, ["A"])
+    t.clean("смена размера")
+    t.close()
+}
+
+/// Каждая настройка меняется один раз и видна на всех мониторах.
+@MainActor private func sharedSettingsChecks() {
+    var a = Fake.display("A", 1000, 640, scale: 1, main: true, safeTop: 32)
+    a.notchLeft = rect(0, 608, 420, 32); a.notchRight = rect(580, 608, 420, 32)
+    let b = Fake.display("B", x: 1000, y: -60, 900, 600, scale: 1), c = Fake.display("C", x: -600, y: 20, 600, 800, scale: 2)
+    let light = LightDriver.shared, clock = light.now, paused = light.paused
+    var time = CACurrentMediaTime()
+    light.now = { time }
+    defer { light.now = clock; light.paused = paused }
+
+    for all in [[a, b], [a, b, c]] {
+        let t = Stand(all), g = t.g, s = t.settings, n = all.count, name = "экранов \(n)"
+        g.rebuild()
+        /// Сменить настройку и убедиться, что пересобраны все экраны.
+        func rebuilt(_ what: String, _ change: () -> Void) {
+            let old = g.screens
+            change(); t.wait(0.05)
+            Check.equal("\(name), \(what): экраны на месте", t.ids, all.map(\.id))
+            Check.ok("\(name), \(what): обновились все", zip(old, g.screens).allSatisfy { $0 !== $1 })
+            t.hidden("\(name), \(what)")
+        }
+        /// Есть ли на экране огни с такими номерами семей: 900 000–900 007 у надписи, с 800 000 у выреза.
+        func lamps(_ of: ClosedRange<Int>) -> [Bool] { g.screens.map { $0.units.contains { of.contains($0.family) } } }
+        let sign = 900_000...900_007, notch = 800_000...800_020
+        let everywhere = [Bool](repeating: true, count: n), nowhere = [Bool](repeating: false, count: n)
+
+        rebuilt("модель") { s.model = "cedar" }
+        rebuilt("толщина") { s.thickness = .lush }
+        Check.equal("\(name): толщина у каждого от короткой стороны", g.screens.map(\.layout.thickness),
+                    all.map { (min($0.frame.width, $0.frame.height) * Thickness.lush.fraction).rounded() })
+        rebuilt("фон") { s.backdrop = .light }
+
+        Check.equal("\(name): без надписи", lamps(sign), nowhere)
+        for style in n == 2 ? [.wire] : SignStyle.allCases where style != .none {
+            rebuilt("надпись \(style)") { s.sign = style }
+            Check.equal("\(name): надпись \(style) на каждом мониторе", lamps(sign), everywhere)
+            for scr in g.screens {
+                let base = scr.layout.strips.map(\.frame) + scr.layout.corners.map(\.frame)
+                let extra = scr.panels.filter { p in !base.contains { near($0, p.frame) } }
+                Check.ok("\(name), \(scr.display.id): надпись \(style) одна, по центру и внутри экрана",
+                         extra.count == 1 && abs(extra[0].frame.midX - scr.display.frame.midX) <= 1 && scr.display.frame.contains(extra[0].frame))
+            }
+        }
+        rebuilt("края без верха") { s.edges = .sidesBottom }
+        Check.equal("\(name): без верхнего края надписи нет нигде", lamps(sign), nowhere)
+        Check.equal("\(name): края одни", g.screens.map { $0.layout.strips.map(\.side) }, all.map { _ in [.right, .left, .bottom] })
+        rebuilt("края с верхом") { s.edges = .topSides }
+        Check.equal("\(name): верх вернулся, надпись тоже", lamps(sign), everywhere)
+        rebuilt("огни выреза") { s.notchLights = true }
+        Check.equal("\(name): огни выреза только у экрана с вырезом", lamps(notch), all.map(\.hasNotch))
+
+        let same = g.screens
+        s.brightness = 0.4; t.wait(0.05)
+        Check.ok("\(name): яркость на всех", g.screens.allSatisfy { ($0.lightHolders + $0.glowHolders).allSatisfy { abs($0.opacity - 0.4) < 0.001 } })
+
+        /// Яркость огней каждого экрана в момент time.
+        func look(after dt: TimeInterval) -> [[Float]] {
+            time += dt
+            light.paused = false
+            g.screens.forEach { light.show(key: $0) }
+            light.tick()
+            return g.screens.map { $0.units.map(\.ember.opacity) }
+        }
+        func moved(_ x: [[Float]], _ y: [[Float]]) -> [Bool] { zip(x, y).map { p, q in zip(p, q).contains { abs($0 - $1) > 0.05 } } }
+        if !g.reduceMotion {       // с «Уменьшить движение» огни неподвижны в любом режиме
+            for speed in Speed.allCases {
+                s.speed = speed; t.wait(0.05)
+                let period = 9.375 * speed.factor
+                _ = look(after: 5)
+                let start = look(after: 0), half = look(after: period / 2), full = look(after: period / 2)
+                Check.equal("\(name), скорость \(speed): огонь бежит на всех", moved(start, half), everywhere)
+                Check.equal("\(name), скорость \(speed): круг у всех за одно время", moved(start, full), nowhere)
+            }
+        }
+        s.mode = .steady; t.wait(0.05)
+        // в ровном свете лампа не опускается ниже 0,8, в бегущем огне между кометами около 0,4
+        let floor = look(after: 5).map { $0.min() ?? 0 }
+        Check.ok("\(name): ровный свет на всех: \(floor)", floor.allSatisfy { $0 > 0.8 })
+        Check.ok("\(name): режим, скорость и яркость окон не пересобирали", zip(same, g.screens).allSatisfy { $0 === $1 })
+        t.hidden(name)
+
+        // выключатель один: видимость решается сразу для всего списка
+        var input = VisibilityInput(displays: g.displays, enabled: true, hiddenUntil: nil, autoHideFullScreen: true, callInFront: false,
+                                    displaysAsleep: false, sessionAway: false, topEdge: true, watchesTyping: false)
+        Check.equal("\(name): включено на всех", Visibility.decide(input).visible, Set(all.map(\.id)))
+        input.enabled = false
+        Check.ok("\(name): выключено на всех", Visibility.decide(input).visible.isEmpty)
+        t.close()
+    }
+}
+
+/// Выбор экранов, сохраненный прежней версией, после обновления не действует.
+@MainActor private func oldChoiceChecks() {
+    guard Bundle.main.bundleIdentifier?.hasPrefix("com.glowrim.selfcheck.") == true else { return Check.ok("старый выбор: настройки проверок отдельные", false) }
+    let a = Fake.display("A", 1000, 640, scale: 1, main: true), b = Fake.display("B", x: 1000, y: -60, 900, 600, scale: 1)
+    let d = UserDefaults.standard
+    for (name, mode, off) in [("только главный", 1, []), ("выбранные, второй выключен", 2, ["B"]), ("выключены все", 2, ["A", "B"])] as [(String, Int, [String])] {
+        d.set(mode, forKey: "displayMode"); d.set(off, forKey: "displaysOff")
+        let t = Stand([a, b])
+        t.g.rebuild()
+        Check.equal("после обновления, раньше «\(name)»: горят все", t.ids, ["A", "B"])
+        t.close()
+    }
+    d.removeObject(forKey: "displayMode"); d.removeObject(forKey: "displaysOff")
 }
