@@ -69,8 +69,8 @@ enum Updates {
             if t.isEmpty && (out.last ?? "").isEmpty { continue }
             out.append(t.count > 220 ? t.prefix(219) + "…" : t)
         }
-        // окно должно поместиться на экран ноутбука: до 12 строк и до 700 знаков
-        var room = 700
+        // окно должно поместиться на экран ноутбука: до 12 строк и до 900 знаков
+        var room = 900
         let kept = out.prefix(12).prefix { room -= $0.count; return room >= 0 }
         if kept.count < out.count { out = kept + ["…"] }
         while out.last?.isEmpty == true { out.removeLast() }
