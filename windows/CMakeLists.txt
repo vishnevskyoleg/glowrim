@@ -17,7 +17,7 @@ configure_file(app.manifest.in app.manifest @ONLY)
 if(MSVC)
     add_compile_options(/guard:cf /W4 /WX /utf-8 /permissive-)
 else()
-    add_compile_options(-Wall -Wextra -Werror)
+    add_compile_options(-Wall -Wextra -Wshadow -Werror) # MSVC /W4 also refuses shadowed names
 endif()
 
 # New files in core/, win/ and tests/unit/ are picked up without editing this file.
@@ -32,6 +32,7 @@ foreach(file ${units})
     get_filename_component(name ${file} NAME_WE)
     add_executable(${name}_test ${file})
     target_link_libraries(${name}_test PRIVATE core)
+    target_include_directories(${name}_test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}") # models.inc
     if(MINGW)
         target_link_options(${name}_test PRIVATE -static)
     endif()

@@ -24,8 +24,8 @@ std::vector<bool> topTaken(std::span<const Rect> screens, std::span<const Rect> 
 Slide::Slide(double depth, const Rect& work, double scale)
     : travel_(std::max(0.,std::round(depth*.92-15*scale))), top_(work.y),
       reach_(std::min(int(travel_*5),work.h/2)) {
-    // Squeezed by a fifth. On a very low display the way is shorter instead.
-    travel_ = std::min(travel_,reach_/5.);
+    // Squeezed by a fifth, on a low display with a large scale more. On a tiny one the way is shorter.
+    travel_ = std::min(travel_,reach_*.4);
 }
 double Slide::source(double y, double up) const {
     const double at = y-top_;

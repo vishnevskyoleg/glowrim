@@ -134,9 +134,9 @@ struct Ui::State : UiActions {
             refresh();
         }
     }
-    void switchDisplay(int number, bool on) override {
+    void switchDisplay(int row, bool on) override {
         const auto screens = host.screens();
-        if (number < int(screens.size())) changeSettings(switchScreen(host.settings(),screens,screens[std::size_t(number)].id,on));
+        if (row < int(screens.size())) changeSettings(switchScreen(host.settings(),screens,screens[std::size_t(row)].id,on));
     }
     void calmHour() override { host.command(Command::CalmHour); }
     void calmOnBattery() override {

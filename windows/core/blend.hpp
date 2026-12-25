@@ -25,7 +25,8 @@ public:
     // The canvas must outlive the blender. Panel is an index in Canvas::panels.
     Blender(const Canvas& canvas, int panel);
     // Draws into out (panel width x height, premultiplied BGRA, top-down, no padding) and returns the
-    // changed rectangle, empty when nothing changed. Arrays are indexed like Layout::lamps and buckets
+    // changed rectangle, empty when nothing changed. Only the changed parts are drawn, so out must keep
+    // the previous frame; call invalidate() if it does not. Arrays are indexed like Layout::lamps and buckets
     // and are already multiplied by the brightness setting.
     Rect draw(std::span<Pixel> out, std::span<const float> lamps, std::span<const float> buckets, const Hover& hover);
     // The next draw repaints the whole panel.
@@ -33,8 +34,15 @@ public:
 private:
     const Canvas* canvas_;
     int panel_;
-    bool full_ = true;
-    std::vector<float> lastLamps_, lastBuckets_;
+    // The panel is cut into tiles along its longer side. A tile is drawn again as a whole.
+    struct Sprite { const Image* image; int x, y, draw; }; // draw is an index in PanelCanvas::lamps
+    struct Tile { Rect rect; std::vector<int> buckets; std::vector<Sprite> sprites; bool dirty = true; };
+    void mark(const Rect& r);
+    void paint(std::span<Pixel> out, const Tile& tile, const Hover& hover) const;
+    bool full_ = true, alongX_ = true;
+    std::vector<Tile> tiles_;
+    std::vector<std::uint8_t> lampLevel_, bucketLevel_; // last drawn, indexed like PanelCanvas
+    std::vector<int> bucketPeak_; // largest alpha of the glow in the bucket
     Hover lastHover_;
 };
 }
