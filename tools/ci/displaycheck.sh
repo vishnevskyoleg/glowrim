@@ -21,5 +21,5 @@ cp Sources/Warmwire/Resources/* "$OUT/switch/"
 echo "Выключатель"
 "$OUT/switch/switchcheck" -migratedFromWarmwire YES 2>&1 | tee "$2/выключатель.txt" || CODE=1
 echo "Окна и мониторы"
-"$OUT/displaycheck" "$1" "$2" || CODE=1
+"$OUT/displaycheck" "$1" "$2" "$PWD/$OUT/switch/switchcheck" || CODE=1
 exit $CODE

@@ -12,6 +12,7 @@ guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "github-host
 }
 guard CommandLine.arguments.count > 2 else { print("displaycheck <Glowrim.app> <папка отчета>"); exit(64) }
 let appPath = CommandLine.arguments[1], outDir = CommandLine.arguments[2]
+let switchCheck = CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : ""
 
 enum Result: String { case ok = "ок", bad = "СБОЙ", skipped = "не проверено" }
 struct Row { var name: String; var result: Result; var note: String }
@@ -119,6 +120,26 @@ func panels() -> [Panel] {
               let r = CGRect(dictionaryRepresentation: b) else { return nil }
         return Panel(number: w[kCGWindowNumber as String] as? Int ?? 0, frame: r)
     }
+}
+
+/// Каждая настройка видна на всех подключенных экранах: отдельный процесс с кодом приложения, само приложение на это время закрыто.
+func settingsEverywhere() {
+    let n = monitors().count
+    guard !switchCheck.isEmpty else { return }
+    guard quit() else { report("Настройки на всех экранах, \(n)", .bad, "приложение не вышло"); return }
+    let p = Process(), log = outDir + "/настройки-\(n).txt"
+    FileManager.default.createFile(atPath: log, contents: nil)
+    p.executableURL = URL(fileURLWithPath: switchCheck); p.arguments = ["--screens", "\(n)", "-migratedFromWarmwire", "YES", "-testLang", "ru"]
+    if let h = FileHandle(forWritingAtPath: log) { p.standardOutput = h; p.standardError = h }
+    let started = (try? p.run()) != nil
+    if started, !wait(90, until: { !p.isRunning }) { p.terminate() }
+    let lines = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    print(lines.map { "    " + $0 }.joined(separator: "\n"))
+    let bad = lines.filter { $0.contains("СБОЙ") }.map { $0.trimmingCharacters(in: .whitespaces) }
+    let done = lines.contains { $0.hasPrefix("ИТОГ") }
+    report("Настройки действуют на всех экранах, \(n)", done && bad.isEmpty ? .ok : .bad,
+           done ? bad.joined(separator: "; ") + (bad.isEmpty ? "проверок \(lines.count - 1)" : "") : "проверка не дошла до конца: \(lines.last ?? "пусто")")
+    if !launch() { report("Запуск после проверки настроек", .bad) }
 }
 
 func shot(_ name: String) {
@@ -260,6 +281,7 @@ func displayScenarios() {
     // Dock стал шире или главный экран сменил размер: тогда пересборка первого экрана по делу
     let sameFrames = Set(panels().filter { kept.contains($0.number) }.map { $0.frame.debugDescription }) == before
     report("Первый экран при подключении не пересобран", kept.isSubset(of: numbers(on: mainID)) && !kept.isEmpty ? .ok : .bad, sameFrames ? "" : "рамки изменились")
+    settingsEverywhere()
     arrange(a); resize(a); mirror(a); threeScreens(a); burst(a); reconnect(a)
 }
 
@@ -298,6 +320,7 @@ func mirror(_ a: CGDirectDisplayID) {
 func threeScreens(_ a: CGDirectDisplayID) {
     guard plug(2, "Test B", 2560, 1440) != nil else { report("Три экрана", .skipped, "третий экран не создался"); return }
     expect("Три экрана")
+    settingsEverywhere()
     fullScreen(on: a, "на втором из трех")
     let w = Int32(mainFrame.width)
     if configure({ c in CGConfigureDisplayOrigin(c, a, 0, 0); CGConfigureDisplayOrigin(c, mainID, 1920, 0) }), wait(8, until: { CGMainDisplayID() == a }) {
@@ -330,7 +353,7 @@ func reconnect(_ a: CGDirectDisplayID) {
     let same = uuidOf(again) == uuid
     report("UUID экрана после переподключения", same ? .ok : .skipped, same ? "прежний" : "macOS выдала другой")
     expect("Тот же экран подключен снова")
-    remembered(again, uuidOf(again))
+    oldChoice(uuidOf(again))
     if !unplug(1) { report("Отключение в конце", .skipped, "экран не исчез") }
 }
 
@@ -364,24 +387,18 @@ func fullScreen(on id: CGDirectDisplayID, _ place: String) {
     expect("Полный экран закрыт, \(place)")
 }
 
-/// Экран выключен в настройках: гирлянды на нем нет после запуска и после переподключения.
-func remembered(_ id: CGDirectDisplayID, _ uuid: String) {
+/// Выбор экранов отменен: сохраненные раньше «только главный» и выключенный монитор после обновления не действуют.
+func oldChoice(_ uuid: String) {
     let domain = "com.glowrim.app"
-    guard quit() else { report("Выключенный экран", .bad, "приложение не вышло"); return }
-    _ = shell("/usr/bin/defaults", ["write", domain, "displayMode", "-int", "2"])
-    _ = shell("/usr/bin/defaults", ["write", domain, "displaysOff", "-array", uuid])
-    defer {
-        _ = quit()
-        _ = shell("/usr/bin/defaults", ["delete", domain, "displayMode"]); _ = shell("/usr/bin/defaults", ["delete", domain, "displaysOff"])
-        if !launch() { report("Запуск после смены настроек", .bad) }
+    for (name, mode) in [("только главный экран", "1"), ("выбранные экраны, второй выключен", "2")] {
+        guard quit() else { report("Старая настройка «\(name)»", .bad, "приложение не вышло"); return }
+        _ = shell("/usr/bin/defaults", ["write", domain, "displayMode", "-int", mode])
+        _ = shell("/usr/bin/defaults", ["write", domain, "displaysOff", "-array", uuid])
+        if launch() { expect("Старая настройка «\(name)»: горят все") } else { report("Старая настройка «\(name)»", .bad, "гирлянда не появилась") }
     }
-    guard launch() else { report("Выключенный экран", .bad, "гирлянда не появилась"); return }
-    expect("Экран выключен в настройках", lit: [mainID])
-    guard unplug(1) else { report("Выключенный экран после переподключения", .skipped, "экран не исчез"); return }
-    expect("Выключенный экран отключен от Mac")
-    guard let back = plug(1, "Test A", 1920, 1080) else { report("Выключенный экран после переподключения", .skipped, "экран не создался"); return }
-    if uuidOf(back) == uuid { expect("Выключенный экран помнится после переподключения", lit: [mainID]) }
-    else { report("Выключенный экран помнится после переподключения", .skipped, "macOS выдала другой UUID") }
+    _ = quit()
+    _ = shell("/usr/bin/defaults", ["delete", domain, "displayMode"]); _ = shell("/usr/bin/defaults", ["delete", domain, "displaysOff"])
+    if !launch() { report("Запуск после смены настроек", .bad) }
 }
 
 /// Сообщение системы о блокировке, посланное вручную: сам экран не блокируется.

@@ -57,7 +57,7 @@ jobs:
       # Real windows on this machine's screen. Skipped until the check is in the branch.
       - name: Real windows and virtual displays
         if: ${{ !cancelled() && hashFiles('tools/ci/displaycheck.sh') != '' }}
-        timeout-minutes: 12
+        timeout-minutes: 18
         run: tools/ci/displaycheck.sh build/Glowrim.app "$PWD/.build/test/windows"
 
       - name: Keep logs and pictures
