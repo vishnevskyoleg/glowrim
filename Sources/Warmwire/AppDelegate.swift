@@ -25,7 +25,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         buildMainMenu()
 
         updateStatusItem()
-        settingsSub = settings.changed.receive(on: RunLoop.main).sink { [weak self] in self?.settingsChanged() }
+        settingsSub = settings.changed.receive(on: DispatchQueue.main).sink { [weak self] in self?.settingsChanged() }
         GarlandStatus.shared.refreshNotch()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             GarlandStatus.shared.refreshNotch()
