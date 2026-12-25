@@ -1,0 +1,58 @@
+name: Bug on Windows
+description: Glowrim for Windows, beta, looks wrong or does not work
+labels: [bug, windows]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying the beta. If Windows does not let the app start, see [Windows](https://github.com/vishnevskyoleg/glowrim#windows) first.
+        Please don't paste keys, passwords or private windows into a public issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw. A screenshot or a short screen recording helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Glowrim version
+      description: Settings > About. If it does not open, look at the name of the release you downloaded.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: file
+    attributes:
+      label: Which file
+      options:
+        - Setup (installer)
+        - Portable (ZIP)
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R, type winver, press Enter.
+      placeholder: "Windows 11 25H2, build 26200"
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: Processor and graphics card
+      description: Task Manager > Performance.
+      placeholder: "Intel Core i5-1240P, Intel Iris Xe"
+  - type: input
+    id: setup
+    attributes:
+      label: Displays and garland
+      description: Number of displays, resolution and scale of each, which garland, light mode and size.
+      placeholder: "Laptop 1920x1200 at 125% + 4K at 150%, Fir, Twinkle, Medium"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: What SmartScreen or your antivirus said, taskbar position, full-screen apps, other programs that draw on screen.

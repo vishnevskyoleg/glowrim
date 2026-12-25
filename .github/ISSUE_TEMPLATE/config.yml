@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: "Can't open the app (Apple could not verify)"
+  - name: "Mac: can't open the app (Apple could not verify)"
     url: https://github.com/vishnevskyoleg/glowrim#first-launch
-    about: The app is not notarized. Follow the 4 steps in the README, it takes a minute.
+    about: The app is not notarized. Follow the 4 steps in the README.
+  - name: "Windows: SmartScreen shows a warning"
+    url: https://github.com/vishnevskyoleg/glowrim#windows
+    about: The beta has no digital signature. The README says how to check the file first.

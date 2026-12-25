@@ -1,6 +1,6 @@
-name: Bug report
-description: Something looks wrong or does not work
-labels: [bug]
+name: Bug on Mac
+description: Glowrim for Mac looks wrong or does not work
+labels: [bug, mac]
 body:
   - type: markdown
     attributes:
@@ -17,8 +17,8 @@ body:
     id: version
     attributes:
       label: Glowrim version
-      description: Settings window, bottom line, or Finder > Get Info on the app.
-      placeholder: "1.0"
+      description: Settings > About, or Finder > Get Info on the app.
+      placeholder: "1.1.0"
     validations:
       required: true
   - type: input

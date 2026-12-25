@@ -41,3 +41,16 @@ Tags must be digits and dots with an optional `v`. A release for another system 
 |---|---|
 | [`updates.json`](../updates.json) | People and scripts: version, both download links, sizes, sha256 |
 | [`appcast.xml`](../appcast.xml) | [Sparkle 2](https://sparkle-project.org), if the app adopts it later. Not signed with an EdDSA key; with Sparkle, sign the DMG with `sign_update` and add `sparkle:edSignature` to the `enclosure` |
+
+## Two systems in one repository
+
+| | Mac | Windows |
+|---|---|---|
+| Tag | `v1.1.0` | `windows-v0.2.0` |
+| Marked as | Latest | Pre-release, never Latest |
+| The app asks for | `releases/latest` | `releases`, and looks only at `windows-v…` tags |
+| Link that never changes | `releases/latest/download/Glowrim.dmg` | `releases/download/windows-latest/Glowrim-Setup.exe` |
+
+GitHub has one Latest per repository, and the Mac keeps it. So Windows has an extra pre-release, `windows-latest`: the same files as in the newest `windows-v…`, with names that have no version. Replace them with every Windows release. Neither app offers `windows-latest` as an update.
+
+Never tag a Windows release `v1.2.0` and make it Latest: Glowrim 1.0.1 for Mac would offer it to Mac users.

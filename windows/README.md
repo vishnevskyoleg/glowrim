@@ -26,10 +26,10 @@ Glowrim collects nothing and has no analytics. **Check for updates** asks GitHub
 
 ## Install
 
-You need 64-bit Windows 11 on an Intel or AMD processor. Pick one of the two files:
+You need 64-bit Windows 11 on an Intel or AMD processor. Pick one of the two files. These links always give the newest beta; on the [releases page](https://github.com/vishnevskyoleg/glowrim/releases) the same files have the version in the name.
 
-- `Glowrim-0.2.0-Setup.exe` installs Glowrim for your account and adds it to the Start menu. No administrator password.
-- `Glowrim-0.2.0-Portable.zip` runs without installation: unpack it into a folder of its own, then start `Glowrim.exe`. Don't start it from inside the ZIP.
+- [Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe) installs Glowrim for your account and adds it to the Start menu. No administrator password.
+- [Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip) runs without installation: unpack it into a folder of its own, then start `Glowrim.exe`. Don't start it from inside the ZIP.
 
 **The browser and Windows will probably warn you.** Glowrim has no digital signature.
 
@@ -37,10 +37,10 @@ You need 64-bit Windows 11 on an Intel or AMD processor. Pick one of the two fil
 2. Check that the file came from [this repository](https://github.com/vishnevskyoleg/glowrim/releases). Then open PowerShell from the Start menu and paste this line. If the file is not in Downloads, change the path:
 
    ```powershell
-   Get-FileHash "$HOME\Downloads\Glowrim-0.2.0-Setup.exe"
+   Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"
    ```
 
-   Compare the result with the SHA-256 on the release page. Capital and small letters are the same here. If the sums differ, delete the file.
+   Compare the result with the SHA-256 on the [release page](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). Capital and small letters are the same here. If the sums differ, delete the file.
 3. Start the file. If SmartScreen says "Windows protected your PC", choose More info, then Run anyway.
 
 If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
@@ -100,7 +100,7 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 
 Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. На обычном ПК с Windows 11 программу еще не проверяли, только на Windows Server в GitHub Actions.
 
-**Установка.** Скачайте `Glowrim-0.2.0-Setup.exe`, пароль администратора не нужен. Или распакуйте `Glowrim-0.2.0-Portable.zip` в отдельную папку и запустите `Glowrim.exe`.
+**Установка.** Скачайте [Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe), пароль администратора не нужен. Или распакуйте [Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip) в отдельную папку и запустите `Glowrim.exe`.
 
 **Предупреждение Windows.** Цифровой подписи у программы нет, поэтому предупредить могут и браузер, и Windows.
 
@@ -108,10 +108,10 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 2. Скачивайте только [отсюда](https://github.com/vishnevskyoleg/glowrim/releases). Откройте PowerShell из меню «Пуск» и вставьте строку. Если файл лежит не в «Загрузках», поменяйте путь:
 
    ```powershell
-   Get-FileHash "$HOME\Downloads\Glowrim-0.2.0-Setup.exe"
+   Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"
    ```
 
-   Сравните ответ с суммой SHA-256 на странице выпуска, большие и маленькие буквы здесь одинаковы. Суммы разные: удалите файл.
+   Сравните ответ с суммой SHA-256 на [странице выпуска](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest), большие и маленькие буквы здесь одинаковы. Суммы разные: удалите файл.
 3. Запустите файл. Если SmartScreen пишет «Система Windows защитила ваш компьютер», нажмите «Подробнее» и «Выполнить в любом случае».
 
 Если программу блокирует «Интеллектуальное управление приложениями» или антивирус, защиту не отключайте.

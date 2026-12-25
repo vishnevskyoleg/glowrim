@@ -2,29 +2,46 @@
   <img src="docs/images/glowrim-logo.jpg" alt="Glowrim, written in Christmas lights" width="900">
 </p>
 
-<h3 align="center">Photoreal string lights around your Mac's screen. Clicks go straight through.</h3>
+<h3 align="center">Photoreal string lights around your screen. Clicks go straight through.</h3>
 
 <p align="center">
   Six garlands of fir, spruce and cedar frame every display.<br>
   No permissions. No tracking. Source available.
 </p>
 
-<p align="center">
-  <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.png">
-      <img src="docs/images/download-light.png" alt="Download Glowrim for macOS" width="230">
-    </picture>
-  </a>
-</p>
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.png">
+          <img src="docs/images/download-light.png" alt="Download Glowrim for macOS" width="230">
+        </picture>
+      </a><br>
+      <sub>macOS 13+ · Apple silicon &amp; Intel<br>
+      Not notarized by Apple: <a href="#first-launch">you allow the first launch</a></sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-windows-dark.png">
+          <img src="docs/images/download-windows-light.png" alt="Download Glowrim for Windows, beta" width="230">
+        </picture>
+      </a><br>
+      <sub>Beta · Windows 11 · Intel &amp; AMD, 64-bit<br>
+      Not signed: <a href="#windows">Windows will probably warn you</a></sub>
+    </td>
+  </tr>
+</table>
 
 <p align="center">
-  <sub>macOS 13+ · Apple silicon &amp; Intel · Not notarized yet: <a href="#first-launch">you allow the first launch in System Settings</a> · <a href="CHANGELOG.md">What's new in 1.1.0</a></sub>
+  <sub>Both links always give the newest version. <a href="CHANGELOG.md">What's new in 1.1.0 for Mac</a></sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest"><img src="https://img.shields.io/github/v/release/vishnevskyoleg/glowrim?label=release&color=cc272b" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-13%2B-cc272b" alt="macOS 13+">
+  <img src="https://img.shields.io/badge/Windows%2011-beta-cc272b" alt="Windows 11, beta">
   <a href="#license"><img src="https://img.shields.io/badge/license-noncommercial-cc272b" alt="PolyForm Noncommercial license for code, separate license for artwork"></a>
 </p>
 
@@ -34,7 +51,8 @@
 
 <p align="center">
   <a href="#six-garlands">Garlands</a> ·
-  <a href="#first-launch">First launch</a> ·
+  <a href="#first-launch">First launch on Mac</a> ·
+  <a href="#windows">Windows</a> ·
   <a href="#why-no-permissions">Privacy</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="#по-русски">По-русски</a>
@@ -58,6 +76,8 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 - **Optional lights around the camera notch** on MacBooks that have one.
 - **English and Russian** interface.
 
+This list describes the Mac app. The Windows beta has the same garlands and light modes; the differences are [below](#windows).
+
 ## Six garlands
 
 <table>
@@ -77,6 +97,8 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 
 ## Install
 
+These steps are for Mac. On Windows 11, go to [Windows](#windows).
+
 1. Download **[Glowrim.dmg](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg)** (always the latest version, from [Releases](https://github.com/vishnevskyoleg/glowrim/releases/latest)).
 2. Open it and drag **Glowrim** onto **Applications**.
 3. Open Glowrim from Applications and follow [First launch](#first-launch).
@@ -86,8 +108,6 @@ Start it from Applications, not from the disk image or Downloads: Launch at logi
 **Update.** Click **Check for Updates** in Settings › About, download the new DMG, quit Glowrim, drag the new version onto Applications and choose Replace. Your settings stay. macOS treats every version as a new app, so you allow the first launch again.
 
 Requirements: macOS 13 Ventura or later, Apple silicon or Intel (one universal app).
-
-On Windows 11? A beta is in the works, see [windows/README.md](windows/README.md).
 
 ## First launch
 
@@ -127,6 +147,18 @@ xattr -dr com.apple.quarantine /Applications/Glowrim.app
 
 Then open Glowrim again.
 </details>
+
+## Windows
+
+Glowrim for Windows 11 is a beta. It runs its tests on Windows Server in GitHub Actions; **nobody has tried this version on an ordinary Windows 11 PC yet.** You need a 64-bit Intel or AMD processor.
+
+1. Download **[Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe)** and run it. It installs for your account, without an administrator password. No installation wanted? Take **[Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip)**, unpack it and run `Glowrim.exe`.
+2. Glowrim has no digital signature, so SmartScreen may say "Windows protected your PC". Compare the file's SHA-256 with the one on the [release page](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest): `Get-FileHash .\Glowrim-Setup.exe`. If it matches, you can choose **More info**, then **Run anyway**. If it doesn't, delete the file.
+3. The icon appears next to the clock, sometimes under the arrow. **Ctrl+Alt+G** hides the garland.
+
+If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
+
+Lights around the camera notch and recording mode exist only on Mac. Updating, removing and building are in [windows/README.md](windows/README.md).
 
 ## Why no permissions
 
@@ -225,17 +257,21 @@ Glowrim is source available, not open source: you can read, change and share it 
 
 ## По-русски
 
-**Glowrim** вешает фотореалистичную гирлянду по краям экрана Mac. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов мигания, macOS 13+, Apple silicon и Intel. Исходный код открыт для просмотра, некоммерческое использование бесплатно, для коммерческого нужно [письменное разрешение](COMMERCIAL.md).
+**Glowrim** вешает фотореалистичную гирлянду по краям экрана. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов мигания. Исходный код открыт для просмотра, некоммерческое использование бесплатно, для коммерческого нужно [письменное разрешение](COMMERCIAL.md).
 
-**Установка.** Скачайте DMG из [Releases](https://github.com/vishnevskyoleg/glowrim/releases/latest), перетащите Glowrim в «Программы» и открывайте оттуда.
+**Скачать:** [для Mac](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg) (macOS 13+, Apple silicon и Intel) или [для Windows 11, бета](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe) (64-битный Intel или AMD). По этим ссылкам всегда последняя версия.
 
-**Первый запуск.** Приложение не нотаризовано Apple (это стоит 99 USD в год): Apple не проверяла его на вредоносный код. Разрешайте запуск, только если скачали файл отсюда. Для каждой версии это делается один раз:
+**Установка на Mac.** Откройте DMG, перетащите Glowrim в «Программы» и открывайте оттуда.
+
+**Первый запуск на Mac.** Приложение не нотаризовано Apple (это стоит 99 USD в год): Apple не проверяла его на вредоносный код. Разрешайте запуск, только если скачали файл отсюда. Для каждой версии это делается один раз:
 
 1. Откройте Glowrim из «Программ». macOS скажет, что не может проверить приложение: нажмите «Готово» (в macOS 13 и 14 там может быть «Отменить» или «ОК»).
 2. Откройте «Системные настройки › Конфиденциальность и безопасность» и пролистайте до раздела «Безопасность».
 3. Нажмите «Все равно открыть» рядом с Glowrim. Кнопка появляется примерно на час после шага 1.
 4. Еще раз «Все равно открыть» и пароль Mac. Дальше эта версия открывается как обычно.
 
-**Обновление.** «Настройки › О программе › Проверить обновления», скачайте новый DMG, выйдите из Glowrim, перетащите новую версию в «Программы» и выберите «Заменить». Настройки сохранятся. Первый запуск macOS попросит разрешить снова.
+**Обновление на Mac.** «Настройки › О программе › Проверить обновления», скачайте новый DMG, выйдите из Glowrim, перетащите новую версию в «Программы» и выберите «Заменить». Настройки сохранятся. Первый запуск macOS попросит разрешить снова.
 
-Спрятать гирлянду: ⌃⌥⌘G.
+**Windows, бета.** На обычном ПК с Windows 11 эту версию еще никто не запускал, тесты идут на Windows Server в GitHub Actions. Запустите установщик, пароль администратора не нужен. Цифровой подписи у программы нет, поэтому SmartScreen может написать «Система Windows защитила ваш компьютер». Сверьте SHA-256 с суммой на [странице выпуска](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest): `Get-FileHash .\Glowrim-Setup.exe`. Совпала: можно нажать «Подробнее» и «Выполнить в любом случае». Не совпала: удалите файл. Если Glowrim блокирует антивирус или «Интеллектуальное управление приложениями», защиту не отключайте. Остальное [здесь](windows/README.md#по-русски).
+
+Спрятать гирлянду: ⌃⌥⌘G на Mac, Ctrl+Alt+G на Windows.
