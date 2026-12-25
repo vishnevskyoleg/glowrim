@@ -12,9 +12,16 @@ extension GarlandController {
             CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
             powerSource = src
         }
+        NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.powerChanged()
+        }
     }
 
+    static func isHot(_ s: ProcessInfo.ThermalState) -> Bool { s == .serious || s == .critical }
+
+    /// Экономный режим: работа от батареи, «Энергосбережение» macOS или сильный нагрев.
     static func computeEco() -> Bool {
+        if isHot(ProcessInfo.processInfo.thermalState) { return true }
         let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         var onBattery = false
         if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),

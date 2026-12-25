@@ -54,13 +54,23 @@ final class ScreenGarland {
     private var pieces: ModelPieces!     // нужна только на время сборки, потом отпускаем (память)
     private let light: Bool
     private var rng: SplitMix
+    private let model: String
+    private let seed: Int
+    private let colorTag: String
+    private var baked: [BakedPanel] = []      // держит общие картинки, пока жива гирлянда
+    private var baking = true                 // false: картинки этого окна уже готовы, слои для запекания не нужны
 
+    /// seed различает мерцание экранов. Ветки уложены одинаково, поэтому одинаковые экраны делят картинки.
     init(display: DisplayInfo, dock: DockInfo, pieces: ModelPieces, settings: Settings, lightBackdrop: Bool, hostsSign: Bool, seed: Int) {
         self.display = display
         self.pieces = pieces
         self.light = lightBackdrop
         layout = GarlandLayout.make(display: display, dock: dock, metrics: pieces.metrics, edges: settings.effectiveEdges, thickness: settings.thickness)
-        rng = SplitMix(seed: UInt64(seed + 1) &* 7919 &+ 17)
+        rng = SplitMix(seed: 7919 + 17)
+        model = pieces.all.first?.info.name ?? ""
+        self.seed = seed
+        colorTag = BakeCache.tag(display.colorSpace)
+        pieces.loadLights(lightBackdrop: lightBackdrop)
         build(settings: settings, hostsSign: hostsSign)
         self.pieces = nil
     }
@@ -101,6 +111,8 @@ final class ScreenGarland {
         let contactOff = toStrip(1.0, -2.5), wideOff = toStrip(2.5, -7.0)
         curBases = []; curLights = []
         let u0 = units.count
+        let key = bakeKey("\(st.side.rawValue)|\(st.segments)|\(st.shadowFrom)|\(st.shadowTo)|\(center)|\(ov)|\(layout.overlap)", size: frame.size)
+        let ready = begin(key)
         for seg in st.segments {
             layoutSegment(from: seg.from, to: seg.to, endAtStart: seg.endAtStart, endAtEnd: seg.endAtEnd, ov: ov, overlapPt: layout.overlap,
                           body: bodyC, glow: glowC, wide: wideC, contact: contactC,
@@ -111,9 +123,8 @@ final class ScreenGarland {
         glowC.opacity = light ? 0.4 : 1.0
         // Отсвет — отдельной картинкой, нарезанной на корзины вдоль края: корзина мигает с ближними огнями.
         // Тени и хвоя по-прежнему одна картинка на панель; анимируются огни и 4–8 корзин отсвета.
-        let glowImg = renderAlone(root: root, keep: glowC, size: frame.size)
-        flatten(root: root, size: frame.size, scale: scale, statics: [glowC, wideC, contactC])
-        if let glowImg {
+        let images = finish(ready, key: key, root: root, size: frame.size, scale: scale, glow: glowC, shadows: [wideC, contactC])
+        if let glowImg = images.glow {
             let alongX = angle == 0 || angle == .pi
             func axis(_ s: CGFloat) -> CGFloat {      // позиция огня вдоль панели (x или y панели)
                 let px = s - sOffset
@@ -242,15 +253,16 @@ final class ScreenGarland {
                 let rect = CGRect(x: 0, y: 0, width: S, height: S)
                 curBases = []; curLights = []
                 let u0 = units.count
+                let key = bakeKey("угол \(item.corner.rawValue)|\(anchorPt)|\(S)", size: frame.size)
+                let ready = begin(key)
                 placePiece(corner, rect: rect, flipX: false, body: bodyC, glow: glowC, wide: wideC, contact: contactC,
                            contactOff: toLocal(1.0, -2.5), wideOff: toLocal(2.5, -7.0), scale: scale,
                            sFor: { x, y in sBase + (x > y ? x : -y) })
                 contactC.opacity = light ? 0.45 : 0.40
                 wideC.opacity = light ? 0.20 : 0.24
                 glowC.opacity = light ? 0.4 : 1.0
-                let glowImg = renderAlone(root: root, keep: glowC, size: frame.size)
-                flatten(root: root, size: frame.size, scale: scale, statics: [glowC, wideC, contactC])
-                if let glowImg {      // угол — одна корзина на все его огни
+                let images = finish(ready, key: key, root: root, size: frame.size, scale: scale, glow: glowC, shadows: [wideC, contactC], corner: true)
+                if let glowImg = images.glow {      // угол — одна корзина на все его огни
                     addGlowBuckets(root: root, image: glowImg, size: frame.size, alongX: true,
                                    members: (u0..<units.count).map { ($0, frame.width / 2) }, single: true)
                 }
@@ -330,8 +342,8 @@ final class ScreenGarland {
             g.addSublayer(l)
             return l
         }
-        layer(p.glow, pad: CGFloat(p.info.glowPad), off: .zero, in: glow)
-        if shadow {    // под угловыми деталями тень не дублируем
+        if baking { layer(p.glow, pad: CGFloat(p.info.glowPad), off: .zero, in: glow) }
+        if baking && shadow {    // под угловыми деталями тень не дублируем
             layer(p.shadowWide, pad: CGFloat(p.info.shadowPad), off: wideOff, in: wide)
             layer(p.shadowContact, pad: CGFloat(p.info.shadowPad), off: contactOff, in: contact)
         }
@@ -341,17 +353,23 @@ final class ScreenGarland {
         holder.position = CGPoint(x: rect.midX, y: rect.midY)
         holder.setAffineTransform(tf)
         if below { body.insertSublayer(holder, at: 0) } else { body.addSublayer(holder) }
-        let base = CALayer()
-        base.frame = holder.bounds
-        base.contents = p.base
-        base.contentsGravity = .resize
-        base.contentsScale = scale
-        base.minificationFilter = .trilinear
-        holder.addSublayer(base)
-        curBases.append(base)
+        if baking {
+            let base = CALayer()
+            base.frame = holder.bounds
+            base.contents = p.base
+            base.contentsGravity = .resize
+            base.contentsScale = scale
+            base.minificationFilter = .trilinear
+            holder.addSublayer(base)
+            curBases.append(base)
+        }
         // свет: сначала все «тела» (ember), сверху ядра
-        var embers: [CALayer] = [], cores: [CALayer] = []
-        let famBase = Int(rng.next() * 1e6)
+        // У всех огней детали одна картинка (атлас), слой показывает свой прямоугольник: без копии на каждый огонь
+        let bodies = p.lights, coreAtlas = light ? p.lightCores : bodies
+        var embers: [CALayer] = []
+        // seed меняет только мерцание: раскладка веток и огней на всех экранах одна
+        let famBase = Int(rng.next() * 1e6) &+ (seed & 0xFFFF) &* 7919
+        let shift = Double(seed & 0xFFFF) * 0.618034
         for (i, sp) in p.info.sprites.enumerated() {
             // Повтор участков: на прямых участках ~8% ламп не горят, у каждого участка свой рисунок
             if gate && rng.next() < 0.08 { continue }
@@ -359,16 +377,16 @@ final class ScreenGarland {
             let off = (light ? sp.lcoreOff : sp.coreOff) ?? [0, 0]
             let fr = CGRect(x: CGFloat(sp.origin[0]) * kx, y: CGFloat(sp.origin[1]) * ky,
                             width: CGFloat(r[2]) * kx, height: CGFloat(r[3]) * ky)
-            let e = CALayer(); e.frame = fr; e.contents = p.embers[i]; e.contentsGravity = .resize; e.contentsScale = scale
+            let e = CALayer(); e.frame = fr; e.contents = bodies; e.contentsRect = Piece.unit(r, in: bodies); e.contentsGravity = .resize; e.contentsScale = scale
             e.allowsGroupOpacity = false     // без внеэкранного прохода: ядро и тело гаснут вместе, без группового слоя
             // ядро — подслой тела: один анимируемый слой на огонь (нагрузка)
             let c = CALayer(); c.frame = CGRect(origin: CGPoint(x: CGFloat(off[0]) * kx, y: CGFloat(off[1]) * ky), size: CGSize(width: CGFloat(rc[2]) * kx, height: CGFloat(rc[3]) * ky))
             e.addSublayer(c)
-            c.contents = light ? p.lightCores[i] : p.cores[i]; c.contentsGravity = .resize; c.contentsScale = scale
-            embers.append(e); cores.append(c)
+            c.contents = coreAtlas; c.contentsRect = Piece.unit(rc, in: coreAtlas); c.contentsGravity = .resize; c.contentsScale = scale
+            embers.append(e)
             let lx = flipX ? rect.width - CGFloat(sp.x) * kx : CGFloat(sp.x) * kx
             units.append(LightUnit(core: c, ember: e, s: sFor(rect.minX + lx, rect.minY + CGFloat(sp.y) * ky),
-                                   family: famBase + sp.family, j: rng.next(), g: Float(0.88 + rng.next() * 0.12),
+                                   family: famBase + sp.family, j: (rng.next() + shift).truncatingRemainder(dividingBy: 1), g: Float(0.88 + rng.next() * 0.12),
                                    ch: (wireIndex + (flipX ? p.info.sprites.count - 1 - i : i)) % 4))
         }
         // яркость из настроек — только тела и ореолы; ядра всегда непрозрачные (иначе сереют)
@@ -378,25 +396,67 @@ final class ScreenGarland {
         holder.addSublayer(lights)
         embers.forEach { lights.addSublayer($0) }
         wireIndex += p.info.sprites.count
-        _ = cores
         lightHolders.append(lights)
         curLights.append(lights)
     }
 
-    /// Рисует только один контейнер панели (отсвет) в картинку 1x: отсвет размытый, полное разрешение не нужно (память).
-    private func renderAlone(root: CALayer, keep: CALayer, size: CGSize) -> CGImage? {
-        let gs: CGFloat = 1
-        let w = Int((size.width * gs).rounded()), h = Int((size.height * gs).rounded())
+    // MARK: запекание
+
+    /// Все, от чего зависят картинки окна. Положение экрана сюда не входит. Состояние генератора задает порядок веток.
+    private func bakeKey(_ shape: String, size: CGSize) -> String {
+        "\(model)|\(light)|\(F)|\(k)|\(display.scale)|\(colorTag)|\(size.width)x\(size.height)|\(rng.state)|\(shape)"
+    }
+
+    private func begin(_ key: String) -> BakedPanel? {
+        let ready = BakeCache.find(key)
+        baking = ready == nil
+        if baking { pieces.loadSources() }
+        return ready
+    }
+
+    /// Запекает статичное содержимое окна (тени и хвою) в одну картинку или берет готовую. Свет и отсвет остаются слоями.
+    private func finish(_ ready: BakedPanel?, key: String, root: CALayer, size: CGSize, scale: CGFloat, glow: CALayer, shadows: [CALayer],
+                        corner: Bool = false) -> BakedPanel {
+        let result: BakedPanel
+        if let ready { result = ready } else {
+            // отсвет размытый, полное разрешение не нужно: картинка 1x
+            curLights.forEach { $0.isHidden = true }
+            let g = render(root, only: glow, size: size, scale: 1)
+            glow.isHidden = true
+            let body = render(root, only: nil, size: size, scale: scale)
+            result = BakedPanel(body: body.map { corner ? BakedPanel.split($0) : [.init(image: $0, rect: BakedPanel.whole, area: BakedPanel.whole)] } ?? [], glow: g)
+            curLights.forEach { $0.isHidden = false }
+            BakeCache.store(key, result)
+        }
+        baked.append(result)
+        ([glow] + shadows).forEach { $0.removeFromSuperlayer() }
+        curBases.forEach { $0.contents = nil; $0.removeFromSuperlayer() }
+        curBases = []; curLights = []
+        let b = root.bounds
+        for part in result.body {
+            let l = CALayer()
+            let at = part.place(in: b.size, scale: scale)
+            l.frame = at.frame
+            l.contents = part.image
+            l.contentsRect = at.crop
+            l.contentsScale = scale
+            root.insertSublayer(l, at: 0)
+        }
+        return result
+    }
+
+    /// Рисует окно или один его контейнер в картинку с цветовым пространством экрана.
+    private func render(_ root: CALayer, only: CALayer?, size: CGSize, scale: CGFloat) -> CGImage? {
+        let w = Int((size.width * scale).rounded()), h = Int((size.height * scale).rounded())
         guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
                                                  space: display.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
                                                  bitmapInfo: Assets.nativeBitmapInfo) else { return nil }
-        let others = (root.sublayers ?? []).filter { $0 !== keep }
+        let others = only.map { o in (root.sublayers ?? []).filter { $0 !== o } } ?? []
         let was = others.map(\.isHidden)
         others.forEach { $0.isHidden = true }
-        ctx.scaleBy(x: gs, y: gs)
+        ctx.scaleBy(x: scale, y: scale)
         root.render(in: ctx)
         for (l, h) in zip(others, was) { l.isHidden = h }
-        keep.isHidden = true                    // в общую картинку панели отсвет больше не попадает
         return ctx.makeImage()
     }
 
@@ -429,27 +489,6 @@ final class ScreenGarland {
         }
     }
 
-    /// Запекает статичное содержимое панели в одну картинку: тени и хвою. Свет и отсвет остаются слоями.
-    private func flatten(root: CALayer, size: CGSize, scale: CGFloat, statics: [CALayer]) {
-        curLights.forEach { $0.isHidden = true }
-        let w = Int((size.width * scale).rounded()), h = Int((size.height * scale).rounded())
-        guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                                 space: display.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
-                                                 bitmapInfo: Assets.nativeBitmapInfo) else { return }
-        ctx.scaleBy(x: scale, y: scale)
-        root.render(in: ctx)
-        let img = ctx.makeImage()
-        statics.forEach { $0.removeFromSuperlayer() }
-        curBases.forEach { $0.contents = nil; $0.removeFromSuperlayer() }
-        curLights.forEach { $0.isHidden = false }
-        let l = CALayer()
-        l.frame = root.bounds
-        l.contents = img
-        l.contentsScale = scale
-        root.insertSublayer(l, at: 0)
-        curBases = []; curLights = []
-    }
-
     func setVisible(_ visible: Bool, animated: Bool, duration: Double = 0.4) {
         for p in panels {
             if visible {
@@ -460,8 +499,9 @@ final class ScreenGarland {
                 NSAnimationContext.runAnimationGroup({ ctx in
                     ctx.duration = duration
                     p.animator().alphaValue = visible ? 1 : 0
-                }, completionHandler: {
-                    if !visible && p.alphaValue == 0 { p.orderOut(nil) }
+                }, completionHandler: { [weak self] in
+                    // за время ухода гирлянду могли показать снова: решает текущее состояние, а не то, что было при вызове
+                    if !visible, self?.suppressed ?? true { p.orderOut(nil) }
                 })
             } else {
                 p.alphaValue = visible ? 1 : 0

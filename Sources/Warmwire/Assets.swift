@@ -32,35 +32,52 @@ struct ModelInfo: Decodable {
 
 struct AssetsFile: Decodable { let hOut: Int; let models: [ModelInfo] }
 
-/// Загруженная деталь: изображения для contents слоев.
+/// Деталь гирлянды. Огни лежат в одном атласе на деталь и живут, пока гирлянда на экране. Ветки, тени и отсвет
+/// нужны только для запекания: читаются при первом обращении и отпускаются после сборки.
 final class Piece {
     let info: PieceInfo
-    let base: CGImage
-    let glow: CGImage
-    let shadowContact: CGImage
-    let shadowWide: CGImage
-    let cores: [CGImage], embers: [CGImage]
     private let dir: URL
-    /// Ядра для светлой подложки — отдельный атлас, грузится только когда нужен.
-    lazy var lightCores: [CGImage] = {
-        let url = dir.appendingPathComponent("\(info.name)-lightsL.png")
-        guard FileManager.default.fileExists(atPath: url.path) else { return cores }
-        let atlas = Assets.native(Assets.loadPremultiplied(url))
-        return info.sprites.map { atlas.cropping(to: CGRect(x: $0.lcore[0], y: $0.lcore[1], width: $0.lcore[2], height: $0.lcore[3]))! }
-    }()
+    private struct Sources { let base, glow, shadowContact, shadowWide: CGImage }
+    private var sources: Sources?
 
     init(info: PieceInfo, dir: URL) {
         self.info = info
         self.dir = dir
-        base = Assets.load(dir.appendingPathComponent("\(info.name)-base.png"))
-        glow = Assets.loadPremultiplied(dir.appendingPathComponent("\(info.name)-glow.png"))
+    }
+
+    var base: CGImage { loaded().base }
+    var glow: CGImage { loaded().glow }
+    var shadowContact: CGImage { loaded().shadowContact }
+    var shadowWide: CGImage { loaded().shadowWide }
+    var hasSources: Bool { sources != nil }
+
+    /// Ядра и тела огней.
+    private(set) lazy var lights = atlas("lights")
+    /// Ядра для светлой подложки — отдельный атлас, грузится только когда нужен.
+    private(set) lazy var lightCores = atlas("lightsL")
+
+    private func atlas(_ kind: String) -> CGImage {
+        Assets.native(Assets.loadPremultiplied(dir.appendingPathComponent("\(info.name)-\(kind).png")))
+    }
+
+    @discardableResult private func loaded() -> Sources {
+        if let s = sources { return s }
         let sh = Assets.load(dir.appendingPathComponent("\(info.name)-shadow.png"))
-        shadowContact = Assets.alphaFromChannel(sh, channel: 0)
-        shadowWide = Assets.alphaFromChannel(sh, channel: 1)
-        let atlas = Assets.native(Assets.loadPremultiplied(dir.appendingPathComponent("\(info.name)-lights.png")))
-        func crop(_ r: [Int]) -> CGImage { atlas.cropping(to: CGRect(x: r[0], y: r[1], width: r[2], height: r[3]))! }
-        cores = info.sprites.map { crop($0.core) }
-        embers = info.sprites.map { crop($0.ember) }
+        let s = Sources(base: Assets.load(dir.appendingPathComponent("\(info.name)-base.png")),
+                        glow: Assets.loadPremultiplied(dir.appendingPathComponent("\(info.name)-glow.png")),
+                        shadowContact: Assets.alphaFromChannel(sh, channel: 0), shadowWide: Assets.alphaFromChannel(sh, channel: 1))
+        sources = s
+        return s
+    }
+
+    func loadSources() { loaded() }
+    func releaseSources() { sources = nil }
+    func loadLights(lightBackdrop: Bool) { _ = lights; if lightBackdrop { _ = lightCores } }
+
+    /// Прямоугольник атласа в долях, для contentsRect.
+    static func unit(_ r: [Int], in img: CGImage) -> CGRect {
+        let w = CGFloat(img.width), h = CGFloat(img.height)
+        return CGRect(x: CGFloat(r[0]) / w, y: CGFloat(r[1]) / h, width: CGFloat(r[2]) / w, height: CGFloat(r[3]) / h)
     }
 }
 
@@ -76,6 +93,19 @@ final class ModelPieces {
     }
     init(strips: [Piece], end: Piece?, corner: Piece?, hOut: CGFloat) {
         self.strips = strips; self.end = end; self.corner = corner; self.hOut = hOut
+    }
+    var all: [Piece] { strips + [end, corner].compactMap { $0 } }
+
+    /// Детали читаются с диска на нескольких ядрах: у каждой свои файлы, общих данных нет.
+    func loadLights(lightBackdrop: Bool) { each { $0.loadLights(lightBackdrop: lightBackdrop) } }
+    func loadSources() {
+        let need = all.filter { !$0.hasSources }
+        if !need.isEmpty { DispatchQueue.concurrentPerform(iterations: need.count) { need[$0].loadSources() } }
+    }
+    func releaseSources() { all.forEach { $0.releaseSources() } }
+    private func each(_ work: (Piece) -> Void) {
+        let list = all
+        DispatchQueue.concurrentPerform(iterations: list.count) { work(list[$0]) }
     }
 }
 
@@ -113,15 +143,19 @@ final class Assets {
 
     func pieces(for model: String) -> ModelPieces {
         let m = models.first { $0.id == model } ?? models[0]
-        if let c = cache[m.id] { return c }
+        if let c = cache[m.id] { releaseLater(c); return c }
         cache.removeAll()          // держим в памяти только одну модель: остальные грузятся заново при выборе
         let p = ModelPieces(strips: m.strips.map { Piece(info: $0, dir: dir) },
                             end: m.end.map { Piece(info: $0, dir: dir) },
                             corner: m.corner.map { Piece(info: $0, dir: dir) },
                             hOut: CGFloat(hOut))
         cache[m.id] = p
+        releaseLater(p)
         return p
     }
+
+    /// Гирлянды всех экранов собираются за один проход главного цикла. После него картинки для запекания не нужны.
+    private func releaseLater(_ p: ModelPieces) { DispatchQueue.main.async { p.releaseSources() } }
 
     static func load(_ url: URL) -> CGImage {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -134,11 +168,14 @@ final class Assets {
     /// Родной для Core Animation формат (BGRA, премультиплицированный): картинка в слое без копии в памяти процесса.
     static let nativeBitmapInfo: UInt32 = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
 
+    /// Цветовое пространство главного экрана: при совпадении с экраном Core Animation не делает вторую копию.
+    static var mainColorSpace: CGColorSpace { NSScreen.screens.first?.colorSpace?.cgColorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)! }
+
     /// Перекладывает картинку в родной формат Core Animation (одна копия вместо двух: CG + CA).
     static func native(_ img: CGImage) -> CGImage {
         let w = img.width, h = img.height
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: NSScreen.main?.colorSpace?.cgColorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  space: mainColorSpace,
                                   bitmapInfo: nativeBitmapInfo) else { return img }
         ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
         return ctx.makeImage() ?? img
