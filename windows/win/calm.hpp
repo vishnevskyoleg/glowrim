@@ -9,7 +9,7 @@ bool callInFront(HWND front);
 bool lightBackdrop(Backdrop backdrop);
 
 // For App: the light of shown() may have changed.
-namespace msg { inline constexpr UINT Calm = WM_APP + 31; }
+namespace msg { inline constexpr UINT Calm = WM_APP + 32; }
 
 // Notices typing and the end of the calm hour. No hooks and no keys: GetLastInputInfo and the pointer.
 class CalmWatch : public Module {

@@ -153,6 +153,11 @@ namespace GlowrimTest
         readonly FlowLayoutPanel buttons = new FlowLayoutPanel();
         readonly float scale;
 
+        // Окно начинается на 8 точек выше рабочей области, за краем экрана. Ровно по краю Glowrim счел бы его
+        // развернутым и увел бы верхнюю ветку. Все координаты теста считаются от рабочей области.
+        public const int Lift = 8;
+        public static Rectangle Raised(Rectangle r) { return new Rectangle(r.X, r.Y - Lift, r.Width, r.Height + Lift); }
+
         public PadForm(Rectangle area, float scale)
         {
             this.scale = scale;
@@ -164,7 +169,7 @@ namespace GlowrimTest
             DoubleBuffered = true;
             BackColor = Color.FromArgb(247, 246, 242);
             ForeColor = Color.FromArgb(38, 38, 36);
-            Bounds = area;
+            Bounds = Raised(area);
             Font = new Font("Segoe UI", 16 * scale, FontStyle.Regular, GraphicsUnit.Pixel);
             int gap = (int)(24 * scale);
             flow.FlowDirection = FlowDirection.TopDown;
@@ -198,7 +203,7 @@ namespace GlowrimTest
             flow.Bounds = new Rectangle((ClientSize.Width - w) / 2, (ClientSize.Height - h) / 2, w, h);
         }
 
-        public Rectangle Panel { get { return flow.Bounds; } }
+        public Rectangle Panel { get { Rectangle r = flow.Bounds; r.Offset(0, -Lift); return r; } }
         public bool PanelShown { get { return flow.Visible; } }
         public Color GroundColor { get { return ground; } }
         public void PanelVisible(bool on) { flow.Visible = on; Update(); }
@@ -267,6 +272,7 @@ namespace GlowrimTest
                 hit.Message = m.Msg;
                 hit.X = (short)(l & 0xFFFF);
                 hit.Y = (short)((l >> 16) & 0xFFFF);
+                if (m.Msg != 0x20A) hit.Y -= Lift; // у колеса координаты экрана
                 hit.Left = (w & 1) != 0;
                 if (m.Msg == 0x20A) hit.Delta = (short)((w >> 16) & 0xFFFF);
                 lock (Hits) { if (Hits.Count < 10000) Hits.Add(hit); }
@@ -379,7 +385,7 @@ namespace GlowrimTest
             if (index >= screens.Length) throw new ObstructedException("Такого экрана сейчас нет");
             current = index;
             work = Place(screens[index]);
-            Ui(delegate { pad.Bounds = work; pad.Activate(); });
+            Ui(delegate { pad.Bounds = PadForm.Raised(work); pad.Activate(); });
             cursorKnown = false;
             Settle();
         }
@@ -501,8 +507,8 @@ namespace GlowrimTest
             {
                 pad.TopMost = aside;
                 Rectangle p = pad.Panel;
-                if (aside && pad.Size == work.Size) pad.Bounds = new Rectangle(work.X + p.X, work.Y + p.Y, p.Width * 10 / 6, p.Height * 10 / 6);
-                else if (!aside) pad.Bounds = work;
+                if (aside && pad.Size == PadForm.Raised(work).Size) pad.Bounds = new Rectangle(work.X + p.X, work.Y + p.Y, p.Width * 10 / 6, p.Height * 10 / 6);
+                else if (!aside) pad.Bounds = PadForm.Raised(work);
             });
         }
 
@@ -1235,19 +1241,18 @@ namespace GlowrimTest
             }
         }
 
-        // Вперед вышло чужое окно. Сами его не трогаем, ждем человека.
+        // Вперед вышло чужое окно. Его не закрываем и не двигаем, возвращаем свое поверх и продолжаем.
         static void Resume()
         {
             Pauses++;
             if (Pauses > 5) throw new ObstructedException("Тестовое окно пять раз перекрывали другие окна");
             bool watched = watchFocus;
             watchFocus = false;
-            Ui(delegate { pad.TopMost = true; });
-            string note;
-            string a = Ask("Тест на паузе", "Вперед вышло другое окно. Закрой его или сдвинь и нажми «Продолжить».",
-                           new string[] { "Продолжить" }, false, 180, out note);
-            if (a == null) throw new ObstructedException("Тестовое окно перекрыто другим окном");
-            Ui(delegate { pad.Page("Проверяю клики", "Esc останавливает тест.", new string[0], false); pad.TopMost = false; pad.Activate(); });
+            Log("Вперед вышло другое окно, возвращаю окно теста");
+            Ui(delegate { pad.TopMost = true; pad.Activate(); });
+            Thread.Sleep(2500);
+            Check();
+            Ui(delegate { pad.TopMost = false; pad.Activate(); });
             Thread.Sleep(300);
             cursorKnown = false;
             watchFocus = watched;
@@ -1495,6 +1500,13 @@ namespace GlowrimTest
         }
 
         public static bool RemoteSession() { return Native.GetSystemMetrics(0x1000) != 0; }
+        // Галочка «Эффекты анимации» в параметрах Windows. Без нее Glowrim держит огни ровными.
+        public static bool AnimationsOn()
+        {
+            int on = 1;
+            return !SystemParametersInfoW(0x1042, 0, ref on, 0) || on != 0;
+        }
+        [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint action, uint a, ref int value, uint how);
         public static bool HighContrast() { return SystemInformation.HighContrast; }
     }
 }

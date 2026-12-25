@@ -28,7 +28,7 @@ static void roundTrip() {
     Settings s;
     CHECK(parse(serialize(s)).ok && parse(serialize(s)).settings == s);
     s.model = Model::SnowSilver; s.mode = Mode::Festive; s.thickness = Thickness::Lush; s.speed = Speed::Slow;
-    s.edges = EdgeTop|EdgeLeft; s.displays = DisplayMode::Chosen; s.displaysOff = {"GSM5B08#5&1ca4a7f3&0&UID4352","DISPLAY2"}; s.sign = Sign::Wire; s.backdrop = Backdrop::Light; s.dimAtCursor = false;
+    s.edges = EdgeTop|EdgeLeft; s.sign = Sign::Wire; s.backdrop = Backdrop::Light; s.dimAtCursor = false;
     s.hideInFullScreen = false; s.language = Language::English; s.autostart = true; s.hotkey = {8|4,'L'};
     s.enabled = false; s.hiddenUntil = 1798750800; s.welcomed = true;
     s.hideOnCalls = false; s.calmWhileTyping = false;
@@ -44,6 +44,19 @@ static void roundTrip() {
     }
     s.hotkey.key = 0;
     CHECK(parse(serialize(s)).settings == s);
+}
+
+// 0.2.0 test builds could light only some displays. Such a file keeps the rest and lights all of them.
+static void oldChoice() {
+    for (const char* old : {"\"displays\":0","\"displays\":1","\"displays\":2,\"displaysOff\":\"GSM5B08#5&1ca4a7f3&0&UID4352|DISPLAY2\"",
+            "\"allDisplays\":false","\"displays\":99,\"displaysOff\":7"}) {
+        const auto r = parse(with((std::string(old)+",\"sign\":3,\"model\":5").c_str()));
+        Settings expected;
+        expected.sign = Sign::Wire;
+        expected.model = Model::SpruceCluster;
+        CHECK(r.ok && !r.newer && r.settings == expected);
+        CHECK(serialize(r.settings).find("isplays") == std::string::npos);
+    }
 }
 
 static void broken() {
@@ -115,6 +128,7 @@ int main() {
         if (!std::setlocale(LC_ALL,name)) continue;
         roundTrip();
     }
-    defaults(); broken(); wrongValues(); otherVersions(); hotkeys();
+    defaults(); oldChoice();
+    broken(); wrongValues(); otherVersions(); hotkeys();
     return DONE("settings text, wrong values, cut files, other versions, shortcuts");
 }

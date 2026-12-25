@@ -15,8 +15,6 @@ struct Settings {
     Thickness thickness = Thickness::Medium;
     Speed speed = Speed::Normal;
     unsigned edges = EdgeAll;             // at least one Edge bit
-    DisplayMode displays = DisplayMode::All;
-    std::vector<std::string> displaysOff; // ScreenSpec::id, used by Chosen; also displays that are away now
     Sign sign = Sign::None;
     Backdrop backdrop = Backdrop::Dark;   // as on Mac
     bool dimAtCursor = true;

@@ -1,6 +1,5 @@
 #pragma once
 // The contract between the main loop and the Win32 modules. One UI thread, no other threads.
-#include "core/displays.hpp"
 #include "core/settings.hpp"
 #include "core/visibility.hpp"
 #include <windows.h>
@@ -20,6 +19,8 @@ enum : UINT {
     Query = WM_APP + 3,      // wParam Status, answer is a number
     Displays = WM_APP + 4,   // app: read displays again; displays posts it after its own delay
     Visibility = WM_APP + 5, // app: decide again; visibility posts it
+    // displays: wParam 1 to 3 cuts the display into so many, 0 the real ones. Answer 1. Only with --profile.
+    TestDisplays = WM_APP + 31,
 };
 }
 // Timer ids of the owner window. A module uses only its own range.
@@ -46,8 +47,7 @@ struct Host {
     virtual void command(Command c, LPARAM number = 0) = 0;
     virtual const Decision& decision() const = 0;
     virtual bool russian() const = 0;
-    // Connected displays, tidy, the lit ones and the dark ones. For screenTitles and switchScreen.
-    virtual std::vector<ScreenSpec> screens() const = 0;
+
     // Shows a model or a mode without saving it, stronger than the calm light. Nothing: back to the settings.
     virtual void preview(std::optional<Model> model, std::optional<Mode> mode) = 0;
 };

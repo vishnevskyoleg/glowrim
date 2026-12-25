@@ -13,7 +13,6 @@ struct UiActions {
     virtual void changeSettings(const Settings& s) = 0;
     virtual void follow(HWND from, int link) = 0; // id::Releases, id::Source, id::License
     virtual const Image& picture(Model m) = 0;  // empty if the picture is broken
-    virtual void switchDisplay(int number, bool on) = 0; // a line of FormState::displays
     virtual void calmHour() = 0;                // on, or off if it is on
     virtual void calmOnBattery() = 0;
     virtual void checkUpdates(HWND from) = 0;

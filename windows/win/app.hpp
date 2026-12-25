@@ -28,7 +28,6 @@ private:
     void command(Command c, LPARAM number = 0) override;
     const Decision& decision() const override { return decision_; }
     bool russian() const override;
-    std::vector<ScreenSpec> screens() const override { return tidyScreens(displays_->read()); }
     void preview(std::optional<Model> model, std::optional<Mode> mode) override;
 
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM) noexcept;

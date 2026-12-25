@@ -6,14 +6,14 @@ namespace glow {
 enum class Text {
     LightsOn, LightsOff, HiddenUntil, HiddenFullScreen, Show, Hide, HideHour, HideMorning, SettingsMenu,
     Releases, AboutMenu, Exit, SettingsTitle, WelcomeTitle, PageGarland, PageBehavior, PageAbout, Look,
-    Pattern, Size, Brightness, Speed, Edges, Displays, Backdrop, SizeSlim, SizeMedium, SizeLush,
-    SpeedSlow, SpeedNormal, SpeedFast, EdgesAll, EdgesTop, EdgesBottom, DisplaysAll, DisplaysMain,
+    Pattern, Size, Brightness, Speed, Edges, Backdrop, SizeSlim, SizeMedium, SizeLush,
+    SpeedSlow, SpeedNormal, SpeedFast, EdgesAll, EdgesTop, EdgesBottom,
     BackdropAuto, BackdropDark, BackdropLight, WhenToHide, HideInFullScreen, DimAtCursor, Launch,
     LaunchAtLogin, LaunchFailed, Hotkey, HotkeyWhat, HotkeyNone, HotkeyTaken, Language, LanguageAuto,
     About, Network, License, LicenseLine, LicenseOpen, Source, Author, Reset, ResetLine, ResetButton,
     ResetAsk, ResetDetails, Cancel, LinkFailed, WelcomeHead, WelcomeLine, WelcomeWhere, WelcomeKeys,
     WelcomeNoKeys, Done, HiddenLocked, UntilTime, DrawError,
-    CalmHour, CalmUntil, Sign, SignNone, SignMarquee, SignNeon, SignWire, DisplaysChosen,
+    CalmHour, CalmUntil, Sign, SignNone, SignMarquee, SignNeon, SignWire,
     HideOnCalls, CallsNote, CalmWhileTyping, HotkeySettings, HiddenCall, CheckUpdates, LowBattery, LowBatteryAsk, CalmYes, CalmNo, SignNote, AuthorSite,
     Count
 };

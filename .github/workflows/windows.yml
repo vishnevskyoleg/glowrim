@@ -105,6 +105,47 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # The archive for a person with a PC, by the same steps an agent takes from AGENT.md.
+  package:
+    needs: installer
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the build and the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -n build -D windows/build/app
+          if ($LASTEXITCODE) { exit 1 }
+          gh run download ${{ github.run_id }} -n installer -D windows/build/setup
+          if ($LASTEXITCODE) { exit 1 }
+          powercfg /change monitor-timeout-ac 0
+          # The server has window animations off, then Glowrim keeps the lights still. A PC has them on.
+          Add-Type -Path windows/tests/Desk.cs
+          if (-not [Desk]::Animations($true)) { exit 1 }
+      - name: Pack
+        run: |
+          $setup = (Get-Item windows/build/setup/release/*-Setup.exe).FullName
+          $version = (Get-Item windows/build/app/Glowrim.exe).VersionInfo.FileVersion
+          python windows/package/build.py windows/build/app/Glowrim.exe $setup "out/Glowrim-Windows-Test-$version.zip"
+          exit $LASTEXITCODE
+      - name: Unpack, read AGENT.md, run, take the result
+        run: ./windows/tests/package.ps1 -Package (Get-Item out/Glowrim-Windows-Test-*.zip) -Work "$env:RUNNER_TEMP/package" -Out out/check
+      - name: Results in the summary
+        if: always()
+        run: if (Test-Path out/check/package.md) { Get-Content out/check/package.md >> $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: package
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
+
   # The whole garland of every model against an independent calculation in Python.
   frames:
     needs: build
@@ -152,7 +193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [look, input, screens, hide, load, models, fullscreen, settings, calm, parity, video]
+        scenario: [look, input, screens, hide, load, load4k, models, fullscreen, settings, calm, sign-displays, tray, parity, video]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,6 +205,9 @@ jobs:
           gh run download ${{ github.run_id }} -n build -D windows/build/app
           if ($LASTEXITCODE) { exit 1 }
           powercfg /change monitor-timeout-ac 0
+          # The server has window animations off, then Glowrim keeps the lights still. A PC has them on.
+          Add-Type -Path windows/tests/Desk.cs
+          if (-not [Desk]::Animations($true)) { exit 1 }
       - name: Scenario ${{ matrix.scenario }}
         env:
           SCENARIO: ${{ matrix.scenario }}
@@ -171,8 +215,10 @@ jobs:
           $exe = 'windows/build/app/Glowrim.exe'
           if ($env:SCENARIO -eq 'settings') {
             powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/settings-window.ps1 -Exe $exe -Out out -Runner
-          } elseif ($env:SCENARIO -eq 'calm') {
-            powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/calm.ps1 -Exe $exe -Out out
+          } elseif ($env:SCENARIO -eq 'tray') {
+            ./windows/tests/tray.ps1 -Exe $exe -Out out
+          } elseif ($env:SCENARIO -in 'calm', 'sign-displays') {
+            powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "windows/tests/$env:SCENARIO.ps1" -Exe $exe -Out out
           } elseif ($env:SCENARIO -eq 'fullscreen') {
             powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/fullscreen.ps1 -Exe $exe -Out out -Explorer
           } else {

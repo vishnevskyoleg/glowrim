@@ -25,6 +25,8 @@ public:
     void frame(double t);
     std::span<const float> lamps() const { return lamps_; }
     std::span<const float> buckets() const { return buckets_; }
+    // All displays share the time of the mode. Tests start it again: the next frame counts from zero.
+    static void restartClock();
     // True when frames after t stay the same: the timer can stop.
     bool still(double t) const;
 private:

@@ -30,7 +30,6 @@ int main() {
             for (double scale : {1.,1.5,2.}) {
                 ScreenSpec screen{size,size,scale,0,true,L"1"};
                 screen.work.x += 48; screen.work.w -= 48; // the taskbar is on the left
-                screen.sign = true;
                 Look look;
                 look.sign = signResource(style,russian);
                 Layout plan;
@@ -78,9 +77,8 @@ int main() {
             }
     CHECK(seen == 72);
 
-    // No sign: switched off, another display, no top branch.
+    // No sign: switched off or no top branch.
     ScreenSpec screen{{0,0,1920,1080},{0,0,1920,1032},1,0,true,L"1"};
-    screen.sign = true;
     Layout plan;
     plan.depth = 100;
     Look look;
@@ -89,8 +87,6 @@ int main() {
     CHECK(!signRect(plan,screen,look).empty());
     look.edges = EdgeAll & ~EdgeTop;
     CHECK(signRect(plan,screen,look).empty());
-    look.edges = EdgeAll;
-    screen.sign = false;
     Canvas canvas;
     FlatArt art;
     addSign(plan,canvas,screen,look,art);

@@ -36,13 +36,16 @@ private:
 // Displays, DPI, taskbar. Waits for a burst of changes to end, then posts msg::Displays.
 class DisplayWatch : public Module {
 public:
-    explicit DisplayWatch(Host& host);
+    DisplayWatch(Host& host, bool test); // test: started with --profile
     ~DisplayWatch() override;
     bool message(UINT, WPARAM, LPARAM, LRESULT&) override;
     std::vector<ScreenSpec> read() const; // all displays, not filtered
+    bool standIn() const { return parts_ > 0; } // msg::TestDisplays replaced the real displays
 private:
     Host& host_;
     UINT taskbarCreated_;
     SettleWait settle_;
+    bool test_;
+    int parts_ = 0;
 };
 }

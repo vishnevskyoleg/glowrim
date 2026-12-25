@@ -1,6 +1,5 @@
 #include "win/ui.hpp"
 #include "win/ui_window.hpp"
-#include "core/displays.hpp"
 #include "win/update.hpp"
 #include <array>
 #include <commctrl.h>
@@ -117,12 +116,6 @@ struct Ui::State : UiActions {
         f.hotkeyTaken = toggle.taken;
         f.settingsHotkeyTaken = open.taken;
         if (calm()) f.calmUntil = clock(f.settings.calmUntil);
-        if (page == Page::Behavior) {
-            const auto screens = host.screens();
-            const auto names = screenTitles(screens,f.russian);
-            for (std::size_t i = 0; i < screens.size(); ++i)
-                f.displays.push_back({narrow(names[i]),screenLit(f.settings,screens,screens[i].id)});
-        }
         f.launchFailed = launchFailed;
         return f;
     }
@@ -133,10 +126,6 @@ struct Ui::State : UiActions {
             launchFailed = host.settings().autostart != wanted;
             refresh();
         }
-    }
-    void switchDisplay(int row, bool on) override {
-        const auto screens = host.screens();
-        if (row < int(screens.size())) changeSettings(switchScreen(host.settings(),screens,screens[std::size_t(row)].id,on));
     }
     void calmHour() override { host.command(Command::CalmHour); }
     void calmOnBattery() override {
@@ -266,6 +255,8 @@ void Ui::State::menu(POINT at) {
         item.hbmpItem = menuPicture(info.model,MulDiv(18,int(dpi),96));
         if (item.hbmpItem) SetMenuItemInfoW(look.handle,UINT(id::Model+i),FALSE,&item);
     }
+    // The preview takes the place of the check mark, so the chosen one is bold. Screen readers still hear it as checked.
+    SetMenuDefaultItem(look.handle,UINT(id::Model+int(s.model)),FALSE);
     for (Mode mode : orderedModes) pattern.add(UINT(id::Mode+int(mode)),title(mode,ru),s.mode == mode);
     CheckMenuRadioItem(pattern.handle,id::Mode,id::Mode+8,UINT(id::Mode+int(s.mode)),MF_BYCOMMAND);
     m.sub(look,t(Text::Look));

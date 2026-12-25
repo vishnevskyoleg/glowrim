@@ -7,15 +7,22 @@ A photoreal garland along the edges of every display on Windows 11. Clicks, drag
 ## What it does
 
 - Six garlands and eight light modes from the Mac app. Three sizes, three speeds, brightness, a choice of edges.
-- Every display, or only the main one, at the scale set in Windows.
-- Hides on the display where an app is full screen. Dims near the pointer.
-- A tray icon next to the clock: garland, light mode, hide for an hour or until morning, settings, exit. Windows 11 may keep the icon under the arrow.
-- **Ctrl+Alt+G** hides and shows the lights. You can change it or turn it off.
+- Every display, only the main one, or the ones you choose, at the scale set in Windows.
+- An optional New Year sign at the top: marquee letters, neon or wire.
+- Hides on the display where an app is full screen, and while Zoom or Teams is in front. A call in a browser is not detected. Dims near the pointer.
+- Calmer light while you type. Glowrim sees only the time of the last input and whether the pointer moves, never the keys.
+- Fewer frames on battery, and an offer to switch to a calm pattern when it is below 20%.
+- A tray icon next to the clock: garland, light mode, calmer for an hour, hide for an hour or until morning, settings, exit. Windows 11 may keep the icon under the arrow.
+- **Ctrl+Alt+G** hides and shows the lights, **Ctrl+Alt+,** opens the settings. You can change both or turn them off.
 - English and Russian.
 - Start at sign-in is off until you turn it on in Settings.
-- It never goes online and needs no administrator rights. The releases page opens in your browser only when you choose it.
+- No administrator rights. It goes online only when you choose Check for updates, see [Privacy](#privacy).
 
-Not in the Windows version: lights around a camera notch, the caption, recording mode, and the calmer light during calls and typing. Windows 10 and Windows on Arm are not supported.
+Lights around a camera notch and recording mode exist only on Mac. Windows 10 and Windows on Arm are not supported.
+
+## Privacy
+
+Glowrim collects nothing and has no analytics. **Check for updates** asks GitHub for the list of releases. The request has the version of Glowrim and nothing about you or your PC; like any website, GitHub sees your IP address. Glowrim never downloads or installs anything by itself: if there is a newer version, a button opens its page in your browser.
 
 ## Install
 
@@ -34,7 +41,7 @@ If it matches, you can choose More info, then Run anyway. If it doesn't, delete 
 
 ## Update
 
-Run the new installer over the old version. It closes Glowrim, replaces the program and keeps your settings and the start at sign-in. For the ZIP: choose Exit in the tray menu, then replace the files in the folder.
+Choose Check for updates in the tray menu or in Settings › About. Then run the new installer over the old version. It closes Glowrim, replaces the program and keeps your settings and the start at sign-in. For the ZIP: choose Exit in the tray menu, then replace the files in the folder.
 
 ## Go back to an earlier version
 
@@ -91,7 +98,9 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 
 **Предупреждение Windows.** Цифровой подписи у программы нет, SmartScreen может написать «Система Windows защитила ваш компьютер». Скачивайте только [отсюда](https://github.com/vishnevskyoleg/glowrim/releases) и сверьте SHA-256 командой `Get-FileHash` с суммой на странице выпуска. Сумма совпала: можно нажать «Подробнее» и «Выполнить в любом случае». Не совпала: удалите файл. Если программу блокирует «Интеллектуальное управление приложениями» или антивирус, защиту не отключайте.
 
-**Обновление.** Запустите новый установщик поверх старой версии. Настройки и автозапуск сохранятся.
+**Сеть.** Программа выходит в сеть, только когда вы нажимаете «Проверить обновления». GitHub получает номер версии Glowrim и, как любой сайт, видит ваш IP-адрес. Сама она ничего не скачивает.
+
+**Обновление.** Нажмите «Проверить обновления» в меню у часов, затем запустите новый установщик поверх старой версии. Настройки и автозапуск сохранятся.
 
 **Откат.** Нажмите «Выход» в меню у часов и запустите установщик прошлой версии поверх новой. Настройки останутся, незнакомые прошлая версия пропустит. Беты 0.1.x были только в ZIP: удалите 0.2.0 и распакуйте старый архив в новую папку.
 

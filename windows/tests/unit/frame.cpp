@@ -15,7 +15,6 @@ int main(int count, char** arg) {
     const int w = int(number(3,1920)), h = int(number(4,1080));
     const double scale = number(5,1);
     ScreenSpec screen{{0,0,w,h},{0,0,w,h-int(48*scale)},scale,0,true,L"1"};
-    screen.sign = true;
     Look look;
     look.model = Model(int(number(6,2)));
     look.sign = signResource(Sign(int(number(9,0))),number(10,0) > 0);

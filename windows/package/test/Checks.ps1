@@ -6,9 +6,9 @@ $PASS = 'прошло'; $FAIL = 'не прошло'; $NONE = 'не провер�
 $models = 'fir', 'cedar', 'spruce', 'snowsilver', 'whitesnow', 'sprucecluster'
 $modes = @(@(3, 'twinkle'), @(0, 'steady'), @(6, 'candle'), @(1, 'breathe'), @(4, 'wave'), @(5, 'sparks'), @(2, 'chase'), @(8, 'festive'))
 # Номера элементов окна из core/form.hpp. build.py сверяет их с этим файлом при сборке архива.
-$ids = @{ Tab = 100; Toggle = 110; Status = 111; Model = 200; Mode = 300; Size = 400; Brightness = 401; Speed = 402; Edges = 403; Displays = 404; Backdrop = 405; Sign = 406; FullScreen = 407; Calls = 408; CalmTyping = 409; DimAtCursor = 410; Autostart = 411; Hotkey = 412; SettingsHotkey = 413; Language = 414; CalmHour = 415; Updates = 416; Releases = 417; Source = 418; License = 419; Reset = 420; Done = 421; CalmYes = 422; CalmNo = 423; Display = 500 }
+$ids = @{ Tab = 100; Toggle = 110; Status = 111; Model = 200; Mode = 300; Size = 400; Brightness = 401; Speed = 402; Edges = 403; Backdrop = 405; Sign = 406; FullScreen = 407; Calls = 408; CalmTyping = 409; DimAtCursor = 410; Autostart = 411; Hotkey = 412; SettingsHotkey = 413; Language = 414; CalmHour = 415; Updates = 416; Releases = 417; Source = 418; License = 419; Reset = 420; Done = 421; CalmYes = 422; CalmNo = 423 }
 
-$rows = @(); $shots = @(); $failed = 0; $halt = ''; $group = ''; $lastIdea = 0
+$rows = @(); $shots = @(); $failed = 0; $deadline = $null; $halt = ''; $group = ''; $lastIdea = 0
 function Add-Row([string]$name, [string]$status, [string]$detail) {
     $script:rows += @{ group = $script:group; name = $name; status = $status; detail = ($detail -replace '\s+', ' ') }
     Write-Host "[$status] $name. $detail"
@@ -17,6 +17,7 @@ function Add-Row([string]$name, [string]$status, [string]$detail) {
 # Шаг возвращает текст при успехе, бросает исключение при ошибке, начинает текст с «-», если проверить нельзя.
 function Step([string]$name, [scriptblock]$body) {
     if ($script:halt) { Add-Row $name $NONE $script:halt; return }
+    if ($script:deadline -and (Get-Date) -gt $script:deadline) { Add-Row $name $NONE 'время теста вышло'; return }
     try {
         $text = "$(& $body)"
         if ($text.StartsWith('-')) { Add-Row $name $NONE $text.Substring(1).Trim() } else { Add-Row $name $PASS $text }
@@ -29,6 +30,8 @@ function Step([string]$name, [scriptblock]$body) {
         if ($kind -eq 'LostException' -and -not $H::ProcessAlive()) { $script:halt = 'Glowrim закрылся сам посреди теста' }
     }
 }
+# Без анимации Windows огни стоят, так и задумано. Проверить движение тогда нельзя.
+function Need-Motion { if ($H::RemoteSession() -or -not $H::AnimationsOn()) { throw (New-Object GlowrimTest.ObstructedException 'в Windows выключена анимация или это удаленный стол, огни стоят намеренно') } }
 function Need([bool]$ok, [string]$text) { if (-not $ok) { throw $text } }
 # Снимок окна теста целиком или его части. Подпись попадает в отчет.
 function Save-Shot([int[]]$data, [string]$file, [string]$title = '', [int]$width = 0) {
@@ -177,6 +180,31 @@ function Test-Hide {
         Need ($n -gt 0) 'гирлянда пропала'
         "полос видно $n"
     }
+    Step 'Развернутое окно освобождает верх' {
+        # Ветка уезжает вверх, остаются кончики. Сравниваем полосу под ними с гирляндой и без нее.
+        $scale = $H::Screens()[0].Dpi / 96; $x = [int]($H::WorkWidth * 0.35)
+        [void]$H::Configure('sign=0;mode=0;edges=1'); $H::Maximized(0, $true); Start-Sleep -Milliseconds 2500
+        $on = $H::Grab(); [void]$H::Command(3); Start-Sleep -Milliseconds 500; $off = $H::Grab()
+        [void]$H::Command(5); $H::Maximized(0, $false); [void]$H::Configure('mode=3;edges=15'); Start-Sleep -Milliseconds 1500
+        $n = foreach ($band in @(0, 16), @(24, 40)) {
+            $w0 = 0; $box = [int[]]($x, [int]($band[0] * $scale), [int]($H::WorkWidth * 0.3), [int]($band[1] * $scale))
+            $P::CountDifferent($H::Cut($on, $box, [ref]$w0), $H::Cut($off, $box, [ref]$w0), 12)
+        }
+        Need ($n[0] -gt 200 -and $n[1] -lt $n[0] / 4) "у самого края пикселей гирлянды $($n[0]), ниже 24 точек $($n[1])"
+        "у края остались кончики, $($n[0]) пикселей, ниже 24 точек $($n[1])"
+    }
+    Step 'Огни зажигаются и гаснут волной' {
+        Need-Motion
+        [void]$H::Configure('mode=0'); $H::Clean($true); $H::Ground(-16777216, $false)
+        [void]$H::Command(3); [void]$H::WaitShown(0, $false, 4000)
+        [void]$H::Command(5, 1); $f = $H::Series([int]($H::WorkHeight * 0.12), 12, 250)
+        $light = @($f | ForEach-Object { $P::Brightness($_) }); $top = ($light | Measure-Object -Maximum).Maximum
+        $between = @($light | Where-Object { $_ -gt $top * 0.3 -and $_ -lt $top * 0.95 }).Count
+        [void]$H::Command(3, 1); Start-Sleep -Milliseconds 400; $still = $H::ShownOn(0) -gt 0; $gone = $H::WaitShown(0, $false, 4000)
+        [void]$H::Command(5); $H::Clean($false); [void]$H::Configure('mode=3')
+        Need ($between -ge 1 -and $light[0] -lt $top * 0.95 -and $still -and $gone) ('яркость верха {0}, через 0,4 с видна {1}, погасла {2}' -f (@($light | ForEach-Object { '{0:N2}' -f $_ }) -join ' '), $still, $gone)
+        'яркость растет от {0:N2} до {1:N2}, гаснет постепенно' -f $light[0], $top
+    }
     if ($Strict) { Step 'Рабочий стол не считается полным экраном' {
         [Desk]::ShowDesktop(); Start-Sleep -Seconds 2
         $n = $H::ShownOn(0); [Desk]::ShowDesktop(); Start-Sleep -Seconds 1
@@ -251,6 +279,7 @@ function Test-Load([int]$Seconds, [int]$Rounds) {
     }
     foreach ($p in $plan) {
         Step "Нагрузка: $($p[0])" {
+            if ($p[4] -gt 0) { Need-Motion }
             $mine = @($runs | Where-Object { $_.name -eq $p[0] })
             $cpu = Get-Middle ([double[]]@($mine | ForEach-Object { $_.cpu })); $dwm = Get-Middle ([double[]]@($mine | ForEach-Object { $_.dwm }))
             $fps = Get-Middle ([double[]]@($mine | ForEach-Object { $_.fps }))
@@ -299,6 +328,7 @@ function Test-Models {
     $H::Clean($true); $H::Ground(-16777216, $false); [void]$H::Model(2)
     foreach ($m in $modes) {
         Step "Режим $($m[1])" {
+            Need-Motion
             Need ($H::Mode($m[0])) "режим $($H::Status(6))"
             Start-Sleep -Milliseconds 600
             $from = $H::Status(1); $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -335,7 +365,7 @@ function Test-Settings {
             $bad = ''
             $pages = @(
                 @(0, 'Гирлянда', @(@(0..5 | ForEach-Object { $ids.Model + $_ }) + @($modes | ForEach-Object { $ids.Mode + $_[0] }) + $ids.Size, $ids.Brightness, $ids.Speed, $ids.Edges, $ids.Backdrop, $ids.Sign, $ids.CalmHour)),
-                @(1, 'Поведение', @($ids.FullScreen, $ids.Calls, $ids.CalmTyping, $ids.DimAtCursor, $ids.Autostart, $ids.Language, $ids.Hotkey, $ids.SettingsHotkey, $ids.Displays)),
+                @(1, 'Поведение', @($ids.FullScreen, $ids.Calls, $ids.CalmTyping, $ids.DimAtCursor, $ids.Autostart, $ids.Language, $ids.Hotkey, $ids.SettingsHotkey)),
                 @(2, 'О программе', @($ids.Updates, $ids.Releases, $ids.Source, $ids.License, $ids.Reset)))
             foreach ($page in $pages) {
                 $W::Press($ids.Tab + $page[0])
@@ -366,11 +396,9 @@ function Test-Settings {
             if ($now -eq $was) { $bad += "$($c[1]) не меняется" }
             $W::Press($ids[$c[0]])
         }
-        $W::Choose($ids.Displays, 1); if ((Read-Settings).displays -ne 1) { $bad += 'выбор экранов' }
-        $W::Choose($ids.Displays, 0)
         $W::Close()
         Need (-not $bad.Count) ($bad -join '; ')
-        'размер, скорость, края, фон, надпись, яркость, модель, режим, четыре галочки и экраны: все в файле и на экране'
+        'размер, скорость, края, фон, надпись, яркость, модель, режим и четыре галочки: все в файле и на экране'
     }
     Step 'Настройки остаются после перезапуска' {
         Need ((Invoke-Glowrim '--exit') -eq 0 -and $H::EnsureGone(5000)) 'не закрылся'
@@ -381,21 +409,40 @@ function Test-Settings {
         Need ($H::Status(5) -eq 4 -and $H::Status(6) -eq 4 -and $s.sign -eq 3 -and $s.thickness -eq 2) "модель $($H::Status(5)), режим $($H::Status(6)), надпись $($s.sign), размер $($s.thickness)"
         'модель, режим, надпись и размер прежние'
     }
-    [void]$H::Configure('model=2;mode=3;sign=0;thickness=1;speed=1;edges=15;backdrop=1;brightness=1;displays=0;hideInFullScreen=true;hideOnCalls=true;calmWhileTyping=false;dimAtCursor=false')
+    [void]$H::Configure('model=2;mode=3;sign=0;thickness=1;speed=1;edges=15;backdrop=1;brightness=1;hideInFullScreen=true;hideOnCalls=true;calmWhileTyping=false;dimAtCursor=false')
     Step 'Предпросмотр при наведении' {
         Open-Settings
         $W::Press($ids.Tab)
         # 10: режим на экране, 6: выбранный. Модель сверяем по картинке, свет для этого стоит.
-        $W::Hover($ids.Mode + 4); Start-Sleep -Milliseconds 900
-        $seen = $H::Status(10); $kept = $H::Status(6)
+        $W::Front(); $W::Hover($ids.Mode + 4); Start-Sleep -Milliseconds 900
+        $seen = $H::Status(10); $front = $W::IsFront(); $kept = $H::Status(6)
         $H::Rest2(); Start-Sleep -Milliseconds 900; $back = $H::Status(10)
         [void]$H::Freeze($true); Start-Sleep -Milliseconds 300; $a = $H::Grab()
         $W::Hover($ids.Model + 3); Start-Sleep -Milliseconds 900; $b = $H::Grab(); $model = $H::Status(5)
         [void]$H::Freeze($false); $H::Rest2(); $W::Close()
         $diff = $P::CountDifferent($a, $b, 8)
-        Need ($seen -eq 4 -and $kept -eq 3 -and $back -eq 3 -and $model -eq 2 -and $diff -gt 20000) "режим под курсором $seen, выбран $kept, потом $back; модель выбрана $model, на экране изменилось пикселей $diff"
+        Need ($seen -eq 4 -and $kept -eq 3 -and $back -eq 3 -and $model -eq 2 -and $diff -gt 20000) "окно впереди: $front; режим под курсором $seen, выбран $kept, потом $back; модель выбрана $model, на экране изменилось пикселей $diff"
         'режим и модель под курсором показаны, выбор не сменился, после ухода курсора вернулся прежний'
     }
+    Step 'Сброс спрашивает подтверждение' {
+        [void]$H::Configure('model=4;mode=4;thickness=2')
+        Open-Settings; $W::Press($ids.Tab + 2); $W::Press($ids.Reset)
+        Need ($W::Asked(3000)) 'вопрос не появился'
+        Save-Part '#32770' 'reset.png' 'Вопрос перед сбросом настроек'
+        $W::Answer(2); $kept = $H::Status(5)
+        $W::Press($ids.Reset); Need ($W::Asked(3000)) 'вопрос не появился второй раз'
+        $W::Answer(100); $s = Read-Settings; $W::Close()
+        $text = "после отмены модель $kept, после сброса модель $($s.model), режим $($s.mode), размер $($s.thickness)"
+        Need ($kept -eq 4 -and $s.model -eq 2 -and $s.mode -eq 3 -and $s.thickness -eq 1) $text
+        $text
+    }
+    if ($Strict) { Step 'Проверка обновлений' {
+        [void]$H::Configure('language=1'); Open-Settings; $W::Press($ids.Tab + 2); $W::Press($ids.Updates)
+        $answered = $W::Asked(45000)
+        if ($answered) { Save-Part '#32770' 'updates.png' 'Ответ на проверку обновлений'; $W::Answer(2) }
+        $W::Close(); Need $answered 'ответа не было 45 с'
+        'после нажатия пришел ответ, снимок updates.png'
+    } }
     Step 'Первое приветствие' {
         Need ((Invoke-Glowrim '--exit') -eq 0 -and $H::EnsureGone(5000)) 'не закрылся'
         $H::Store('welcomed=false')
@@ -512,14 +559,14 @@ function Test-Parity {
         'три вида по середине верхнего края, мышь проходит насквозь, выключается'
     }
     Step 'Размер, края и фон' {
-        $bad = @(); $h = $H::WorkHeight
+        $bad = @(); $tall = $H::WorkHeight
         $thick = foreach ($n in 0..2) { [void]$H::Configure("thickness=$n;edges=1"); Start-Sleep -Milliseconds 500; ($H::Zones() | ForEach-Object { $_[3] } | Measure-Object -Maximum).Maximum }
         if (-not ($thick[0] -lt $thick[1] -and $thick[1] -lt $thick[2])) { $bad += "высота полос $($thick -join ', ')" }
         foreach ($e in @(1, 2, 4, 8)) {
             [void]$H::Configure("thickness=1;edges=$e"); Start-Sleep -Milliseconds 500
             $z = @($H::Zones()); $left = ($z | ForEach-Object { $_[0] } | Measure-Object -Minimum).Minimum; $top = ($z | ForEach-Object { $_[1] } | Measure-Object -Minimum).Minimum
             $right = ($z | ForEach-Object { $_[0] + $_[2] } | Measure-Object -Maximum).Maximum; $bottom = ($z | ForEach-Object { $_[1] + $_[3] } | Measure-Object -Maximum).Maximum
-            $ok = switch ($e) { 1 { $bottom -lt $h / 2 } 2 { $left -gt $H::WorkWidth / 2 } 4 { $top -gt $h / 2 } 8 { $right -lt $H::WorkWidth / 2 } }
+            $ok = switch ($e) { 1 { $bottom -lt $tall / 2 } 2 { $left -gt $H::WorkWidth / 2 } 4 { $top -gt $tall / 2 } 8 { $right -lt $H::WorkWidth / 2 } }
             if (-not $z.Count -or -not $ok) { $bad += "край ${e}: $left;$top;$right;$bottom" }
         }
         [void]$H::Configure('edges=15'); [void]$H::Freeze($true); $H::Clean($true); $H::Ground(-1, $false)
@@ -532,6 +579,7 @@ function Test-Parity {
         "высота $($thick -join ', '), каждый край отдельно, светлый вид отличается в $diff пикселях"
     }
     Step 'Скорость и яркость' {
+        Need-Motion
         [void]$H::Freeze($true); $H::Clean($true); $H::Ground(-16777216, $false)
         [void]$H::Configure('mode=0;brightness=1'); Start-Sleep -Milliseconds 700; $a = $H::Grab()
         [void]$H::Configure('brightness=0.3'); Start-Sleep -Milliseconds 700; $b = $H::Grab()
@@ -542,6 +590,7 @@ function Test-Parity {
         'средняя яркость кадра {0:N2} при 100% и {1:N2} при 30%' -f $sum[0], $sum[1]
     }
     Step 'Тише, пока печатаю' {
+        Need-Motion
         [void]$H::Configure('calmWhileTyping=true;mode=3;calmUntil=0'); $H::Rest()
         if ($H::Status(10) -ne 3) { throw "режим на экране $($H::Status(10))" }
         $H::Say('Проверяю «Тише, пока печатаю»', 'Тест сам нажимает пробел в этом окне. Esc останавливает тест.')
@@ -552,6 +601,7 @@ function Test-Parity {
         'после 6 с набора свет спокойный, после паузы прежний'
     }
     Step 'Питание от батареи' {
+        Need-Motion
         # Glowrim получает сообщение с выдуманным зарядом. Настоящее питание не меняется.
         [void]$H::Configure('batteryHintShown=false;mode=3')
         $rate = foreach ($c in 101, 50) { [void]$H::Battery($c); Start-Sleep -Milliseconds 800; $f = $H::Status(1); $t = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Seconds 4; ($H::Status(1) - $f) / $t.Elapsed.TotalSeconds }
@@ -563,16 +613,22 @@ function Test-Parity {
         Need ($rate[0] -ge 12 -and $rate[0] -le 17 -and $rate[1] -ge 8 -and $rate[1] -le 11.5 -and $yes -and [Math]::Abs($left - 10800) -le 20) $text
         $text
     }
-    Step 'Выбор экранов' {
+    Step 'Одна гирлянда на всех экранах' {
+        # Старый выбор «только главный» не должен гасить остальные экраны.
         $all = $H::Screens(); $bad = @()
-        [void]$H::Configure('displays=1'); Start-Sleep -Seconds 1
-        if ($H::ShownOn(0) -eq 0) { $bad += 'на главном экране пусто' }
-        for ($n = 1; $n -lt $all.Count; $n++) { if ($H::ShownOn($n)) { $bad += "экран $($n + 1) горит в режиме «только главный»" } }
-        [void]$H::Configure('displays=0'); Start-Sleep -Seconds 1
-        for ($n = 0; $n -lt $all.Count; $n++) { if (-not $H::ShownOn($n)) { $bad += "экран $($n + 1) пуст в режиме «все»" }; $g = $H::Geometry($n); if ($g) { $bad += "экран $($n + 1): $g" } }
+        [void]$H::Configure('displays=1;sign=1'); Start-Sleep -Seconds 1
+        for ($n = 0; $n -lt $all.Count; $n++) {
+            if (-not $H::ShownOn($n)) { $bad += "экран $($n + 1) пуст" }
+            $m = $all[$n]; $sign = @($H::Find().Strips | Where-Object { $_.Visible -and $_.Monitor -eq $n -and $_.Width -lt $m.WorkWidth * 0.4 -and [Math]::Abs($_.X + $_.Width / 2 - $m.WorkX - $m.WorkWidth / 2) -le 3 })
+            if (-not $sign.Count) { $bad += "на экране $($n + 1) нет надписи" }
+        }
+        [void]$H::Configure('displays=0;sign=0;edges=1'); Start-Sleep -Seconds 1
+        $few = @(for ($n = 0; $n -lt $all.Count; $n++) { $H::ShownOn($n) })
+        [void]$H::Configure('edges=15'); Start-Sleep -Seconds 1
+        for ($n = 0; $n -lt $all.Count; $n++) { if ($H::ShownOn($n) -le $few[$n]) { $bad += "края не изменились на экране $($n + 1)" }; $g = $H::Geometry($n); if ($g) { $bad += "экран $($n + 1): $g" } }
         Need (-not $bad.Count) ($bad -join '; ')
-        if ($all.Count -lt 2) { return '- второго экрана нет, проверен только главный: гирлянда на нем есть в обоих режимах' }
-        "экранов $($all.Count), «все» и «только главный» верны"
+        if ($all.Count -lt 2) { return '- второго экрана нет. На этом гирлянда и надпись есть, старый выбор экранов не мешает' }
+        "экранов $($all.Count), гирлянда и надпись на каждом, края меняются на всех сразу"
     }
     if ($all = $H::Screens() | Select-Object -Skip 1) {
         Step 'Полный экран гасит только свой экран' {

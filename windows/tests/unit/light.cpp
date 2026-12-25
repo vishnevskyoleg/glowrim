@@ -48,11 +48,19 @@ void waves() {
     e.ignite(70);                          // on again
     e.frame(73);
     CHECK(mean(e.lamps()) > .85 && !e.still(73));
+    // Another mode while the lamps go out does not light them again.
+    e.extinguish(80);
+    e.frame(80.5);
+    e.setStyle({Mode::Festive},80.5);
+    for (double t = 80.5; t < 81.6; t += 1/15.) e.frame(t);
+    e.frame(81.6);
+    CHECK(mean(e.lamps()) == 0 && e.still(81.6));
 }
 
 void transitions() {
     const Layout l = garland(120,6000);
     for (Mode from : orderedModes) for (Mode to : orderedModes) if (from != to) {
+        LightEngine::restartClock();
         LightEngine e(l,{from});
         e.frame(10);
         e.frame(17.3);
@@ -60,8 +68,7 @@ void transitions() {
         e.setStyle({to},17.3);
         e.frame(17.3);
         for (std::size_t i = 0; i < before.size(); ++i) CHECK(std::abs(e.lamps()[i]-before[i]) < 1e-6f);
-        LightEngine target(l,{from});   // never drawn before, so there is nothing to fade from
-        target.setStyle({to},17.3);
+        LightEngine target(l,{to});     // never drawn before, so there is nothing to fade from
         target.frame(17.3);
         e.frame(17.8); target.frame(17.8);
         for (std::size_t i = 0; i < before.size(); ++i) CHECK(std::abs(e.lamps()[i]-target.lamps()[i]) < .0085f);
@@ -76,37 +83,94 @@ void transitions() {
     CHECK(framesPerSecond({}) == 15 && framesPerSecond({Mode::Wave,Speed::Normal,true}) == 10);
 }
 
+float apart(const LightEngine& a, const LightEngine& b) {
+    float most = 0;
+    for (std::size_t i = 0; i < a.lamps().size(); ++i) most = std::max(most,std::abs(a.lamps()[i]-b.lamps()[i]));
+    return most;
+}
+
+// Displays share the time of the mode, and it survives a rebuild and a change of the speed.
+void together() {
+    const Layout l = garland(120,6000);
+    for (Mode m : orderedModes) {
+        LightEngine::restartClock();
+        LightEngine first(l,{Mode::Wave}), second(l,{Mode::Wave});
+        first.frame(5); second.frame(5);
+        if (m == Mode::Wave) { first.setStyle({Mode::Chase},6); second.setStyle({Mode::Chase},6.002); first.frame(6); second.frame(6.002); }
+        first.setStyle({m},7); second.setStyle({m},7.002);  // one after another
+        for (double t = 7.01; t < 12; t += 1/15.) { first.frame(t); second.frame(t); }
+        CHECK(apart(first,second) < .0085f);
+        LightEngine rebuilt(l,{m});
+        rebuilt.frame(12); first.frame(12);
+        CHECK(apart(first,rebuilt) < .0085f);
+        // Another speed: no lamp jumps, and after the transition it is in step with a new garland.
+        first.setStyle({m,Speed::Fast},12);
+        const std::vector<float> before(first.lamps().begin(),first.lamps().end());
+        first.frame(12);
+        for (std::size_t i = 0; i < before.size(); ++i) CHECK(std::abs(first.lamps()[i]-before[i]) < 1e-6f);
+        LightEngine late(l,{m,Speed::Fast});
+        first.frame(12.5); late.frame(12.5);
+        CHECK(apart(first,late) < .0085f);
+    }
+    // The comet stays where it was.
+    LightEngine::restartClock();
+    LightEngine slow(l,{Mode::Chase,Speed::Slow});
+    slow.frame(40);
+    slow.setStyle({Mode::Chase,Speed::Fast},40);
+    LightEngine after(l,{Mode::Chase,Speed::Fast});
+    after.frame(40);
+    // Four comets on 120 lamps. The filament makes the fronts a little different, the heads stay close.
+    auto head = [](const LightEngine& e) { return int(std::ranges::max_element(e.lamps())-e.lamps().begin())%30; };
+    const int gap = std::abs(head(slow)-head(after));
+    CHECK(std::min(gap,30-gap) <= 3);
+}
+
+// Windows animations are off: constant light, the wave becomes a short fade of all lamps at once.
 void quiet() {
     const Layout l = garland(120,6000);
     for (Mode m : orderedModes) {
         LightEngine e(l,{m,Speed::Fast,false,true});
         e.ignite(5);
-        CHECK(!e.still(5));
-        e.frame(5);
-        CHECK(e.still(5));
-        for (std::size_t i = 0; i < l.lamps.size(); ++i) CHECK(e.lamps()[i] == float(l.lamps[i].g));
+        for (double t = 5; t < 7.7; t += 1/15.) {
+            e.frame(t);
+            for (std::size_t i = 1; i < l.lamps.size(); ++i)
+                CHECK(std::abs(e.lamps()[i]/float(l.lamps[i].g)-e.lamps()[0]/float(l.lamps[0].g)) < .01f);
+        }
+        e.frame(7.7);
+        CHECK(e.still(7.7));
+        for (std::size_t i = 0; i < l.lamps.size(); ++i) CHECK(std::abs(e.lamps()[i]-.976f*float(l.lamps[i].g)) < .0045f);
         const auto before = std::vector<float>(e.lamps().begin(),e.lamps().end());
         e.frame(1234.5);
         CHECK(std::ranges::equal(before,e.lamps()));
         e.extinguish(1300);
         CHECK(!e.still(1300));
-        e.frame(1300);
-        CHECK(mean(e.lamps()) == 0 && e.still(1300));
+        e.frame(1300.25);
+        CHECK(mean(e.lamps()) == 0);
+        e.frame(1301.6);
+        CHECK(mean(e.lamps()) == 0 && e.still(1301.6));
     }
-    // Animations are switched on while the program runs.
+    // Animations are switched on and off while the program runs.
     LightEngine e(l,{Mode::Chase,Speed::Normal,false,true});
     e.frame(1);
+    CHECK(e.still(1));
     e.setStyle({Mode::Chase},2);
+    CHECK(!e.still(2));
     e.frame(2);
     e.frame(4);
     CHECK(!e.still(4) && mean(e.lamps()) < .9);
+    e.setStyle({Mode::Chase,Speed::Normal,false,true},5);
+    e.frame(5);
+    CHECK(!e.still(5));
+    e.frame(5.5);
+    CHECK(e.still(5.5) && mean(e.lamps()) > .9);
 }
 
 // Follows the brightest place and compares lamps on both sides of the point where the perimeter closes.
 void seam() {
-    for (double p : {5200.,6000.,7234.,8000.,12000.,18320.}) for (Mode m : {Mode::Chase,Mode::Wave,Mode::Festive}) {
+    for (double p : {2700.,5200.,5626.,6000.,7234.,7950.,8000.,12000.,18320.}) for (Mode m : {Mode::Breathe,Mode::Chase,Mode::Wave,Mode::Festive}) {
         const int count = 400;
         const Layout l = garland(count,p,0);
+        LightEngine::restartClock();
         LightEngine e(l,{m});
         e.frame(0);
         double usual = 0, closing = 0;
@@ -124,6 +188,19 @@ void seam() {
         if (ratio > 1.35) std::fprintf(stderr,"perimeter %.0f, mode %d: the seam is %.2f times rougher\n",p,int(m),ratio);
         CHECK(ratio <= 1.35);
     }
+}
+
+// Festive gets calmer after ten minutes of its own time, not of the computer.
+void softer() {
+    const Layout l = garland(120,6000);
+    LightEngine::restartClock();
+    LightEngine e(l,{Mode::Festive});
+    auto lowest = [&](double from) { float v = 1; for (double t = from; t < from+20; t += 1/15.) { e.frame(t); v = std::min(v,std::ranges::min(e.lamps())); } return v; };
+    CHECK(lowest(50000) < .12f);
+    CHECK(lowest(50610) > .45f);
+    e.setStyle({Mode::Wave},50700);
+    e.setStyle({Mode::Festive},50710);
+    CHECK(lowest(50711) < .12f);
 }
 
 // Most flashes in one second. A flash is a pair of opposite changes of 0.1 or more with the darker end below 0.8.
@@ -157,6 +234,7 @@ void flashes() {
     const char* names[] = {"steady","breathe","chase","twinkle","wave","sparks","candle","","festive"};
     std::printf("most flashes a second   one lamp  341 wide  screen\n");
     for (Mode m : orderedModes) for (Speed s : {Speed::Slow,Speed::Normal,Speed::Fast}) {
+        LightEngine::restartClock();
         LightEngine e(l,{m,s});
         std::vector<Flashes> lamp(count), part(count);
         Flashes all;
@@ -198,8 +276,10 @@ void speed() {
 int main() {
     waves();
     transitions();
+    together();
     quiet();
     seam();
+    softer();
     flashes();
     speed();
     return DONE("light");

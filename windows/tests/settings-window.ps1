@@ -8,9 +8,9 @@ $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
 [void](New-Item -ItemType Directory -Force -Path $Out)
 $Out = (Resolve-Path -LiteralPath $Out).ProviderPath
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
-using System; using System.Drawing; using System.Runtime.InteropServices; using System.Text;
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, Accessibility
+Add-Type -ReferencedAssemblies System.Core, System.Drawing, Accessibility -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text;
 public static class Ui {
     delegate bool Proc(IntPtr h, IntPtr l);
     [StructLayout(LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
@@ -39,6 +39,43 @@ public static class Ui {
         }, IntPtr.Zero);
         return found;
     }
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+    public static void Point(IntPtr h) {
+        Box b; GetWindowRect(h, out b);
+        SetCursorPos((b.L + b.R) / 2, (b.T + b.B) / 2); mouse_event(1, 1, 0, 0, UIntPtr.Zero);
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Gui { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public Box Box; }
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Gui g);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+    [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint part, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out object found);
+    public static int Focused(IntPtr h) {
+        uint pid; Gui g = new Gui(); g.Size = Marshal.SizeOf(typeof(Gui));
+        return GetGUIThreadInfo(GetWindowThreadProcessId(h, out pid), ref g) && g.Focus != IntPtr.Zero ? GetDlgCtrlID(g.Focus) : 0;
+    }
+    // "number role name" of every control that is not a plain text, as a screen reader gets it.
+    public static string[] Names(IntPtr h) {
+        List<string> all = new List<string>();
+        for (IntPtr c = GetWindow(h, 5); c != IntPtr.Zero; c = GetWindow(c, 2)) {
+            StringBuilder s = new StringBuilder(64); GetClassNameW(c, s, 64);
+            if (s.ToString() == "Static" || !IsWindowVisible(c)) continue;
+            Guid id = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); object found;
+            if (AccessibleObjectFromWindow(c, 0xFFFFFFFC, ref id, out found) != 0) { all.Add(GetDlgCtrlID(c) + " 0 "); continue; }
+            Accessibility.IAccessible a = (Accessibility.IAccessible)found;
+            all.Add(GetDlgCtrlID(c) + " " + a.get_accRole(0) + " " + a.get_accName(0));
+        }
+        return all.ToArray();
+    }
+    // Different colors inside a control on a picture of its window. A control that is not drawn has one.
+    public static int Colors(IntPtr h, IntPtr control, string file) {
+        Box w, c; GetWindowRect(h, out w); GetWindowRect(control, out c);
+        HashSet<int> seen = new HashSet<int>();
+        using (Bitmap b = new Bitmap(file))
+            for (int y = c.T - w.T; y < c.B - w.T; y += 2) for (int x = c.L - w.L; x < c.R - w.L; x += 2)
+                if (x >= 0 && y >= 0 && x < b.Width && y < b.Height) seen.Add(b.GetPixel(x, y).ToArgb());
+        return seen.Count;
+    }
     public static int[] Size(IntPtr h) { Box b; GetWindowRect(h, out b); return new int[] { b.R - b.L, b.B - b.T }; }
     public static void Picture(IntPtr h, string file) {
         int[] s = Size(h);
@@ -51,7 +88,10 @@ public static class Ui {
 '@
 if ($Runner) { Add-Type -Path (Join-Path $PSScriptRoot 'Desk.cs') -ReferencedAssemblies System.Drawing, System.Windows.Forms; [void][Desk]::SetMode(1920, 1080); Start-Sleep -Seconds 1 }
 [void][Ui]::SetThreadDpiAwarenessContext([IntPtr](-4))
-$A = [Windows.Automation.AutomationElement]; $T = [Windows.Automation.ControlType]
+# The numbers of the controls come from the program itself.
+$id = @{}; $next = 0
+$list = [regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot '../core/form.hpp')), 'enum : int \{([^}]*)\}').Groups[1].Value
+foreach ($part in $list -split ',') { $n, $v = $part.Trim() -split '\s*=\s*'; if ($v) { $next = [int]$v }; $id[$n] = $next; $next++ }
 $folder = Join-Path $Out 'profile'; [void](New-Item -ItemType Directory -Force -Path $folder)
 $file = Join-Path $folder 'settings.json'
 $textKey = 'HKCU:\Software\Microsoft\Accessibility'; $themeKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
@@ -89,18 +129,31 @@ function Get-Window {
     Start-Sleep -Milliseconds 250
     return $script:window
 }
-function Click([IntPtr]$w, [int]$id) {
-    $c = [Ui]::GetDlgItem($w, $id)
-    if ($c -eq [IntPtr]::Zero) { throw "no control $id" }
-    [void][Ui]::PostMessageW($c, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Milliseconds 250
+function Find-Control([IntPtr]$w, [int]$number) {
+    if (-not (Wait-For { ($script:found = [Ui]::GetDlgItem($w, $number)) -ne [IntPtr]::Zero } 3000)) { throw "no control $number" }
+    return $script:found
 }
-# Everything the keyboard reaches must have a name.
+function Click([IntPtr]$w, [int]$number) {
+    [void][Ui]::PostMessageW((Find-Control $w $number), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Milliseconds 250
+}
+function Expect([int]$status, [int]$want) {
+    $script:last = $null
+    if (-not (Wait-For { ($script:last = Ask $status) -eq $want } 5000)) { throw "status ${status}: $($script:last), not $want" }
+}
+function Save-Picture([IntPtr]$w, [string]$name, [int[]]$drawn) {
+    $path = Join-Path $Out "$name.png"; [Ui]::Picture($w, $path)
+    foreach ($number in $drawn) {
+        $colors = [Ui]::Colors($w, (Find-Control $w $number), $path)
+        if ($colors -lt 8) { throw "control $number is not drawn, $colors colors, $name.png" }
+    }
+}
+function Read-File { Start-Sleep -Milliseconds 900; [IO.File]::ReadAllText($file) | ConvertFrom-Json }
+# Everything a person can use must have a name.
 function Get-Names([IntPtr]$w) {
-    $focus = [Windows.Automation.PropertyCondition]::new($A::IsKeyboardFocusableProperty, $true)
-    $all = @($A::FromHandle($w).FindAll('Descendants', $focus) | Where-Object { $_.Current.ControlType -notin $T::Window, $T::ListItem, $T::ScrollBar, $T::Thumb })
-    $bad = @($all | Where-Object { -not $_.Current.Name.Trim() } | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) $($_.Current.AutomationId)" })
+    $all = @([Ui]::Names($w)); $bad = @($all | Where-Object { $_ -notmatch '^\d+ \d+ \S' })
+    if (-not $all.Count) { throw 'no controls' }
     if ($bad.Count) { throw "without a name: $($bad -join ', ')" }
-    return @($all | ForEach-Object { $_.Current.Name })
+    return $all
 }
 
 $oldText = (Get-ItemProperty $textKey -ErrorAction SilentlyContinue).TextScaleFactor
@@ -113,12 +166,14 @@ try {
         Set-ItemProperty $themeKey AppsUseLightTheme $look.l -Type DWord
         foreach ($lang in @(@{n='ru'; v=1}, @{n='en'; v=2})) {
             Step "Settings window, $($look.n), $($lang.n)" {
-                Start-Glow $lang.v $true @('--settings') ',"displays":2'
+                Start-Glow $lang.v $true @('--settings')
                 $w = Get-Window; $names = 0
                 foreach ($page in 0, 1, 2) {
-                    if ($page) { Click $w (100 + $page) }
-                    [Ui]::Picture($w, (Join-Path $Out "settings-$($lang.n)-$($look.n)-$($page + 1).png"))
-                    $names += (Get-Names $w).Count
+                    if ($page) { Click $w ($id.Tab + $page) }
+                    $drawn = @(@($id.Tab, ($id.Model + 2), ($id.Mode + 3), $id.CalmHour), @($id.Tab, $id.FullScreen, $id.Autostart), @($id.Tab))[$page]
+                    [void](Find-Control $w $drawn[-1]); Start-Sleep -Milliseconds 150
+                    Save-Picture $w "settings-$($lang.n)-$($look.n)-$($page + 1)" $drawn
+                    $names += @(Get-Names $w).Count
                 }
                 $s = [Ui]::Size($w); "$($s[0]) x $($s[1]), $names named controls on three pages"
             }
@@ -127,9 +182,9 @@ try {
                 Step "First start, $($look.n), $($lang.n)" {
                     Start-Glow $lang.v $false @()
                     $w = Get-Window
-                    [Ui]::Picture($w, (Join-Path $Out "welcome-$($lang.n)-$($look.n).png"))
-                    $n = (Get-Names $w).Count
-                    Click $w 201; if ((Ask 5) -ne 1) { throw "model $(Ask 5), not 1" }
+                    Save-Picture $w "welcome-$($lang.n)-$($look.n)" ($id.Model + 2), $id.Autostart
+                    $n = @(Get-Names $w).Count
+                    Click $w ($id.Model + 1); Expect 5 1
                     [Ui]::Key(13)
                     if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'Enter does not press Done' }
                     "$n named controls, a click changes the model, Enter closes"
@@ -143,57 +198,69 @@ try {
 
     Start-Glow 2 $true @('--settings')
     $w = Get-Window
+    Step 'Names and roles for a screen reader' {
+        $said = @(foreach ($page in 0, 1, 2) { Click $w ($id.Tab + $page); Get-Names $w })
+        [IO.File]::WriteAllLines((Join-Path $Out 'names.txt'), [string[]]$said)
+        Click $w $id.Tab; "$($said.Count) controls, the list is in names.txt"
+    }
     Step 'Every model and mode by a click' {
-        foreach ($i in 0..5) { Click $w (200 + $i); if ((Ask 5) -ne $i) { throw "model $(Ask 5), not $i" } }
-        foreach ($i in 0, 1, 2, 3, 4, 5, 6, 8) { Click $w (300 + $i); if ((Ask 6) -ne $i) { throw "mode $(Ask 6), not $i" } }
+        foreach ($i in 0..5) { Click $w ($id.Model + $i); Expect 5 $i }
+        foreach ($i in 0, 1, 2, 3, 4, 5, 6, 8) { Click $w ($id.Mode + $i); Expect 6 $i }
         '6 models, 8 modes'
     }
+    Step 'Under the pointer: shown at once, not chosen, back when it leaves' {
+        Click $w ($id.Mode + 3); Expect 6 3
+        [Ui]::Point((Find-Control $w ($id.Mode + 4))); Expect 10 4
+        if ((Ask 6) -ne 3) { throw "chosen $(Ask 6)" }
+        [Ui]::Point((Find-Control $w $id.Size)); Expect 10 3
+        [Ui]::Point((Find-Control $w ($id.Mode + 5))); Expect 10 5
+        $front = [Ui]::GetForegroundWindow() -eq $w
+        "the pointer shows, leaving brings back; window in front: $front"
+    }
     Step 'Keyboard: arrows choose, Tab walks around and comes back' {
-        Click $w 200; [void](Wait-For { [Ui]::GetForegroundWindow() -eq $w } 1000)
-        $A::FromHandle([Ui]::GetDlgItem($w, 200)).SetFocus()
-        [Ui]::Key(39); if (-not (Wait-For { (Ask 5) -eq 1 })) { throw "right arrow: model $(Ask 5)" }
+        Click $w $id.Model; Expect 5 0
+        if ([Ui]::GetForegroundWindow() -ne $w) { throw 'the window is not in front' }
+        if (-not (Wait-For { [Ui]::Focused($w) -eq $id.Model })) { throw "focus on $([Ui]::Focused($w))" }
+        [Ui]::Key(39); Expect 5 1
         $seen = @()
         for ($i = 0; $i -lt 40; $i++) {
-            [Ui]::Key(9); Start-Sleep -Milliseconds 60
-            $id = $A::FocusedElement.Current.AutomationId
-            if ($seen -contains $id) { break }
-            $seen += $id
+            [Ui]::Key(9); Start-Sleep -Milliseconds 80
+            $at = [Ui]::Focused($w)
+            if ($seen -contains $at) { break }
+            $seen += $at
         }
+        Save-Picture $w 'focus'
         if ($seen.Count -lt 11 -or $i -ge 40) { throw "Tab stops: $($seen -join ' ')" }
-        [Ui]::Picture($w, (Join-Path $Out 'focus.png'))
         "$($seen.Count) stops: $($seen -join ' ')"
     }
     Step 'Every value goes to the file' {
-        $read = { Start-Sleep -Milliseconds 900; [IO.File]::ReadAllText($file) | ConvertFrom-Json }
-        $pick = { param($id, $line) $c = [Ui]::GetDlgItem($w, $id); if ($c -eq [IntPtr]::Zero) { throw "no list $id" }
-                  [void](Send $c 0x14E $line); [void][Ui]::PostMessageW($w, 0x111, [IntPtr](0x10000 + $id), $c); Start-Sleep -Milliseconds 150 }  # CB_SETCURSEL, CBN_SELCHANGE
-        Click $w 100
-        [void](Send ([Ui]::GetDlgItem($w, 401)) 0x405 1 64)   # TBM_SETPOS
-        [void][Ui]::PostMessageW($w, 0x114, [IntPtr]4, [Ui]::GetDlgItem($w, 401))
-        & $pick 400 2; & $pick 402 0; & $pick 403 1; & $pick 405 2; & $pick 406 3
-        Click $w 101
-        & $pick 404 2; Click $w 500          # chosen displays, the first one off
-        foreach ($id in 407, 408, 409, 410) { Click $w $id }
-        [Ui]::Picture($w, (Join-Path $Out 'behavior-changed.png'))
-        $f = & $read
-        $want = [ordered]@{ brightness=0.64; thickness=2; speed=0; backdrop=2; sign=3; displays=2; hideInFullScreen=$false; hideOnCalls=$false; calmWhileTyping=$false; dimAtCursor=$true }
+        $pick = { param($number, $line) $c = Find-Control $w $number
+                  [void](Send $c 0x14E $line); [void][Ui]::PostMessageW($w, 0x111, [IntPtr](0x10000 + $number), $c); Start-Sleep -Milliseconds 150 }  # CB_SETCURSEL, CBN_SELCHANGE
+        Click $w $id.Tab
+        $slider = Find-Control $w $id.Brightness
+        [void](Send $slider 0x405 1 64); [void][Ui]::PostMessageW($w, 0x114, [IntPtr]4, $slider)   # TBM_SETPOS
+        & $pick $id.Size 2; & $pick $id.Speed 0; & $pick $id.Edges 2; & $pick $id.Backdrop 2; & $pick $id.Sign 3
+        Save-Picture $w 'garland-changed'
+        Click $w ($id.Tab + 1)
+        foreach ($n in 'FullScreen', 'Calls', 'CalmTyping', 'DimAtCursor') { Click $w $id[$n] }
+        Save-Picture $w 'behavior-changed'
+        $f = Read-File
+        $want = [ordered]@{ brightness=0.64; thickness=2; speed=0; backdrop=2; sign=3; hideInFullScreen=$false; hideOnCalls=$false; calmWhileTyping=$false; dimAtCursor=$true }
         $bad = @($want.Keys | Where-Object { $f.$_ -ne $want[$_] } | ForEach-Object { "$_ is $($f.$_), not $($want[$_])" })
-        if (-not "$($f.displaysOff)") { $bad += 'displaysOff is empty' }
+        if ($f.edges -band 1) { $bad += "edges is $($f.edges), the top is still there" }
         if ($bad) { throw ($bad -join '; ') }
-        Click $w 500; & $pick 404 0
         "$($want.Count + 1) values"
     }
     Step 'Calmer for an hour, once more: off' {
-        Click $w 100; Click $w 415
-        Start-Sleep -Milliseconds 900; $on = ([IO.File]::ReadAllText($file) | ConvertFrom-Json).calmUntil
-        [Ui]::Picture($w, (Join-Path $Out 'calm-on.png'))
-        Click $w 415; Start-Sleep -Milliseconds 900; $off = ([IO.File]::ReadAllText($file) | ConvertFrom-Json).calmUntil
+        Click $w $id.Tab; Click $w $id.CalmHour; $on = (Read-File).calmUntil
+        Save-Picture $w 'calm-on'
+        Click $w $id.CalmHour; $off = (Read-File).calmUntil
         if (-not $on -or $off) { throw "calmUntil $on, then $off" }
         'on and off'
     }
     Step 'Hide and show from the window' {
-        Click $w 110; if (-not (Wait-For { (Ask 0) -eq 3 } 5000)) { throw "state $(Ask 0) after hiding" }
-        Click $w 110; if (-not (Wait-For { (Ask 0) -ne 3 } 5000)) { throw 'still hidden' }
+        Click $w $id.Toggle; if (-not (Wait-For { (Ask 0) -eq 3 } 5000)) { throw "state $(Ask 0) after hiding" }
+        Click $w $id.Toggle; if (-not (Wait-For { (Ask 0) -ne 3 } 5000)) { throw 'still hidden' }
         'both ways'
     }
     Step 'Esc closes the window, the garland stays' {
@@ -203,7 +270,7 @@ try {
         'closed'
     }
     Step 'Opened 20 times: no leaks' {
-        $open = { [void](Send $script:main 0x8002 6); $h = Get-Window; foreach ($p in 101, 102, 100) { Click $h $p }; [void][Ui]::PostMessageW($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+        $open = { [void](Send $script:main 0x8002 6); $h = Get-Window; foreach ($p in 1, 2, 0) { Click $h ($id.Tab + $p) }; [void][Ui]::PostMessageW($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
                   if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'not closed' } }
         foreach ($i in 1..3) { & $open }
         $gdi = [Ui]::GetGuiResources($script:glow.Handle, 0); $user = [Ui]::GetGuiResources($script:glow.Handle, 1)
@@ -215,9 +282,9 @@ try {
     Step 'Battery hint at 19%' {
         [void](Send $script:main 0x801E 19)   # msg::TestPower
         $h = Get-Window
-        [Ui]::Picture($h, (Join-Path $Out 'battery-en.png'))
+        Save-Picture $h 'battery-en'
         if ([Ui]::GetForegroundWindow() -eq $h) { throw 'took the focus' }
-        Click $h 423
+        Click $h $id.CalmNo
         if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'not closed' }
         'shown without the focus, closed by a button'
     }

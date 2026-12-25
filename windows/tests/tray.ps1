@@ -1,4 +1,4 @@
-# Значок и меню у часов настоящими нажатиями мыши: Steady, Twinkle, Hide, Show, Esc, Exit Glowrim.
+# Значок и меню у часов настоящими нажатиями мыши: состав, Esc, спрятать, показать, настройки, выход.
 # Нужны Windows, рабочий стол с Проводником и PowerShell 7. Мышь двигается по всему экрану.
 # pwsh windows/tests/tray.ps1 -Exe <Glowrim.exe> -Out <папка для снимков и таблицы>
 param([string]$Exe, [string]$Out)
@@ -30,8 +30,8 @@ public static class Tray {
     [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
     public static void Dpi() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
-    public static IntPtr Owner() { return FindWindowW("Glowrim.Tray.Stage1", null); }
-    // 1 ровно, 2 мерцание, 3 скрыто, -1 нет ответа
+    public static IntPtr Owner() { return FindWindowW("Glowrim.Main", null); }
+    // 1 ровно, 2 живой свет, 3 скрыто, -1 нет ответа
     public static int State() {
         IntPtr r; Dpi();
         return SendMessageTimeoutW(Owner(), 0x8003, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r) == IntPtr.Zero ? -1 : (int)r;
@@ -51,7 +51,8 @@ public static class Tray {
         }, IntPtr.Zero);
         return found;
     }
-    public static bool BranchVisible(int pid) { return Window(pid, "Static") != IntPtr.Zero; }
+    public static bool BranchVisible(int pid) { return Window(pid, "Glowrim.Overlay") != IntPtr.Zero; }
+    public static bool SettingsOpen(int pid) { return Window(pid, "Glowrim.Window") != IntPtr.Zero; }
     public static bool MenuOpen(int pid) { return Window(pid, "#32768") != IntPtr.Zero; }
     public static Item[] Menu(int pid) {
         Dpi();
@@ -59,9 +60,9 @@ public static class Tray {
         if (h == IntPtr.Zero || SendMessageTimeoutW(h, 0x1E1, IntPtr.Zero, IntPtr.Zero, 2, 2000, out m) == IntPtr.Zero) return new Item[0];
         List<Item> list = new List<Item>();
         for (uint i = 0; i < GetMenuItemCount(m); i++) {
-            StringBuilder s = new StringBuilder(64); GetMenuStringW(m, i, s, 64, 0x400);
+            StringBuilder s = new StringBuilder(200); GetMenuStringW(m, i, s, 200, 0x400);
             uint f = GetMenuState(m, i, 0x400); Box b; GetMenuItemRect(IntPtr.Zero, m, i, out b);
-            list.Add(new Item { Text = s.ToString(), Checked = (f & 8) != 0, Line = (f & 0x800) != 0, X = (b.L + b.R) / 2, Y = (b.T + b.B) / 2 });
+            list.Add(new Item { Text = s.ToString().Split('\t')[0], Checked = (f & 8) != 0, Line = (f & 0x800) != 0, X = (b.L + b.R) / 2, Y = (b.T + b.B) / 2 });
         }
         return list.ToArray();
     }
@@ -139,11 +140,13 @@ function Step([string]$name, [scriptblock]$body) {
     Write-Host "[$status] $name. $text"
 }
 
-$glow = Start-Process -FilePath $Exe -ArgumentList '--steady' -PassThru
+$folder = Join-Path $Out 'profile'; [void](New-Item -ItemType Directory -Force -Path $folder)
+[IO.File]::WriteAllText((Join-Path $folder 'settings.json'), '{"app":"Glowrim","format":1,"model":2,"mode":3,"language":2,"welcomed":true,"dimAtCursor":false}')
+$glow = Start-Process -FilePath $Exe -ArgumentList '--profile', "`"$folder`"", '--background' -PassThru
 [void]$glow.Handle # без этого код выхода потеряется
 try {
     Step 'Значок у часов' {
-        if (-not (Wait-For { [Tray]::State() -eq 1 } 15000)) { throw 'Glowrim не запустился' }
+        if (-not (Wait-For { [Tray]::State() -eq 2 } 15000)) { throw 'Glowrim не запустился' }
         # Проводник показывает новый значок не сразу.
         if (-not (Wait-For { [Tray]::IconRect()[0] -eq 0 } 15000)) { throw ('Windows не знает значка, код 0x{0:X8}' -f [Tray]::IconRect()[0]) }
         'Windows зарегистрировала значок'
@@ -153,20 +156,26 @@ try {
         $m = Open-Menu $true
         Save-Screen 'tray-menu'
         $text = @($m | ForEach-Object { if ($_.Line) { '-' } else { $_.Text + $(if ($_.Checked) { '*' }) } }) -join ', '
-        if ($text -ne 'Steady*, Twinkle, Hide, -, Exit Glowrim') { throw "пункты: $text" }
+        $lost = @('Hide lights', 'Hide for 1 hour', 'Hide until morning', 'Pattern', 'Settings', 'Check for updates', 'Exit' | Where-Object { $text -notmatch $_ })
+        if ($lost.Count) { throw "нет пунктов $($lost -join ', '). Есть: $text" }
         "$how, пункты: $text"
     }
     Step 'Esc закрывает меню без изменений' {
         [Tray]::Esc()
         if (-not (Wait-For { -not [Tray]::MenuOpen($glow.Id) })) { throw 'меню осталось' }
-        Assert-State 1 $true; 'режим прежний'
+        Assert-State 2 $true; 'гирлянда на месте'
     }
-    Step 'Twinkle' { Select-Item 'Twinkle'; Assert-State 2 $true; 'мерцание включилось' }
-    Step 'Steady' { Select-Item 'Steady' $true; Assert-State 1 $true; 'свет ровный' }
-    Step 'Hide' { Select-Item 'Hide'; Assert-State 3 $false; 'ветка исчезла' }
-    Step 'Show' { Select-Item 'Show' $true; Assert-State 1 $true; 'ветка вернулась' }
-    Step 'Exit Glowrim' {
-        Select-Item 'Exit Glowrim'
+    Step 'Спрятать' { Select-Item 'Hide lights'; Assert-State 3 $false; 'гирлянда исчезла' }
+    Step 'Показать' { Select-Item 'Show lights' $true; Assert-State 2 $true; 'гирлянда вернулась' }
+    Step 'Настройки' {
+        Select-Item 'Settings…'
+        if (-not (Wait-For { [Tray]::SettingsOpen($glow.Id) })) { throw 'окно не открылось' }
+        [Tray]::Esc()
+        if (-not (Wait-For { -not [Tray]::SettingsOpen($glow.Id) })) { throw 'Esc не закрыл окно' }
+        'окно открылось, Esc его закрыл'
+    }
+    Step 'Выход' {
+        Select-Item 'Exit'
         if (-not $glow.WaitForExit(5000)) { throw 'процесс не закрылся за 5 секунд' }
         if ($glow.ExitCode -ne 0) { throw "код $($glow.ExitCode)" }
         if (@(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' }).Count) { throw 'значок остался' }

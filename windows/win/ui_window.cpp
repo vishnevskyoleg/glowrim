@@ -335,7 +335,8 @@ void UiWindow::retheme() {
 LRESULT UiWindow::draw(const NMCUSTOMDRAW& d) {
     const Item* i = item(d.hdr.hwndFrom);
     if (!i || !painted(i->kind)) return CDRF_DODEFAULT;
-    if (d.dwDrawStage != CDDS_PREPAINT) return CDRF_SKIPDEFAULT;
+    // A button asks before it erases and stops there if it hears "skip", so this is the moment to draw.
+    if (d.dwDrawStage != CDDS_PREERASE && d.dwDrawStage != CDDS_PREPAINT) return CDRF_SKIPDEFAULT;
     RECT box{};
     GetClientRect(d.hdr.hwndFrom,&box);
     const int w = box.right, h = box.bottom;
@@ -456,12 +457,9 @@ void UiWindow::click(int number, HWND from) {
     const int value = i->kind == Kind::Check ? int(SendMessageW(from,BM_GETCHECK,0,0) == BST_CHECKED)
                     : i->kind == Kind::Combo ? int(SendMessageW(from,CB_GETCURSEL,0,0))
                     : i->kind == Kind::Slider ? int(SendMessageW(from,TBM_GETPOS,0,0)) : 1;
-    if (number >= id::Display && number < id::Label) actions_.switchDisplay(number-id::Display,value != 0);
-    else {
-        hover(0,false);
-        Settings s = host_.settings();
-        if (applyItem(s,number,value)) actions_.changeSettings(s);
-    }
+    hover(0,false);
+    Settings s = host_.settings();
+    if (applyItem(s,number,value)) actions_.changeSettings(s);
     refresh(); // the control shows what was really set
 }
 
@@ -533,7 +531,7 @@ LRESULT UiWindow::handle(UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER:
         KillTimer(window_,w);
         if (w == hintTimer) PostMessageW(window_,WM_CLOSE,0,0);
-        else if (w == hoverTimer && hover_ && GetForegroundWindow() == window_) {
+        else if (w == hoverTimer && hover_) {
             trying_ = true;
             actions_.tryOut(hover_);
         }

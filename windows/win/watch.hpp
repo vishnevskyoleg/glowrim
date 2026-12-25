@@ -13,7 +13,7 @@ public:
     ~VisibilityWatch() override;
     bool message(UINT, WPARAM, LPARAM, LRESULT&) override;
     void updated() override; // sets the timers for Decision::wakeAt and Decision::recheck
-    SystemState read(std::span<const Rect> screens) const;
+    SystemState read(std::span<const Rect> screens, std::span<const Rect> work = {}) const;
 private:
     struct State;
     Host& host_;

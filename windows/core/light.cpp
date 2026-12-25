@@ -1,7 +1,7 @@
-// Port of Sources/Warmwire/Blink.swift. Differences from the Mac app are marked in comments:
-// the festive block fits the perimeter, and its fast speed keeps to three flashes a second.
+// Port of Blink.swift and LightDriver.swift from the Mac app. tests/light/mac.sh compares the two.
 #include "core/light.hpp"
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace glow {
@@ -9,48 +9,37 @@ namespace {
 struct Curve {
     double period = 1;
     std::vector<float> values;  // evenly spaced, the last one repeats the first
-    double at(double t) const {
-        const int last = static_cast<int>(values.size()) - 1;
-        double x = std::fmod(t, period) / period * last;
-        if (x < 0) x += last;
-        const int i = std::min(last, static_cast<int>(x)), next = std::min(last, i + 1);
-        const double f = x - i;
-        return std::max(0., values[static_cast<std::size_t>(i)] * (1 - f) + values[static_cast<std::size_t>(next)] * f);
+    // Brightness at a moment given in periods. The whole part does not matter, negative numbers work too.
+    float at(double cycles) const {
+        const double x = (cycles - std::floor(cycles)) * static_cast<double>(values.size() - 1);
+        const std::size_t i = std::min(values.size() - 1, static_cast<std::size_t>(x)), next = std::min(values.size() - 1, i + 1);
+        const auto f = static_cast<float>(x - static_cast<double>(i));
+        return values[i] * (1 - f) + values[next] * f;
     }
 };
-struct Assignment { int curve; double phase; };  // phase 0..1
+struct Assignment { int curve; double phase; };
 
 constexpr double pi = 3.14159265358979323846;
-constexpr double festiveBlock = 600;
-constexpr int festiveSlots = 8;
+constexpr int festiveSlots = 16;  // positions along one wave of the running block
 
-double unitPhase(double x) {
-    x = std::fmod(x, 1);
-    return x < 0 ? x + 1 : x;
-}
+double wrap(double x, double m) { return x - m * std::floor(x / m); }
+// Place on the perimeter 0..1. Corner lamps may sit before zero.
+double along(double s, double perimeter) { return wrap(s / perimeter, 1); }
 double smooth(double v) { return v * v * (3 - 2 * v); }
-
-// Chase: 3-4 comets. Wave: 950 per wave. A whole number of them fits the perimeter, so the
-// last bulb and the first one meet without a jump.
-double chaseLength(double p) { return p / std::min(4., std::max(3., std::round(p / 1500))); }
-double waveLength(double p) { return p / std::max(2., std::round(p / 950)); }
-// The Mac app keeps exactly 600 here and the block jumps where the perimeter closes.
-// On 16:9 screens of 1080 and 2160 lines the length is 600 as well.
-double festiveLength(double p) { return p / std::max(1., std::round(p / festiveBlock)); }
 
 // Filament inertia: the brightness follows the target, faster up than down.
 template <class Target>
-Curve filament(double period, double attack, double decay, double rate, Target target) {
-    constexpr double dt = 1. / 240;
-    const int n = std::max(2, static_cast<int>(period / dt));
+Curve filament(double period, double attack, double decay, double rate, Target target, double power = .8) {
+    // The points divide the period evenly, so the loop closes without a jump.
     const int every = std::max(1, static_cast<int>(240 / rate));
-    const double up = 1 - std::exp(-dt / attack), down = 1 - std::exp(-dt / decay);
-    // Five seconds of run-up close the loop: at least 20 time constants.
+    const int points = std::max(2, static_cast<int>(std::round(period * 240 / every))), n = points * every;
+    const double dt = period / n, up = 1 - std::exp(-dt / attack), down = 1 - std::exp(-dt / decay);
+    // Five seconds of run-up instead of a whole period: at least 20 time constants.
     const int lead = std::min(n, 5 * 240);
     double level = target((n - lead) * dt);
     Curve c;
     c.period = period;
-    c.values.reserve(static_cast<std::size_t>(n / every + 2));
+    c.values.reserve(static_cast<std::size_t>(points) + 1);
     const auto step = [&](int i) {
         const double t = target(i * dt);
         level += (t - level) * (t > level ? up : down);
@@ -58,7 +47,7 @@ Curve filament(double period, double attack, double decay, double rate, Target t
     for (int i = n - lead; i < n; ++i) step(i);
     for (int i = 0; i < n; ++i) {
         step(i);
-        if (i % every == 0) c.values.push_back(static_cast<float>(level));
+        if (i % every == 0) c.values.push_back(static_cast<float>(power == 1 ? level : std::pow(std::max(0., level), power)));
     }
     c.values.push_back(c.values.front());
     return c;
@@ -84,8 +73,10 @@ void breathe(std::vector<Curve>& out, double sp) {
     }));
 }
 
-void chase(std::vector<Curve>& out, double sp, double perimeter) {
-    const double length = chaseLength(perimeter), period = length / (160 / sp), head = 350 / length;
+// Comets, one for about 1500 of the perimeter. The period is the same on every display.
+void chase(std::vector<Curve>& out, double sp) {
+    constexpr double head = 350. / 1500;
+    const double period = 1500. / 160 * sp;
     out.push_back(filament(period, .05, .18, 24, [=](double t) {
         const double x = t / period / head;
         return x < 1 ? 1 - .5 * x : .42;
@@ -127,7 +118,7 @@ void sparks(std::vector<Curve>& out, double sp) {
         SplitMix r{static_cast<std::uint64_t>(5000 + i * 104729)};
         const double at = r.next() * (period - 2);
         out.push_back(filament(period, .03, .12, 20, [=](double x) {
-            return x >= at && x < at + .3 ? 1. : .55 + .03 * std::sin(2 * pi * x / 7.3);
+            return x >= at && x < at + .3 ? 1. : .55 + .03 * std::sin(4 * pi * x / period);
         }));
     }
 }
@@ -144,8 +135,9 @@ void candle(std::vector<Curve>& out, double sp) {
                 const double d = std::fmod(draft + k * period / 3, period);
                 if (x >= d && x < d + .6) return .40;
             }
-            return .70 + .22 * std::sin(2 * pi * x / (2.3 * sp) + a) + .08 * std::sin(2 * pi * x / (.83 * sp) + b)
-                 + .03 * std::sin(2 * pi * x / (.41 * sp) + c);
+            // 10, 28 and 56 waves in the loop.
+            return std::min(1., .70 + .22 * std::sin(2 * pi * x / (2.3 * sp) + a) + .08 * std::sin(2 * pi * 28 * x / period + b)
+                                    + .03 * std::sin(2 * pi * 56 * x / period + c));
         }));
     }
 }
@@ -155,40 +147,36 @@ void festive(std::vector<Curve>& out, double sp) {
     struct Program { double length; int kind; };
     constexpr Program programs[] = {{16, 0}, {14, 1}, {18, 2}, {13, 3}, {17, 4}, {15, 5}};
     constexpr int count = 6;
-    constexpr double total = 93, lo = .08, v = 160;
-    for (int ch = 0; ch < 4; ++ch) for (int slot = 0; slot < festiveSlots; ++slot) for (int variant = 0; variant < 2; ++variant) {
-        const double pos = (slot + .5) * festiveBlock / festiveSlots;
-        SplitMix r{static_cast<std::uint64_t>(777 + ch * 31 + slot * 131 + variant * 1009)};
+    constexpr double total = 93, lo = .08, wave = 3.75;
+    for (int ch = 0; ch < 4; ++ch) for (int slot = 0; slot < festiveSlots; ++slot) {
+        const double pos = (slot + .5) / festiveSlots;
+        SplitMix r{static_cast<std::uint64_t>(777 + ch * 31 + slot * 131)};
         std::vector<double> flashes;
-        for (double t = r.next() * .8; t < 20; t += .7 + r.next() * 1.4) {
-            // At the fast speed a spark next to the common burst or to the next program would be the
-            // fourth flash in a second (WCAG 2.3.1 allows three). The Mac app shows it, here it is left out.
-            const double burst = std::abs(std::remainder(t - .125, 2));
-            if (sp < 1 && (burst < .55 || t > 15 - 1.2)) continue;
-            flashes.push_back(t);
-        }
+        // One spark between the common bursts and never closer than half a second to them:
+        // more would be the fourth flash in a second at the fast speed.
+        for (int i = 0; i < 10; ++i) flashes.push_back(2 * i + .5 + r.next());
         const auto value = [&](int kind, double t) {
             switch (kind) {
             case 0: {  // odd and even channels with a dark pause
-                const double c = std::fmod(t, 1.333);
+                const double c = wrap(t, 1.333);
                 if (c < .36) return ch % 2 == 0 ? 1. : lo;
                 if (c < .667) return lo;
                 return c < 1.027 && ch % 2 == 1 ? 1. : lo;
             }
             case 1:    // a bright block runs around, channels step inside
-                if (unitPhase((t * v - pos) / festiveBlock) < .33) return 1.;
-                return ch == static_cast<int>(t / .25) % 4 ? .4 : lo;
+                if (wrap(t / wave - pos, 1) < .33) return 1.;
+                return ch == static_cast<int>(wrap(t, 1) / .25) ? .4 : lo;
             case 2:    // slow flow
                 return lo + (1 - lo) * (.5 + .5 * std::cos(2 * pi * t / 2.5 + (ch % 2 == 0 ? 0 : pi / 2)));
             case 3:    // all together
                 return .15 + .85 * (.5 + .5 * std::cos(2 * pi * t / 1.6));
             case 4: {  // two channels at a time, a common pause every second
-                if (std::fmod(t, 1) > .75) return lo;
-                const int k = static_cast<int>(t / .25) % 4;
+                if (wrap(t, 1) > .75) return lo;
+                const int k = static_cast<int>(wrap(t, 1) / .25);
                 return ch == k || ch == (k + 1) % 4 ? 1. : lo;
             }
             default:   // sparks with a common burst every two seconds
-                if (std::fmod(t, 2) < .25) return 1.;
+                if (wrap(t, 2) < .25) return 1.;
                 for (double f : flashes) if (t >= f && t < f + .16) return 1.;
                 return .2;
             }
@@ -202,95 +190,119 @@ void festive(std::vector<Curve>& out, double sp) {
                     constexpr double blend = .45;
                     const double t = x - begin, a = value(kind, t);
                     if (t <= length - blend) return a;
-                    // The programs flow into each other and never fall into the dark.
+                    // The programs flow into each other and never fall into the dark. The next one
+                    // comes in from a negative time and goes on without a jump.
                     const double k = (t - (length - blend)) / blend;
-                    const double b = value(programs[(n + 1) % count].kind, t - length + blend);
+                    const double b = value(programs[(n + 1) % count].kind, t - length);
                     return std::max(a * (1 - k) + b * k, .5 * std::sin(pi * k));
                 }
                 begin += length;
             }
             return 1.;
-        }));
+        }, 1));
     }
 }
-std::shared_ptr<const std::vector<Curve>> bakeCurves(Mode mode, Speed speed, double perimeter) {
+using Curves = std::shared_ptr<const std::vector<Curve>>;
+
+Curves curvesFor(const LightStyle& style) {
+    // The last set is shared: a second display and a rebuilt garland calculate nothing.
+    static Curves last;
+    static LightStyle made;
+    if (last && made.mode == style.mode && made.speed == style.speed && made.reduceMotion == style.reduceMotion) return last;
     auto out = std::make_shared<std::vector<Curve>>();
-    const double sp = factor(speed), p = std::max(perimeter, 1.);
-    switch (mode) {
+    const double sp = factor(style.speed);
+    if (style.reduceMotion) out->push_back({1, {.976f, .976f}});
+    else switch (style.mode) {
     case Mode::Steady: steady(*out); break;
     case Mode::Breathe: breathe(*out, sp); break;
-    case Mode::Chase: chase(*out, sp, p); break;
+    case Mode::Chase: chase(*out, sp); break;
     case Mode::Twinkle: twinkle(*out, sp); break;
     case Mode::Wave: wave(*out, sp); break;
     case Mode::Sparks: sparks(*out, sp); break;
     case Mode::Candle: candle(*out, sp); break;
     case Mode::Festive: festive(*out, sp); break;
     }
-    return out;
+    made = style;
+    return last = out;
 }
 
-Assignment assign(Mode mode, double perimeter, const Lamp& u) {
-    const double p = std::max(perimeter, 1.);
+Assignment assign(Mode mode, double p, const Lamp& u) {
     SplitMix r{static_cast<std::uint64_t>(u.j * 1e12)};
-    // Wraps like the Mac code, then takes the absolute value.
-    const auto product = static_cast<std::int64_t>(static_cast<std::uint64_t>(u.family) * 2654435761u);
-    const auto magnitude = [](std::int64_t x) { return x < 0 ? 0 - static_cast<std::uint64_t>(x) : static_cast<std::uint64_t>(x); };
-    const int family = static_cast<int>(magnitude(product) % 24);
-    int curve = 0;
-    double phase = 0;
+    const auto id = static_cast<std::uint64_t>(std::abs(static_cast<std::int64_t>(u.family)));
+    const int family = static_cast<int>(id * 2654435761u % 24);
+    const double place = along(u.s, p);
+    // Chase, wave and festive fit a whole number of waves, so the last lamp and the first one meet without a jump.
     switch (mode) {
-    case Mode::Steady: curve = static_cast<int>(u.j * 6) % 6; phase = r.next(); break;
-    case Mode::Breathe: phase = .15 * u.s / p + (r.next() - .5) * .08; break;
-    case Mode::Chase: phase = u.s / chaseLength(p) + (r.next() - .5) * .06; break;
-    case Mode::Wave: phase = u.s / waveLength(p); break;
-    case Mode::Twinkle:
-        curve = family;
-        phase = std::fmod(static_cast<double>(magnitude(u.family)) * .618, 1) + u.j * .09 / 30;
-        break;
-    case Mode::Sparks: curve = static_cast<int>(r.next() * 16) % 16; phase = r.next(); break;
-    case Mode::Candle: curve = family; break;
-    case Mode::Festive: {
-        const double block = festiveLength(p);
-        double x = std::fmod(u.s, block);
-        if (x < 0) x += block;  // corner bulbs may sit before zero
-        const int slot = std::clamp(static_cast<int>(x / (block / festiveSlots)), 0, festiveSlots - 1);
-        curve = (u.channel * festiveSlots + slot) * 2 + static_cast<int>(u.j * 2) % 2;
-        break;
+    case Mode::Steady: return {static_cast<int>(u.j * 6) % 6, r.next()};
+    // The far corner is late by 0.15 of the period.
+    case Mode::Breathe: return {0, .075 * (1 - std::cos(2 * pi * place)) + (r.next() - .5) * .08};
+    case Mode::Chase: return {0, place * std::max(2., std::round(p / 1500)) + (r.next() - .5) * .06};
+    case Mode::Wave: return {0, place * std::max(2., std::round(p / 950))};
+    case Mode::Twinkle: return {family, std::fmod(static_cast<double>(id) * .618, 1) + u.j * .09 / 30};
+    case Mode::Sparks: { const int curve = static_cast<int>(r.next() * 16) % 16; return {curve, r.next()}; }
+    case Mode::Candle: return {family, 0};
+    case Mode::Festive: break;
     }
-    }
-    return {curve, unitPhase(phase)};
+    const double x = wrap(place * std::max(1., std::round(p / 600)), 1);
+    return {u.channel * festiveSlots + std::min(festiveSlots - 1, static_cast<int>(x * festiveSlots)), 0};
 }
+
+float smooth01(double x) { const auto k = static_cast<float>(std::clamp(x, 0., 1.)); return k * k * (3 - 2 * k); }
+
+// The time of a mode belongs to the program, not to a window: a new display or a rebuilt garland goes on in step
+// with the others. It starts again with another mode and when the lamps light up in a wave. One thread draws.
+struct Clock {
+    bool set = false;
+    int scene = 0;           // mode, -1 when Windows animations are off
+    double pace = 1, epoch = 0, soft = 0;
+    void advance(const LightStyle& style, bool ignite, double t) {
+        const int next = style.reduceMotion ? -1 : static_cast<int>(style.mode);
+        const double speed = factor(style.speed);
+        if (!set) {
+            *this = {true, next, speed, ignite ? t : 0, t};
+        } else if (scene != next || (ignite && t - epoch > .5)) {  // displays are set up one after another in milliseconds
+            *this = {true, next, speed, t, t};
+        } else if (pace != speed) {
+            epoch = t - (t - epoch) * speed / pace;                // another speed keeps the place: a comet does not jump
+            pace = speed;
+        }
+    }
+} shared;
+constexpr double blend = .4, igniteTotal = 2.65, fadeTotal = 1.5;
 }
 
 struct LightEngine::State {
-    struct Track { int curve = 0; double offset = 0, ignite = 0, position = 0; };
+    struct Track { std::size_t curve = 0; double phase = 0, position = 0; };
     std::vector<Lamp> lamps;
     std::vector<Bucket> buckets;
     double perimeter = 1;
     LightStyle style;
-    std::shared_ptr<const std::vector<Curve>> curves;
+    Curves curves;
     std::vector<Track> tracks;
     std::vector<float> from, value, envelope;
-    double start = 0;        // zero of the curves: the last change of the mode
-    double since = -1;       // first frame of this mode, for the ten minutes of the festive one
-    double off = -1;         // the wave of going out started here
-    double last = 0;         // last calculated frame
-    bool igniting = false, fresh = true, drawn = false;
+    double epoch = 0, soft = 0;                 // from the shared clock
+    double changed = 0, last = 0;               // last change of the mode, last calculated frame
+    std::optional<double> igniting, off;        // start of the wave
+    bool joined = false, fresh = true, drawn = false;
 
     void prepare() {
-        curves = style.reduceMotion ? nullptr : bakeCurves(style.mode, style.speed, perimeter);
+        curves = curvesFor(style);
         for (std::size_t i = 0; i < lamps.size(); ++i) {
-            Track& t = tracks[i];
-            t.position = std::clamp(lamps[i].s / perimeter, 0., 1.);
-            t.ignite = .4 + 2 * lamps[i].s / perimeter;
-            if (!curves) continue;
-            const auto a = assign(style.mode, perimeter, lamps[i]);
-            t.curve = a.curve;
-            t.offset = (*curves)[static_cast<std::size_t>(a.curve)].period * (1 - a.phase);
+            const auto a = style.reduceMotion ? Assignment{0, 0} : assign(style.mode, perimeter, lamps[i]);
+            // Without animations all lamps go on and off together.
+            tracks[i] = {static_cast<std::size_t>(a.curve), a.phase, style.reduceMotion ? 0 : along(lamps[i].s, perimeter)};
         }
     }
-    bool dark(double t) const { return off >= 0 && (style.reduceMotion || t - off >= 1.55); }
+    void join(bool ignite, double t) {
+        shared.advance(style, ignite, t);
+        epoch = shared.epoch;
+        soft = shared.soft;
+        joined = true;
+    }
+    bool dark() const { return off && !fresh && last - *off >= fadeTotal; }
 };
+
+void LightEngine::restartClock() { shared = {}; }
 
 LightEngine::LightEngine(const Layout& l, LightStyle style)
     : state_(std::make_shared<State>()), lamps_(l.lamps.size(), 0.f), buckets_(l.buckets.size(), 0.f) {
@@ -311,64 +323,60 @@ void LightEngine::setStyle(LightStyle style, double t) {
     // The energy saver only changes the frame rate.
     if (before.mode == style.mode && before.speed == style.speed && before.reduceMotion == style.reduceMotion) return;
     s.prepare();
-    s.from.clear();
-    if (!style.reduceMotion && s.drawn) s.from = lamps_;
-    s.igniting = false;
+    s.join(false, t);
+    if (s.drawn) s.from = lamps_;
+    s.igniting.reset();
+    s.changed = t;
     s.fresh = true;
-    s.start = s.since = t;
 }
 
 void LightEngine::ignite(double t) {
     State& s = *state_;
-    s.start = s.since = t;
-    s.off = -1;
-    s.from.clear();
-    s.igniting = s.fresh = true;
+    s.join(true, t);
+    if (s.drawn) s.from = lamps_;
+    s.off.reset();
+    s.igniting = s.changed = t;
+    s.fresh = true;
 }
 
 void LightEngine::extinguish(double t) {
-    if (state_->off >= 0) return;
+    if (state_->off) return;
     state_->off = t;
     state_->fresh = true;
 }
 
-bool LightEngine::still(double t) const {
+bool LightEngine::still(double) const {
     const State& s = *state_;
-    return !s.fresh && (s.style.reduceMotion || s.dark(t));
+    return !s.fresh && (s.dark() || (s.style.reduceMotion && s.from.empty() && !s.igniting && !s.off));
 }
 
 void LightEngine::frame(double now) {
     State& s = *state_;
+    if (!s.joined) s.join(false, now);
     // The steady light drifts by 6% in seconds. Five steps a second look the same and cost a third.
-    const bool settled = s.style.mode == Mode::Steady && !s.fresh && s.off < 0 && now - s.start > 3;
+    const bool settled = s.style.mode == Mode::Steady && !s.fresh && s.from.empty() && !s.igniting && !s.off;
     if (settled && now >= s.last && now - s.last < .19) return;
     s.last = now;
-    if (s.since < 0) s.since = now;
-    const double t = std::max(0., now - s.start);
-    const bool move = !s.style.reduceMotion, festive = s.style.mode == Mode::Festive;
-    const double power = festive ? 1 : .8;
-    // After ten minutes the controller calms down: half the depth.
-    const float soft = festive ? static_cast<float>(std::clamp((now - s.since - 600) / 5, 0., 1.)) : 0;
+    if (s.igniting && now - *s.igniting > igniteTotal) s.igniting.reset();
+    if (!s.from.empty() && now - s.changed >= blend) s.from.clear();
+    const float mix = s.from.empty() ? 1 : smooth01((now - s.changed) / blend);
+    // After ten minutes the festive controller calms down: half the depth.
+    const bool festive = s.style.mode == Mode::Festive && !s.style.reduceMotion;
+    const float soft = festive ? static_cast<float>(std::clamp((now - s.soft - 600) / 5, 0., 1.)) : 0;
     // Steps below one level of 255 do not reach the screen, so they are not worth a repaint.
     const auto show = [&](float& shown, float v) {
         if (s.fresh || std::abs(v - shown) > .004f || (v == 0 && shown != 0)) shown = v;
     };
     for (std::size_t i = 0; i < s.lamps.size(); ++i) {
         const auto& track = s.tracks[i];
-        float level = 1, envelope = 1;
-        if (move) {
-            level = static_cast<float>((*s.curves)[static_cast<std::size_t>(track.curve)].at(t + track.offset));
-            if (soft > 0) level = level * (1 - soft) + (.5f + .5f * level) * soft;
-            level = static_cast<float>(std::pow(static_cast<double>(level), power));
-            if (s.igniting) envelope = static_cast<float>(std::clamp((t - track.ignite) / .25, 0., 1.));
-        }
-        if (s.off >= 0) envelope *= move ? static_cast<float>(1 - std::clamp((now - s.off - 1.3 * track.position) / .2, 0., 1.)) : 0.f;
-        float v = level * static_cast<float>(s.lamps[i].g) * envelope;
-        if (!s.from.empty() && t < .4) {
-            const auto k = static_cast<float>(t / .4), e = k * k * (3 - 2 * k);
-            v = s.from[i] * (1 - e) + v * e;
-        }
-        s.value[i] = v = std::min(v, 1.f);  // a candle peaks a little above one
+        const Curve& curve = (*s.curves)[track.curve];
+        float v = curve.at((now - s.epoch) / curve.period - track.phase), envelope = 1;
+        if (soft > 0) v = v * (1 - soft) + (.5f + .5f * v) * soft;
+        if (s.igniting) envelope = smooth01((now - *s.igniting - .4 - 2 * track.position) / .25);
+        if (s.off) envelope *= 1 - smooth01((now - *s.off - 1.3 * track.position) / .2);
+        v *= static_cast<float>(s.lamps[i].g) * envelope;
+        if (!s.from.empty()) v = s.from[i] * (1 - mix) + v * mix;
+        s.value[i] = v;
         s.envelope[i] = envelope;
         show(lamps_[i], v);
     }
@@ -378,7 +386,7 @@ void LightEngine::frame(double now) {
         for (int m : members) { sum += s.value[static_cast<std::size_t>(m)]; open += s.envelope[static_cast<std::size_t>(m)]; }
         const auto n = static_cast<float>(members.size());
         // Several lamps share a bucket, so its light never falls deeper than half.
-        show(buckets_[b], members.empty() ? (s.dark(now) ? 0.f : 1.f) : std::min(1.f, .5f * open / n + .5f * sum / n));
+        show(buckets_[b], members.empty() ? (s.off && now - *s.off >= fadeTotal ? 0.f : 1.f) : std::min(1.f, .5f * open / n + .5f * sum / n));
     }
     s.fresh = false;
     s.drawn = true;

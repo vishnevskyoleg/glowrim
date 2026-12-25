@@ -12,9 +12,9 @@ enum class Style { Body, Strong, Title, Secondary, Error, Small };
 // Control ids. Model, mode and tab items add their number.
 namespace id {
 enum : int { Tab = 100, Toggle = 110, Status, Model = 200, Mode = 300, Size = 400, Brightness, Speed, Edges,
-             Displays, Backdrop, Sign, FullScreen, Calls, CalmTyping, DimAtCursor, Autostart, Hotkey, SettingsHotkey,
+             Backdrop = 405, Sign, FullScreen, Calls, CalmTyping, DimAtCursor, Autostart, Hotkey, SettingsHotkey,
              Language, CalmHour, Updates, Releases, Source, License, Reset, Done, CalmYes, CalmNo, AuthorSite,
-             Display = 500, Label = 1000 };
+             Label = 1000 };
 }
 
 struct Item {
@@ -35,7 +35,6 @@ struct Form {
     int width = 0, height = 0;
 };
 
-struct DisplayChoice { std::string title; bool lit = false; };
 struct FormState {
     Page page = Page::Garland;
     Settings settings;
@@ -44,7 +43,6 @@ struct FormState {
     std::string status;               // "Hidden until 16:30"
     std::string version;
     std::string calmUntil;            // "16:30" while it is calmer for an hour
-    std::vector<DisplayChoice> displays; // connected ones
     bool hotkeyTaken = false, settingsHotkeyTaken = false, launchFailed = false;
 };
 struct Extent { int w = 0, h = 0; };
@@ -57,7 +55,7 @@ Form form(const FormState& state, double scale, const Measure& measure);
 // The shortcuts of the combo box: the offered ones, the current one if it came from the file, and "None".
 std::vector<Hotkey> hotkeyChoices(std::span<const Hotkey> offered, const Hotkey& current);
 // Applies a click, a slider or a combo line to the settings. False if the item does not change them:
-// single displays and "Calmer for an hour" belong to win/ui.
+// "Calmer for an hour" belongs to win/ui.
 bool applyItem(Settings& s, int item, int value);
 
 // Anti-aliased rounded rectangle for cards and tiles, colors are opaque 0xRRGGBB.

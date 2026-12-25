@@ -109,19 +109,26 @@ void Overlay::show(bool visible) {
 namespace {
 constexpr UINT_PTR firstLook = timer::Displays, secondLook = timer::Displays+1;
 }
-DisplayWatch::DisplayWatch(Host& host) : host_(host), taskbarCreated_(RegisterWindowMessageW(L"TaskbarCreated")) {}
+DisplayWatch::DisplayWatch(Host& host, bool test)
+    : host_(host), taskbarCreated_(RegisterWindowMessageW(L"TaskbarCreated")), test_(test) {}
 DisplayWatch::~DisplayWatch() {
     KillTimer(host_.window(),firstLook);
     KillTimer(host_.window(),secondLook);
 }
 bool DisplayWatch::message(UINT m, WPARAM w, LPARAM, LRESULT& result) {
+    if (m == msg::TestDisplays) {
+        result = test_ && w <= 3;
+        if (!result) return true;
+        parts_ = int(w);
+        m = WM_DISPLAYCHANGE; // from here on the same way as a real change
+    }
     // Any WM_SETTINGCHANGE counts: a new scale or taskbar comes with different codes.
     // Reading the displays again is cheap, and nothing happens when they are the same.
     if (m == WM_DISPLAYCHANGE || m == WM_DPICHANGED || m == WM_DWMCOMPOSITIONCHANGED || m == WM_SETTINGCHANGE || m == WM_WTSSESSION_CHANGE ||
         (m == WM_POWERBROADCAST && (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND)) ||
         (taskbarCreated_ && m == taskbarCreated_)) {
         SetTimer(host_.window(),firstLook,UINT(settle_.event(seconds())*1000),nullptr);
-        return false;
+        return result != 0; // only the message of a test is answered here
     }
     if (m != WM_TIMER || (w != firstLook && w != secondLook)) return false;
     KillTimer(host_.window(),w);
@@ -133,37 +140,6 @@ bool DisplayWatch::message(UINT m, WPARAM w, LPARAM, LRESULT& result) {
     PostMessageW(host_.window(),msg::Displays,0,0);
     result = 0;
     return true;
-}
-namespace {
-struct MonitorName { std::wstring device, path, name; bool builtin; };
-std::vector<MonitorName> monitorNames() {
-    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
-    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-    LONG result = ERROR_INSUFFICIENT_BUFFER;
-    // A display may appear between the two calls.
-    for (int i = 0; i < 3 && result == ERROR_INSUFFICIENT_BUFFER; ++i) {
-        UINT32 p = 0, m = 0;
-        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS,&p,&m) != ERROR_SUCCESS) return {};
-        paths.resize(p);
-        modes.resize(m);
-        result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS,&p,paths.data(),&m,modes.data(),nullptr);
-        if (result == ERROR_SUCCESS) paths.resize(p);
-    }
-    if (result != ERROR_SUCCESS) return {};
-    std::vector<MonitorName> out;
-    for (const auto& p : paths) {
-        DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
-        source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,sizeof(source),p.sourceInfo.adapterId,p.sourceInfo.id};
-        DISPLAYCONFIG_TARGET_DEVICE_NAME target{};
-        target.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,sizeof(target),p.targetInfo.adapterId,p.targetInfo.id};
-        if (DisplayConfigGetDeviceInfo(&source.header) || DisplayConfigGetDeviceInfo(&target.header)) continue;
-        const auto kind = target.outputTechnology;
-        out.push_back({source.viewGdiDeviceName,target.monitorDevicePath,target.monitorFriendlyDeviceName,
-            kind == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL || kind == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS ||
-            kind == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED || kind == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED});
-    }
-    return out;
-}
 }
 std::vector<ScreenSpec> DisplayWatch::read() const {
     std::vector<ScreenSpec> out;
@@ -179,16 +155,9 @@ std::vector<ScreenSpec> DisplayWatch::read() const {
                         (info.dwFlags & MONITORINFOF_PRIMARY) != 0,info.szDevice});
         return TRUE;
     },reinterpret_cast<LPARAM>(&out));
-    const auto names = monitorNames();
-    for (ScreenSpec& s : out) {
-        // A repeated picture has two monitors on one display: the first one gives the name.
-        const auto n = std::ranges::find(names,s.device,&MonitorName::device);
-        if (n != names.end()) { s.name = n->name; s.builtin = n->builtin; }
-        std::wstring path = n != names.end() ? n->path : std::wstring();
-        DISPLAY_DEVICEW monitor{};
-        monitor.cb = sizeof(monitor);
-        if (path.empty() && EnumDisplayDevicesW(s.device.c_str(),0,&monitor,EDD_GET_DEVICE_INTERFACE_NAME)) path = monitor.DeviceID;
-        s.id = screenId(path.empty() ? s.device : path);
+    if (parts_ && !out.empty()) {
+        const auto main = std::ranges::find(out,true,&ScreenSpec::primary);
+        return standIns(main == out.end() ? out.front() : *main,parts_);
     }
     number(out);
     return out;

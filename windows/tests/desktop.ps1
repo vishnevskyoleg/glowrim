@@ -2,9 +2,10 @@
 # powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/desktop.ps1 -Exe <Glowrim.exe> -Out <папка> -Scenario look
 # Сценарии: look (шесть моделей на разных фонах), input (1000 действий мышью по четырем краям), screens (разрешение и масштаб),
 # hide (полный экран, развернутое окно, скрытие), load (CPU, память, кадры), models (30 смен модели, все режимы),
+# load4k (шесть моделей на 3840x2160, две скорости),
 # parity (окно настроек, меню, надпись, клавиши и остальное из версии для Mac), video (запись, как в архиве).
 # Раннер это Windows Server без видеокарты: обычный ПК он не заменяет. -CompileOnly собирает стенд и выходит.
-param([string]$Exe, [string]$Out, [ValidateSet('look', 'input', 'screens', 'hide', 'load', 'models', 'parity', 'video')][string]$Scenario = 'look', [switch]$CompileOnly, [int]$Seconds = 60)
+param([string]$Exe, [string]$Out, [ValidateSet('look', 'input', 'screens', 'hide', 'load', 'models', 'parity', 'video', 'load4k')][string]$Scenario = 'look', [switch]$CompileOnly, [int]$Seconds = 30)
 $ErrorActionPreference = 'Stop'
 $Strict = $true
 # В репозитории файлы без BOM, а Windows PowerShell и компилятор .NET Framework без него портят кириллицу. В архив BOM добавляет build.py.
@@ -26,6 +27,8 @@ $H::Profile = Join-Path $Out "профиль $Scenario"
 # ---------- экраны, только на раннере ----------
 
 function Test-Place([string]$what) {
+    # Окно теста прежнего размера на меньшем экране закрыло бы его целиком, и Glowrim верно спрятался бы.
+    Start-Sleep -Milliseconds 800; $H::MoveTo(0)
     $end = (Get-Date).AddSeconds(12)
     do { Start-Sleep -Milliseconds 400; $g = $H::Geometry(0) } while ($g -and (Get-Date) -lt $end)
     if ($g) { throw "$what`: $g" }
@@ -102,6 +105,28 @@ function Test-Screens {
         [void][Desk]::SetScale(100)
         $wh = $start.Split('x'); [void][Desk]::SetMode([int]$wh[0], [int]$wh[1])
     }
+}
+
+# ---------- нагрузка шести моделей на 4K ----------
+
+function Test-Load4k {
+    $cores = [Environment]::ProcessorCount; $code = [Desk]::SetMode(3840, 2160); Start-Sleep -Seconds 3
+    try {
+        $m = $H::Screens()[0]
+        Step 'Экран 4K' { Need ($code -eq 0 -and $m.Width -eq 3840) "код $code, $($m.Width)x$($m.Height)"; "$($m.Width)x$($m.Height), $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()), потоков $cores" }
+        $H::MoveTo(0); $H::Say('Измеряю нагрузку', '4K')
+        for ($n = 0; $n -lt 6; $n++) {
+            foreach ($speed in @(1, 'Мерцание'), @(2, 'Мерцание, быстро')) {
+                Step "$($models[$n]), $($speed[1])" {
+                    [void]$H::Configure("model=$n;mode=3;speed=$($speed[0]);dimAtCursor=false"); Start-Sleep -Seconds 5
+                    $r = Measure-Mode 'x' 20
+                    $text = '{0:N1}% одного ядра, {1:N2}% машины, DWM {2:N2}% машины, кадров {3:N1} в секунду, собственная память {4:N1} МБ, рабочий набор {5:N1} МБ' -f ($r.cpu * $cores), $r.cpu, $r.dwm, $r.fps, $r.mb, $r.ws
+                    Need ($r.cpu * $cores -le 10 -and $r.fps -ge 13.5) $text
+                    $text
+                }
+            }
+        }
+    } finally { [void][Desk]::SetMode(1920, 1080); Start-Sleep -Seconds 1 }
 }
 
 # ---------- порядок ----------

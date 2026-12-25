@@ -107,6 +107,15 @@ namespace GlowrimTest
             return bad.ToString().Trim();
         }
 
+        // Щелчок по заголовку: окно выходит вперед, как у человека.
+        public static void Front()
+        {
+            Native.RECT r;
+            Native.GetWindowRect(Find(), out r);
+            Harness.Tap((r.Left + r.Right) / 2, r.Top + 14);
+            Thread.Sleep(300);
+        }
+        public static bool IsFront() { return Native.GetForegroundWindow() == Find(); }
         // Курсор на середину элемента или в угол окна теста, если номера нет.
         public static void Hover(int id)
         {
@@ -123,6 +132,15 @@ namespace GlowrimTest
             if (h == IntPtr.Zero || !Native.GetWindowRect(h, out r)) return null;
             return new int[] { r.Left - Harness.WorkX, r.Top - Harness.WorkY, r.Right - r.Left, r.Bottom - r.Top };
         }
+
+        // Системный вопрос Glowrim поверх окна настроек: сброс, обновления.
+        public static bool Asked(int milliseconds)
+        {
+            for (int n = 0; n < milliseconds / 100; n++) { if (Harness.OwnWindow("#32770") != IntPtr.Zero) return true; Harness.Checkpoint(); Thread.Sleep(100); }
+            return false;
+        }
+        // Кнопка вопроса по номеру: 100 подтвердить, 2 отменить.
+        public static void Answer(int button) { PostMessageW(Harness.OwnWindow("#32770"), 0x466, new IntPtr(button), IntPtr.Zero); Thread.Sleep(600); }
 
         // ---------- меню у часов ----------
 

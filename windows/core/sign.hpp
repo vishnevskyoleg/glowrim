@@ -1,5 +1,5 @@
 #pragma once
-// The sign under the middle of the top branch: ScreenGarland.build and SignArt on Mac.
+// The sign under the middle of the top branch, the same on every display: ScreenGarland.build and SignArt on Mac.
 #include "core/canvas.hpp"
 
 namespace glow {

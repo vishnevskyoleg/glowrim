@@ -1,5 +1,4 @@
 #include "core/displays.hpp"
-#include <tuple>
 
 namespace glow {
 namespace {
@@ -25,18 +24,6 @@ void number(std::vector<ScreenSpec>& all) {
     int next = 0;
     for (auto* s : rest) while (!take(*s,next)) ++next;
 }
-std::string screenId(std::wstring_view path) {
-    if (const auto n = path.find(L'#'); n != path.npos) {
-        path.remove_prefix(n+1);
-        if (const auto guid = path.rfind(L"#{"); guid != path.npos) path = path.substr(0,guid);
-    } else if (path.starts_with(L"\\\\.\\")) path.remove_prefix(4); // \\.\DISPLAY1, when there is no path
-    std::string out;
-    for (wchar_t c : path.substr(0,120)) {
-        const bool plain = (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9');
-        out += plain || c == L'#' || c == L'&' || c == L'.' || c == L'-' ? char(c) : '_';
-    }
-    return out;
-}
 std::vector<ScreenSpec> tidyScreens(std::vector<ScreenSpec> all) {
     // While displays change, the work area may still belong to the old mode.
     for (auto& s : all) {
@@ -52,65 +39,21 @@ std::vector<ScreenSpec> tidyScreens(std::vector<ScreenSpec> all) {
         if (twin == out.end()) out.push_back(std::move(s));
         else if (s.primary && !twin->primary) *twin = std::move(s);
     }
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        if (out[i].id.empty()) out[i].id = screenId(out[i].device);
-        const std::string id = out[i].id;
-        auto taken = [&] { return std::ranges::any_of(out.begin(),out.begin()+std::ptrdiff_t(i),[&](const ScreenSpec& s) { return s.id == out[i].id; }); };
-        for (int n = 2; taken(); ++n) out[i].id = id+"."+std::to_string(n);
-    }
-    const auto main = std::ranges::find(out,true,&ScreenSpec::primary);
-    const std::size_t first = main == out.end() ? 0 : std::size_t(main-out.begin());
-    for (std::size_t i = 0; i < out.size(); ++i) out[i].primary = i == first;
+    return out;
+}
+std::vector<ScreenSpec> standIns(const ScreenSpec& real, int count) {
+    const Rect r = real.bounds;
+    const int w = r.w*5/8, h = r.h*5/9;
+    const Rect parts[] = {{r.x,r.y,w,r.h},{r.x+w,r.y,r.w-w,h},{r.x+w,r.y+h,r.w-w,r.h-h}};
+    std::vector<ScreenSpec> out;
+    for (int i = 0; i < std::clamp(count,0,3); ++i)
+        out.push_back({parts[i],parts[i],real.scale,i,i == 0,L"\\\\.\\DISPLAY"+std::to_wstring(i+1)});
     return out;
 }
 namespace {
-bool lit(const Settings& s, const ScreenSpec& screen) {
-    return s.displays == DisplayMode::All || (s.displays == DisplayMode::Main ? screen.primary
-        : std::ranges::find(s.displaysOff,screen.id) == s.displaysOff.end());
-}
-}
-std::vector<ScreenSpec> chooseScreens(std::vector<ScreenSpec> all, const Settings& settings) {
-    auto out = tidyScreens(std::move(all));
-    std::erase_if(out,[&](const ScreenSpec& s) { return !lit(settings,s); });
-    if (settings.sign != Sign::None && (settings.edges & EdgeTop) && !out.empty()) {
-        const auto main = std::ranges::find(out,true,&ScreenSpec::primary);
-        (main == out.end() ? out.front() : *main).sign = true;
-    }
-    return out;
-}
-bool screenLit(const Settings& settings, std::span<const ScreenSpec> all, std::string_view id) {
-    return std::ranges::any_of(all,[&](const ScreenSpec& s) { return s.id == id && lit(settings,s); });
-}
-Settings switchScreen(Settings s, std::span<const ScreenSpec> all, std::string_view id, bool on) {
-    const Settings before = s;
-    for (const ScreenSpec& screen : all) {
-        std::erase(s.displaysOff,screen.id);
-        if (screen.id == id ? !on : !lit(before,screen)) s.displaysOff.push_back(screen.id);
-    }
-    s.displays = DisplayMode::Chosen;
-    return s;
-}
-std::vector<std::wstring> screenTitles(std::span<const ScreenSpec> all, bool russian) {
-    std::vector<std::wstring> base;
-    for (const ScreenSpec& s : all)
-        base.push_back(!s.name.empty() ? s.name : s.builtin ? (russian ? L"Встроенный экран" : L"Built-in display")
-                                                            : (russian ? L"Экран" : L"Display"));
-    std::vector<std::wstring> out = base;
-    for (std::size_t i = 0; i < all.size(); ++i) {
-        int number = 1, count = 0;
-        for (std::size_t j = 0; j < all.size(); ++j) if (base[j] == base[i]) {
-            ++count;
-            const Rect &a = all[j].bounds, &b = all[i].bounds;
-            number += j != i && std::tie(a.x,a.y,all[j].index) < std::tie(b.x,b.y,all[i].index);
-        }
-        if (count > 1) out[i] += L" ("+std::to_wstring(number)+L")";
-    }
-    return out;
-}
-namespace {
-// The name and the main flag do not change the picture.
+// The main flag does not change the picture.
 bool samePicture(const ScreenSpec& a, const ScreenSpec& b) {
-    return a.id == b.id && a.bounds == b.bounds && a.work == b.work && a.scale == b.scale && a.index == b.index && a.sign == b.sign;
+    return a.bounds == b.bounds && a.work == b.work && a.scale == b.scale && a.index == b.index;
 }
 }
 ScreenChange compare(std::span<const ScreenSpec> before, std::span<const ScreenSpec> after) {

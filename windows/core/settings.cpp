@@ -16,12 +16,6 @@ bool knownMode(Mode m) {
     return false;
 }
 
-bool plainId(std::string_view id) {
-    return !id.empty() && id.size() <= 160 && std::ranges::all_of(id,[](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c && std::string_view("#&._-").find(c) != std::string_view::npos);
-    });
-}
-
 // A small strict JSON reader for one flat object. Nested values of a later version are skipped.
 struct Value {
     enum Kind { Other, Bool, Number, Text } kind = Other;
@@ -155,14 +149,7 @@ Settings validate(Settings s) {
     s.speed = inRange(s.speed,Speed::Fast,d.speed);
     s.edges &= EdgeAll;
     if (!s.edges) s.edges = d.edges;
-    s.displays = inRange(s.displays,DisplayMode::Chosen,d.displays);
     s.sign = inRange(s.sign,Sign::Wire,d.sign);
-    // Ids come from screenId and need no escapes. The oldest go first when the list gets long.
-    std::vector<std::string> off;
-    for (auto& id : s.displaysOff)
-        if (plainId(id) && std::ranges::find(off,id) == off.end()) off.push_back(std::move(id));
-    if (off.size() > 32) off.erase(off.begin(),off.end()-32);
-    s.displaysOff = std::move(off);
     s.backdrop = inRange(s.backdrop,Backdrop::Light,d.backdrop);
     s.language = inRange(s.language,Language::English,d.language);
     if (!usable(s.hotkey)) s.hotkey = d.hotkey;
@@ -193,10 +180,6 @@ std::string serialize(const Settings& raw) {
     number("thickness",s.thickness);
     number("speed",s.speed);
     number("edges",s.edges);
-    number("displays",s.displays);
-    std::string off;
-    for (const auto& id : s.displaysOff) (off += off.empty() ? "" : "|") += id;
-    add("displaysOff","\""+off+"\"");
     number("sign",s.sign);
     number("backdrop",s.backdrop);
     flag("dimAtCursor",s.dimAtCursor);
@@ -231,15 +214,7 @@ ParseResult parse(std::string_view text) {
         else if (key == "thickness") put(s.thickness,v,0,1e6);
         else if (key == "speed") put(s.speed,v,0,1e6);
         else if (key == "edges") put(s.edges,v,1,EdgeAll);
-        else if (key == "displays") put(s.displays,v,0,1e6);
         else if (key == "sign") put(s.sign,v,0,1e6);
-        else if (key == "displaysOff") {
-            if (v.kind == Value::Text) for (std::string_view rest = v.text; !rest.empty();) {
-                const std::size_t end = std::min(rest.find('|'),rest.size());
-                s.displaysOff.emplace_back(rest.substr(0,end));
-                rest.remove_prefix(std::min(end+1,rest.size()));
-            }
-        }
         else if (key == "backdrop") put(s.backdrop,v,0,1e6);
         else if (key == "dimAtCursor") put(s.dimAtCursor,v);
         else if (key == "hideInFullScreen") put(s.hideInFullScreen,v);

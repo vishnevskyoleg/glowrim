@@ -28,7 +28,6 @@ const char* text(Text id, bool ru) {
         {"Brightness", "Яркость"}, // Brightness
         {"Speed", "Скорость"}, // Speed
         {"Edges", "Края"}, // Edges
-        {"Displays", "Экраны"}, // Displays
         {"Backdrop", "Фон"}, // Backdrop
         {"Slim", "Тонкая"}, // SizeSlim
         {"Medium", "Средняя"}, // SizeMedium
@@ -39,8 +38,6 @@ const char* text(Text id, bool ru) {
         {"All sides", "Весь экран"}, // EdgesAll
         {"Top and sides", "Верх и бока"}, // EdgesTop
         {"Sides and bottom", "Бока и низ"}, // EdgesBottom
-        {"All displays", "Все экраны"}, // DisplaysAll
-        {"Main display", "Главный экран"}, // DisplaysMain
         {"Auto", "Авто"}, // BackdropAuto
         {"Dark", "Темный"}, // BackdropDark
         {"Light", "Светлый"}, // BackdropLight
@@ -96,7 +93,6 @@ const char* text(Text id, bool ru) {
         {"Marquee", "Буквы-лампочки (EN)"}, // SignMarquee
         {"Neon", "Неон (EN)"}, // SignNeon
         {"Wire", "Проволока"}, // SignWire
-        {"Chosen displays", "Выбранные экраны"}, // DisplaysChosen
         {"Hide while Zoom or Teams is in front", "Прятать, когда впереди Zoom или Teams"}, // HideOnCalls
         {"Calls in a browser are not detected.", "Звонок в браузере не распознается."}, // CallsNote
         {"Calmer while I type", "Тише, пока печатаю"}, // CalmWhileTyping

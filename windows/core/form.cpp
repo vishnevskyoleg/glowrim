@@ -167,26 +167,17 @@ int behaviorPage(Builder& b, int top, int width) {
     y = b.label(x,y,w,b.t(Text::Launch),Style::Strong)+b.px(4);
     y = b.check(id::Autostart,x,y,w,Text::LaunchAtLogin,s.autostart);
     if (b.s.launchFailed) y = b.label(x,y,w,b.t(Text::LaunchFailed),Style::Error);
-    const int left = b.combo(id::Language,x,y+gap,b.px(280),Text::Language,{b.t(Text::LanguageAuto),"Русский","English"},int(s.language));
+    const int left = y;
 
     const int right = x+w+between;
     y = shortcut(b,id::Hotkey,right,top,w,Text::HotkeyWhat,offeredKeys,s.hotkey,b.s.hotkeyTaken)+gap;
     y = shortcut(b,id::SettingsHotkey,right,y,w,Text::HotkeySettings,offeredSettingsKeys,s.settingsHotkey,b.s.settingsHotkeyTaken)+gap;
-    y = b.combo(id::Displays,right,y,w,Text::Displays,{b.t(Text::DisplaysAll),b.t(Text::DisplaysMain),b.t(Text::DisplaysChosen)},int(s.displays));
-    if (s.displays == DisplayMode::Chosen) {
-        y += b.px(4);
-        for (std::size_t i = 0; i < b.s.displays.size() && i < 100; ++i) {
-            const DisplayChoice& d = b.s.displays[i];
-            const int need = std::min(w,b.size(d.title,Style::Body).w+b.px(40));
-            b.add(Kind::Check,id::Display+int(i),{right,y,need,b.px(32)},d.title).on = d.lit;
-            y += b.px(32);
-        }
-    }
+    y = b.combo(id::Language,right,y,w,Text::Language,{b.t(Text::LanguageAuto),"Русский","English"},int(s.language));
     return std::max(left,y);
 }
 
 int aboutPage(Builder& b, int top, int width) {
-    const int x = b.px(24), w = std::min(width-2*x,b.px(640)), gap = b.px(24);
+    const int x = b.px(24), w = std::min(width-2*x,b.px(740)), gap = b.px(24);
     int y = b.label(x,top,w,"Glowrim "+b.s.version,Style::Title)+b.px(4);
     y = b.label(x,y,w,b.t(Text::About))+b.px(4);
     y = b.label(x,y,w,b.t(Text::Author))+b.px(16);
@@ -282,7 +273,6 @@ bool applyItem(Settings& s, int item, int value) {
     }
     if (value > 2) return false;
     switch (item) {
-    case id::Displays: s.displays = DisplayMode(value); return true;
     case id::Size: s.thickness = Thickness(value); return true;
     case id::Speed: s.speed = Speed(value); return true;
     case id::Edges: s.edges = edgeChoices[value]; return true;

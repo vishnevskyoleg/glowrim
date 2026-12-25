@@ -62,6 +62,8 @@ try {
     # Settings and autostart that a user would have. The installer must not touch them on update.
     [void](New-Item -ItemType Directory -Force $settings)
     [IO.File]::WriteAllText("$settings\settings.broken-9.json", 'настройки')
+    # A fresh Windows may have no Run key at all.
+    if (-not (Test-Path $run)) { [void](New-Item $run -Force) }
     Set-ItemProperty $run Glowrim "`"$exe`" --background"
     $code = Start-And-Wait $Setup "$silent $(Log 'update')"
     Check 'Update over a running copy' ($code -eq 0) "exit code $code"

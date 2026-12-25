@@ -93,10 +93,12 @@ void frames(int w, int h) {
         const Rect r = blender.draw(out,lamps,buckets,hover);
         CHECK(difference(out,plain(c,lamps,buckets,hover)) <= 1);
         // Nothing outside the returned rectangle has moved.
+        int moved = 0;
         for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (!r.contains(x,y)) {
             const std::size_t i = std::size_t(y)*std::size_t(w)+std::size_t(x);
-            if (std::abs(before[i].a-out[i].a)+std::abs(before[i].r-out[i].r) != 0) { CHECK(!"changed outside"); return; }
+            moved += before[i].a != out[i].a || before[i].r != out[i].r;
         }
+        CHECK(moved == 0);
     }
     blender.invalidate();
     CHECK(blender.draw(out,lamps,buckets,hover) == (Rect{0,0,w,h}));

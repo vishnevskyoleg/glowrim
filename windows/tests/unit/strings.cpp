@@ -45,8 +45,6 @@ int dump(int argc, char** argv) {
     s.version = "0.2.0";
     s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = argc > 4;
     if (argc > 4) {
-        s.settings.displays = DisplayMode::Chosen;
-        s.displays = {{"DELL U2720Q",true},{"LG HDR 4K",false}};
         s.calmUntil = "16:30";
     }
     const Form f = form(s,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); });
@@ -87,8 +85,6 @@ int main(int argc, char** argv) {
         s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = bits & 4;
         if (bits & 2) {
             s.calmUntil = "10:30 PM";
-            s.settings.displays = DisplayMode::Chosen;
-            s.displays = {{"DELL U2720Q",true},{"LG HDR 4K",false},{"Built-in",true}};
         }
         checkForm(s,scale);
     }
@@ -114,7 +110,7 @@ int main(int argc, char** argv) {
     checkForm(own,1);
 
     // Every line of every combo box is a different setting and comes back selected.
-    for (int item : {id::Size,id::Speed,id::Edges,id::Displays,id::Backdrop,id::Sign,id::Hotkey,id::SettingsHotkey,id::Language}) {
+    for (int item : {id::Size,id::Speed,id::Edges,id::Backdrop,id::Sign,id::Hotkey,id::SettingsHotkey,id::Language}) {
         const int lines = item == id::Sign ? 4 : item == id::Hotkey || item == id::SettingsHotkey ? 5 : 3;
         for (int v = 0; v < lines; ++v) {
             FormState s;
@@ -137,7 +133,7 @@ int main(int argc, char** argv) {
     CHECK(applyItem(s,id::Brightness,5) && s.brightness == .3 && applyItem(s,id::Brightness,64) && s.brightness == .64);
     CHECK(applyItem(s,id::Autostart,1) && s.autostart && applyItem(s,id::FullScreen,0) && !s.hideInFullScreen);
     CHECK(applyItem(s,id::Calls,0) && !s.hideOnCalls && applyItem(s,id::CalmTyping,0) && !s.calmWhileTyping);
-    CHECK(!applyItem(s,id::Display,1) && !applyItem(s,id::CalmHour,1));
+    CHECK(!applyItem(s,id::CalmHour,1));
 
     Image canvas(40,30);
     for (Pixel& p : canvas.px) p = {10,20,30,255};

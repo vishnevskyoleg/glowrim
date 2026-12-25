@@ -152,7 +152,7 @@ void App::rebuild(bool force) noexcept {
 }
 
 void App::build(bool force) {
-    const auto screens = chooseScreens(displays_->read(),settings_);
+    const auto screens = tidyScreens(displays_->read());
     const Look next = look();
     std::vector<ScreenSpec> before;
     if (!force && built_ == next) for (const auto& g : garlands_) before.push_back(g->screen());
@@ -174,9 +174,12 @@ void App::build(bool force) {
 }
 
 void App::decideAgain() {
-    std::vector<Rect> screens;
-    for (const auto& g : garlands_) screens.push_back(g->screen().bounds);
-    const Decision next = decide(settings_,watch_->read(screens));
+    std::vector<Rect> screens, work;
+    for (const auto& g : garlands_) {
+        screens.push_back(g->screen().bounds);
+        if (displays_->standIn()) work.push_back(g->screen().work); // Windows does not know these displays
+    }
+    const Decision next = decide(settings_,watch_->read(screens,work));
     const double t = seconds();
     const bool styled = next.eco != decision_.eco || next.reduceMotion != decision_.reduceMotion;
     const bool changed = next != decision_;
@@ -265,7 +268,7 @@ LRESULT CALLBACK App::proc(HWND hwnd, UINT m, WPARAM w, LPARAM l) noexcept {
 
 int App::run() {
     SetWindowLongPtrW(window_,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
-    displays_ = std::make_unique<DisplayWatch>(*this);
+    displays_ = std::make_unique<DisplayWatch>(*this,!start_.profile.empty());
     watch_ = std::make_unique<VisibilityWatch>(*this);
     calm_ = std::make_unique<CalmWatch>(*this);
     ui_ = std::make_unique<Ui>(*this);

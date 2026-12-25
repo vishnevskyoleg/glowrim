@@ -216,7 +216,7 @@ void VisibilityWatch::updated() {
     } else KillTimer(window,Pause);
 }
 
-SystemState VisibilityWatch::read(std::span<const Rect> screens) const {
+SystemState VisibilityWatch::read(std::span<const Rect> screens, std::span<const Rect> work) const {
     State& own = *state_;
     SystemState s;
     s.screens.assign(screens.begin(),screens.end());
@@ -246,7 +246,8 @@ SystemState VisibilityWatch::read(std::span<const Rect> screens) const {
         own.follow({});
         return s;
     }
-    for (const Rect& r : screens) {
+    s.work.assign(work.begin(),work.end());
+    if (work.empty()) for (const Rect& r : screens) {
         const RECT bounds{r.x,r.y,r.right(),r.bottom()};
         MONITORINFO info{};
         info.cbSize = sizeof(info);

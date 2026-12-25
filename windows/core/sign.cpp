@@ -64,7 +64,7 @@ int signResource(Sign style, bool russian) {
 
 Rect signRect(const Layout& plan, const ScreenSpec& screen, const Look& look) {
     const auto* s = find(look.sign);
-    if (!s || !screen.sign || !(look.edges & EdgeTop)) return {};
+    if (!s || !(look.edges & EdgeTop)) return {};
     const double k = screen.work.w*.26/s->signWidth; // the letters take 26% of the display
     const int w = int(std::lround(s->width*k)), h = int(std::lround(s->height*k));
     const int left = screen.work.x-screen.bounds.x, top = screen.work.y-screen.bounds.y;
