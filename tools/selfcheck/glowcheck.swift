@@ -8,8 +8,9 @@ import QuartzCore
 @MainActor func run() {
     let settings = Settings()
     let assets = Assets()
-    guard let screen = NSScreen.screens.first else { print("нет экрана"); return }
-    let g = ScreenGarland(screen: screen, pieces: assets.pieces(for: "spruce"), settings: settings, lightBackdrop: false, screenIndex: 0)
+    guard let display = DisplayInfo.current().first else { print("нет экрана"); return }
+    let g = ScreenGarland(display: display, dock: DockInfo.read(display: display), pieces: assets.pieces(for: "spruce"), settings: settings,
+                          lightBackdrop: false, hostsSign: true, seed: 0)
     print("огни \(g.units.count), корзины отсвета \(g.glowBuckets.count), панели \(g.panels.count) (видимых \(g.panels.filter { $0.isVisible }.count))")
     var ok = true
     for mode in [BlinkMode.festive, .twinkle, .chase, .steady] {

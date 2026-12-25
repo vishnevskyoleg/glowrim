@@ -69,6 +69,11 @@ final class ModelPieces {
     let end: Piece?
     let corner: Piece?
     let hOut: CGFloat
+    /// Размеры для раскладки (Layout.swift).
+    var metrics: ModelMetrics {
+        ModelMetrics(hOut: hOut, arm: CGFloat(corner?.info.arm ?? 0), overlap: CGFloat(strips.first?.info.overlap ?? 120),
+                     corner: corner.map { CGFloat($0.info.width) })
+    }
     init(strips: [Piece], end: Piece?, corner: Piece?, hOut: CGFloat) {
         self.strips = strips; self.end = end; self.corner = corner; self.hOut = hOut
     }
