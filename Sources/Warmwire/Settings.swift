@@ -91,12 +91,10 @@ final class Settings: ObservableObject {
     @Published var dockIcon: Bool { didSet { save("dockIcon", dockIcon) } }
     @Published var enabled: Bool { didSet { save("enabled", enabled) } }
     @Published var sign: SignStyle { didSet { save("sign", sign.rawValue) } }
-    /// Где горит гирлянда: все экраны, только главный или выбранные.
-    @Published var displayMode: DisplayMode { didSet { save("displayMode", displayMode.rawValue) } }
-    /// UUID экранов, выключенных в режиме «выбранные». Отключенный монитор остается в списке: вернется с тем же выбором.
-    @Published var displaysOff: Set<String> { didSet { save("displaysOff", displaysOff.sorted()) } }
-    /// Имена мониторов по UUID: по ним отключенный монитор узнают в списке.
-    @Published var displayNames: [String: String] { didSet { if displayNames != oldValue { save("displayNames", displayNames) } } }
+    // Гирлянда горит на всех экранах, выбора нет, прежний выбор из настроек не читается.
+    // Эти два поля нужны только прежнему Controller, уйдут вместе с DisplayMode.
+    var displayMode: DisplayMode = .all { didSet { changed.send() } }
+    var displaysOff: Set<String> = [] { didSet { changed.send() } }
     /// Живой предпросмотр: пока указатель на карточке. nil — показываем выбранное.
     func preview(mode m: BlinkMode?) { if previewMode != m { previewMode = m } }
     func preview(model m: String?) { if previewModel != m { previewModel = m } }
@@ -131,17 +129,6 @@ final class Settings: ObservableObject {
         if on { hiddenUntil = nil; enabled = true } else { enabled = false }
     }
 
-    /// Выключить или включить один экран. Из режимов «все» и «только главный» переходит в «выбранные»,
-    /// остальные экраны остаются как были. Выбор для отключенных мониторов сохраняется.
-    func setDisplay(_ id: String, on: Bool, among all: [DisplayInfo]) {
-        let lit = Set(DisplaySelection.active(all, mode: displayMode, off: displaysOff).map(\.id))
-        var off = displaysOff.subtracting(all.map(\.id)).union(all.map(\.id).filter { !lit.contains($0) })
-        if on { off.remove(id) } else { off.insert(id) }
-        displaysOff = off
-        displayMode = .chosen
-        displayNames = DisplaySelection.remember(displayNames, connected: all, off: off)
-    }
-
     /// Сброс к заводским настройкам (окно и гирлянда меняются сразу).
     func resetToDefaults() {
         guard persists else { return }
@@ -155,7 +142,7 @@ final class Settings: ObservableObject {
         model = Settings.defaultModel; mode = BlinkMode.defaultMode; thickness = .medium; speed = .normal; brightness = 0.85
         edges = .all; backdrop = .dark; autoHideFullScreen = true; hideOnCalls = true; menuBarIcon = true
         dockIcon = false; enabled = true; sign = .none; calmUntil = nil; hiddenUntil = nil; calmWhileTyping = true
-        notchLights = false; displayMode = .all; displaysOff = []; displayNames = [:]
+        notchLights = false
         toggleKey = .ctrlOptCmdG; settingsKey = .ctrlOptCmdComma
     }
     static let defaultModel = "spruce"
@@ -222,9 +209,6 @@ final class Settings: ObservableObject {
         calmUntil = s["calmUntil"] as? Date
         calmWhileTyping = s["calmWhileTyping"] as? Bool ?? true
         notchLights = s["notchLights"] as? Bool ?? false
-        displayMode = DisplayMode(rawValue: s["displayMode"] as? Int ?? 0) ?? .all
-        displaysOff = Set(s["displaysOff"] as? [String] ?? [])
-        displayNames = s["displayNames"] as? [String: String] ?? [:]
         toggleKey = KeyCombo(rawValue: s["toggleKey"] as? Int ?? 0).flatMap { KeyCombo.toggleChoices.contains($0) ? $0 : nil } ?? .ctrlOptCmdG
         settingsKey = KeyCombo(rawValue: s["settingsKey"] as? Int ?? KeyCombo.ctrlOptCmdComma.rawValue)
             .flatMap { KeyCombo.settingsChoices.contains($0) ? $0 : nil } ?? .ctrlOptCmdComma

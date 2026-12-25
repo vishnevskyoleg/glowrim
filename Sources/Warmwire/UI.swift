@@ -17,9 +17,9 @@ enum Brand {
 // MARK: - Окно настроек: четыре вкладки, любое изменение сразу на экране, наведение — живой предпросмотр
 
 enum SettingsTab: Int, CaseIterable, Identifiable {
-    case garland = 0, displays, behavior, about
+    case garland = 0, behavior, about
     var id: Int { rawValue }
-    var title: String { L(["Гирлянда", "Экраны", "Поведение", "О программе"][rawValue]) }
+    var title: String { L(["Гирлянда", "Поведение", "О программе"][rawValue]) }
 }
 
 /// Живой предпросмотр карточки или режима под указателем: включается через 0,2 с неподвижного наведения, один на все плитки.
@@ -64,7 +64,7 @@ struct SettingsView: View {
     let models: [ModelInfo]
 
     /// Высота, при которой каждая вкладка видна целиком. На низком экране окно ниже, вкладка прокручивается.
-    static let idealSize = NSSize(width: 660, height: 726)
+    static let idealSize = NSSize(width: 660, height: 764)
 
     init(settings: Settings, hover: HoverPreview? = nil, models: [ModelInfo]) {
         self.settings = settings
@@ -85,7 +85,6 @@ struct SettingsView: View {
             Group {
                 switch status.settingsTab {
                 case .garland: GarlandTab(settings: settings, hover: hover, models: models)
-                case .displays: DisplaysTab(settings: settings)
                 case .behavior: BehaviorTab(settings: settings)
                 case .about: AboutTab(settings: settings)
                 }
@@ -133,6 +132,7 @@ private struct SectionTitle: View {
 /// Вкладка «Гирлянда»: вид, мигание, размер, яркость, скорость, края.
 struct GarlandTab: View {
     @ObservedObject var settings: Settings
+    @ObservedObject var status = GarlandStatus.shared
     let hover: HoverPreview
     let models: [ModelInfo]
 
@@ -194,10 +194,28 @@ struct GarlandTab: View {
                         }
                     }
                 }
+                GridRow {
+                    HStack(spacing: 10) {
+                        SectionTitle(text: L("Надпись"))
+                        Picker(L("Надпись"), selection: $settings.sign) { ForEach(SignStyle.allCases) { Text($0.title).tag($0) } }
+                            .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
+                    if status.hasNotch {
+                        Toggle(L("Огни по контуру выреза камеры"), isOn: $settings.notchLights).toggleStyle(.checkbox)
+                    } else if signHidden {
+                        signNote
+                    }
+                }
+                if status.hasNotch && signHidden { signNote }
             }
         }
         .padding(.horizontal, 24).padding(.vertical, 14)
         .frame(width: 660, alignment: .leading)
+    }
+
+    private var signHidden: Bool { settings.sign != .none && !settings.edges.top }
+    private var signNote: some View {
+        Text(L("Надпись видна, когда гирлянда есть сверху")).font(.caption).foregroundStyle(Brand.quiet)
     }
 }
 
@@ -403,7 +421,7 @@ struct AboutTab: View {
             Button(L("Сбросить"), role: .destructive) { settings.resetToDefaults() }
             Button(L("Отмена"), role: .cancel) {}
         } message: {
-            Text(L("Вид, мигание, экраны, клавиши и поведение вернутся к исходным. Запуск при входе не изменится."))
+            Text(L("Вид, мигание, клавиши и поведение вернутся к исходным. Запуск при входе не изменится."))
         }
     }
 }
@@ -453,8 +471,8 @@ final class GarlandStatus: ObservableObject {
     static let shared = GarlandStatus()
     @Published var reasonText: String?
     @Published var visible = true
-    /// Подключенные экраны, первый — главный.
-    @Published var displays: [DisplayInfo] = []
+    /// Есть ли среди подключенных экранов экран с вырезом: без него огни вокруг выреза предлагать незачем.
+    @Published var hasNotch = false
     /// Сочетание занято macOS или она отказалась его назначить.
     @Published var toggleKeyTaken = false
     @Published var settingsKeyTaken = false
@@ -463,17 +481,14 @@ final class GarlandStatus: ObservableObject {
     /// Открытая вкладка окна настроек («О программе» из меню).
     @Published var settingsTab: SettingsTab = .garland
 
-    func refreshDisplays() {
-        let now = DisplayInfo.current()
-        if now != displays { displays = now }
+    func refreshNotch() {
+        let now = DisplayInfo.current().contains(where: \.hasNotch)
+        if now != hasNotch { hasNotch = now }
     }
 
     /// Почему гирлянды не видно, хотя она включена. nil — видно или выключена человеком.
     func note(_ s: Settings) -> String? {
         guard s.enabled else { return nil }
-        if !displays.isEmpty, s.switchedOn, DisplaySelection.active(displays, mode: s.displayMode, off: s.displaysOff).isEmpty {
-            return displays.count == 1 ? L("Выключена на этом экране") : L("Выключена на всех экранах")
-        }
         return reasonText
     }
 }
@@ -782,7 +797,6 @@ final class MenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
         mItem.submenu = mSub
         menu.addItem(mItem)
-        if let d = displaysItem() { menu.addItem(d) }
         menu.addItem(.separator())
         // 4. Настройки, о программе, выход
         let pref = item(L("Настройки…"), #selector(showSettings), key: ",")

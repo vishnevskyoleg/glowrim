@@ -26,9 +26,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         updateStatusItem()
         settingsSub = settings.changed.receive(on: RunLoop.main).sink { [weak self] in self?.settingsChanged() }
-        GarlandStatus.shared.refreshDisplays()
+        GarlandStatus.shared.refreshNotch()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            GarlandStatus.shared.refreshDisplays()
+            GarlandStatus.shared.refreshNotch()
             // монитор отключили или сменили масштаб: открытое окно остается целиком на экране
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.refitWindows() }
         }
@@ -73,10 +73,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
         }
 
-        garland.onDisplaysChange = { [settings] all in
-            if GarlandStatus.shared.displays != all { GarlandStatus.shared.displays = all }
-            settings.displayNames = DisplaySelection.remember(settings.displayNames, connected: all, off: settings.displaysOff)
-        }
         garland.rebuild()
 
         // Первый запуск: огни зажигаются волной (~2 с), затем само открывается окно настроек и один раз — подсказка.
@@ -395,7 +391,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// on: экран с активным окном, если настройки открыли клавишами; иначе экран с указателем.
     func showSettings(on screen: NSScreen? = nil) {
-        GarlandStatus.shared.refreshDisplays()
+        GarlandStatus.shared.refreshNotch()
         let shown = settingsWindow != nil
         let w = makeSettingsWindow()
         place(w, ideal: SettingsView.idealSize, on: screen ?? AppDelegate.screenUnderMouse, keepPosition: shown)

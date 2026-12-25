@@ -27,8 +27,8 @@ private func temporarySuite() -> String {
 private func snapshot(_ s: Settings) -> [String] {
     ["model \(s.model)", "mode \(s.mode)", "thickness \(s.thickness)", "speed \(s.speed)", "brightness \(s.brightness)", "edges \(s.edges)",
      "backdrop \(s.backdrop)", "fullScreen \(s.autoHideFullScreen)", "calls \(s.hideOnCalls)", "menuBar \(s.menuBarIcon)", "dock \(s.dockIcon)",
-     "enabled \(s.enabled)", "sign \(s.sign)", "typing \(s.calmWhileTyping)", "notch \(s.notchLights)", "displays \(s.displayMode)",
-     "off \(s.displaysOff.sorted())", "names \(s.displayNames)", "toggleKey \(s.toggleKey)", "settingsKey \(s.settingsKey)",
+     "enabled \(s.enabled)", "sign \(s.sign)", "typing \(s.calmWhileTyping)", "notch \(s.notchLights)",
+     "toggleKey \(s.toggleKey)", "settingsKey \(s.settingsKey)",
      "calm \(s.calmUntil?.timeIntervalSince1970 ?? 0)", "hidden \(s.hiddenUntil?.timeIntervalSince1970 ?? 0)"]
 }
 
@@ -38,7 +38,7 @@ private func snapshot(_ s: Settings) -> [String] {
         let a = Settings(suite: suite)
         a.model = "cedar"; a.mode = .wave; a.thickness = .lush; a.speed = .fast; a.brightness = 0.4; a.edges = .topSides; a.backdrop = .light
         a.autoHideFullScreen = false; a.hideOnCalls = false; a.menuBarIcon = false; a.dockIcon = true; a.enabled = false; a.sign = .neon
-        a.calmWhileTyping = false; a.notchLights = true; a.displayMode = .chosen; a.displaysOff = ["A", "B"]; a.displayNames = ["A": "DELL"]
+        a.calmWhileTyping = false; a.notchLights = true;
         a.toggleKey = .ctrlOptCmdL; a.settingsKey = .off
         a.calmUntil = Date(timeIntervalSince1970: 4_000_000_000); a.hiddenUntil = Date(timeIntervalSince1970: 4_100_000_000)
         let want = snapshot(a), got = snapshot(Settings(suite: suite))
@@ -55,13 +55,12 @@ private func snapshot(_ s: Settings) -> [String] {
         Check.equal("сброс переживает перезапуск", snapshot(Settings(suite: suite)), fresh)
         Check.ok("после сброса приветствие не повторяется", Settings(suite: suite).firstLaunchDone)
     }
-    withSuite(["model": "lightfur", "mode": 7, "brightness": 40.0, "thickness": 9, "displayMode": 8, "toggleKey": 3, "settingsKey": 99, "speed": "x"]) { suite in
+    withSuite(["model": "lightfur", "mode": 7, "brightness": 40.0, "thickness": 9, "toggleKey": 3, "settingsKey": 99, "speed": "x"]) { suite in
         let s = Settings(suite: suite)
         Check.equal("чужие значения: модель", s.model, "spruce")
         Check.equal("чужие значения: «Случайно» стало «Новогодней»", s.mode, .festive)
         Check.equal("чужие значения: яркость", s.brightness, 1.0)
         Check.equal("чужие значения: толщина", s.thickness, .medium)
-        Check.equal("чужие значения: экраны", s.displayMode, .all)
         Check.equal("чужие значения: сочетание не из списка", s.toggleKey, .ctrlOptCmdG)
         Check.equal("чужие значения: неизвестное сочетание", s.settingsKey, .ctrlOptCmdComma)
         Check.equal("чужие значения: скорость", s.speed, .normal)
@@ -81,35 +80,18 @@ private func snapshot(_ s: Settings) -> [String] {
     }
 }
 
+/// Гирлянда горит на всех экранах: выбор из прошлых сборок ни на что не влияет, в окне и меню его нет.
 @MainActor private func displayChoiceChecks() {
-    let a = Fake.display("A", 1728, 1117, main: true, safeTop: 32), b = Fake.display("B", x: 1728, 1920, 1080), c = Fake.display("C", x: -1920, 1920, 1080)
-    let all = [a, b, c]
-    func lit(_ s: Settings, _ d: [DisplayInfo]) -> [String] { DisplaySelection.active(d, mode: s.displayMode, off: s.displaysOff).map(\.id) }
-    withSuite { suite in
-        let s = Settings(suite: suite)
-        s.setDisplay("B", on: false, among: all)
-        Check.equal("из «всех» выключили B: горят остальные", lit(s, all), ["A", "C"])
-        Check.equal("режим стал «выбранные»", s.displayMode, .chosen)
-        s.setDisplay("A", on: false, among: [a, c])
-        Check.equal("B отключен, выключили A: выбор для B на месте", s.displaysOff, ["A", "B"])
-        Check.equal("B вернулся выключенным", lit(s, all), ["C"])
-        s.displayMode = .main
-        s.setDisplay("C", on: true, among: all)
-        Check.equal("из «только главного» включили C: горят A и C", lit(s, all), ["A", "C"])
-        s.setDisplay("A", on: false, among: all); s.setDisplay("C", on: false, among: all)
-        GarlandStatus.shared.displays = all
-        Check.equal("не горит нигде: в окне сказано почему", GarlandStatus.shared.note(s), L("Выключена на всех экранах"))
-        GarlandStatus.shared.displays = [a]
-        Check.equal("не горит на единственном экране", GarlandStatus.shared.note(s), L("Выключена на этом экране"))
-        s.displaysOff = ["B", "X", "Y"]
-        let rows = DisplayRow.list(displays: [a, c], mode: .chosen, off: s.displaysOff, names: ["B": "DELL", "Y": "LG"])
-        Check.equal("список: подключенные, затем запомненные с именем", rows.map(\.id), ["A", "C", "B", "Y"])
-        Check.equal("список: кто горит", rows.map(\.on), [true, true, false, false])
-        Check.ok("режим «на всех»: отключенных в списке нет", DisplayRow.list(displays: [a], mode: .all, off: ["B"], names: ["B": "DELL"]).count == 1)
-        GarlandStatus.shared.displays = []
+    for mode in 0...2 {
+        withSuite(["displayMode": mode, "displaysOff": ["A", "B"], "displayNames": ["B": "DELL"], "model": "fir"]) { suite in
+            let s = Settings(suite: suite)
+            Check.ok("старый выбор экранов \(mode) не читается", s.displayMode == .all && s.displaysOff.isEmpty)
+            Check.equal("остальные настройки \(mode) на месте", s.model, "fir")
+            s.model = "cedar"
+            Check.ok("после правки \(mode) выбор не вернулся", Settings(suite: suite).displayMode == .all && Settings(suite: suite).displaysOff.isEmpty)
+        }
     }
-    let r = DisplayMap.rects([CGRect(x: 0, y: 0, width: 100, height: 100), CGRect(x: -100, y: 100, width: 100, height: 100)], in: CGSize(width: 400, height: 100))
-    Check.equal("схема: экран выше и левее нарисован выше и левее", r, [CGRect(x: 200, y: 50, width: 50, height: 50), CGRect(x: 150, y: 0, width: 50, height: 50)])
+    Check.equal("вкладки окна", SettingsTab.allCases.map(\.title), [L("Гирлянда"), L("Поведение"), L("О программе")])
 }
 
 private func placementChecks() {
@@ -169,19 +151,11 @@ private func placementChecks() {
 }
 
 @MainActor private func menuChecks() {
-    let three = [Fake.display("A", 1728, 1117, main: true), Fake.display("B", x: 1728, 1920, 1080), Fake.display("C", x: -1920, 1920, 1080)]
     withSuite { suite in
         let s = Settings(suite: suite), mb = MenuBuilder(settings: s, models: Assets().models) {}
         func item(_ m: NSMenu, _ sel: Selector) -> NSMenuItem? { m.items.first { $0.action == sel } }
-        GarlandStatus.shared.displays = [three[0]]
-        let one = mb.quickMenu(includeQuit: true).items.count
-        GarlandStatus.shared.displays = three
         let menu = mb.quickMenu(includeQuit: true)
-        Check.equal("пункт «Экраны» только при нескольких мониторах", menu.items.count, one + 1)
-        let sub = menu.items.compactMap(\.submenu).last!
-        Check.equal("подменю: три режима и три экрана", sub.items.filter { !$0.isSeparatorItem }.count, 6)
-        mb.toggleDisplay(sub.items[5])
-        Check.equal("подменю: экран выключен", s.displaysOff, ["B"])
+        Check.equal("подменю только для вида и мигания", menu.items.filter { $0.submenu != nil }.count, 2)
         Check.equal("подпись клавиш в меню", item(menu, #selector(MenuBuilder.toggleEnabled))?.keyEquivalent, "g")
         s.toggleKey = .off
         Check.equal("без клавиш подписи нет", item(mb.quickMenu(includeQuit: true), #selector(MenuBuilder.toggleEnabled))?.keyEquivalent, "")
@@ -199,7 +173,6 @@ private func placementChecks() {
         v.layoutSubtreeIfNeeded()
         let label = v.subviews.compactMap { $0 as? NSTextField }.first!
         Check.ok("длинная причина помещается в строку меню", label.frame.width >= label.intrinsicContentSize.width - 1)
-        GarlandStatus.shared.displays = []
     }
     Check.ok("значок в Dock: нет значка в меню", AppDelegate.needsDockIcon(chosen: false, menuIconVisible: false, settingsOpen: false))
     Check.ok("значок в Dock: в меню виден, окна закрыты", !AppDelegate.needsDockIcon(chosen: false, menuIconVisible: true, settingsOpen: false))
