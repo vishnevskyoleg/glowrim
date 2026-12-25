@@ -7,7 +7,7 @@ import SwiftUI
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path)); print("ok", path)
 }
 @MainActor func shot<V: View>(_ v: V, size: NSSize, dark: Bool, _ path: String) {
-    let host = NSHostingView(rootView: v.background(dark ? Color(white: 0.16) : Color(white: 0.96)).environment(\.colorScheme, dark ? .dark : .light))
+    let host = NSHostingView(rootView: v.environment(\.controlActiveState, .key).background(dark ? Color(white: 0.16) : Color(white: 0.96)).environment(\.colorScheme, dark ? .dark : .light))
     host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     let w = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: true)
     w.contentView = host
@@ -53,15 +53,37 @@ struct MenuMock: View {
     let out = CommandLine.arguments[1]
     let settings = Settings()
     let models = Assets().models
-    for dark in [true, false] {
-        for tab in SettingsTab.allCases {
-            GarlandStatus.shared.settingsTab = tab
-            shot(SettingsView(settings: settings, models: models), size: NSSize(width: 660, height: 700), dark: dark,
-                 "\(out)/settings-\(tab.rawValue + 1)-\(dark ? "dark" : "light").png")
-        }
-        shot(WelcomeView(settings: settings, models: models) { _ in }, size: NSSize(width: 520, height: 470), dark: dark,
-             "\(out)/welcome-\(dark ? "dark" : "light").png")
+    let status = GarlandStatus.shared
+    func screen(_ id: String, _ name: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, main: Bool = false, notch: Bool = false) -> DisplayInfo {
+        let f = CGRect(x: x, y: y, width: w, height: h)
+        return DisplayInfo(id: id, name: name, frame: f, visibleFrame: f, safeTop: notch ? 32 : 0, isBuiltin: notch, isMain: main)
     }
+    let mac = screen("mac", "Built-in Retina Display", 0, 0, 1512, 982, main: true, notch: true)
+    let three = [mac, screen("dell", "DELL U2723QE", 1512, -200, 2560, 1440), screen("lg", "LG HDR 4K", -1440, -600, 1440, 2560)]
+    let ideal = SettingsView.idealSize
+    for dark in [true, false] {
+        let theme = dark ? "dark" : "light"
+        status.displays = [mac]
+        for tab in SettingsTab.allCases {
+            status.settingsTab = tab
+            shot(SettingsView(settings: settings, models: models), size: ideal, dark: dark, "\(out)/settings-\(tab.rawValue + 1)-\(theme).png")
+        }
+        shot(WelcomeView(settings: settings, models: models) { _ in }, size: NSSize(width: 520, height: 470), dark: dark, "\(out)/welcome-\(theme).png")
+        // три монитора, один выключен, четвертый запомнен и отключен; надпись и занятые клавиши
+        status.displays = three
+        settings.displayMode = .chosen; settings.displaysOff = ["lg", "old"]; settings.displayNames = ["old": "Studio Display"]; settings.sign = .wire
+        status.settingsTab = .displays
+        shot(SettingsView(settings: settings, models: models), size: ideal, dark: dark, "\(out)/displays-3-\(theme).png")
+        settings.menuBarIcon = false; status.toggleKeyTaken = true; status.reasonText = L("Спрятана: полноэкранное приложение")
+        status.settingsTab = .behavior
+        shot(SettingsView(settings: settings, models: models), size: ideal, dark: dark, "\(out)/behavior-problems-\(theme).png")
+        // низкий экран: окно короче, вкладка прокручивается
+        status.settingsTab = .garland
+        shot(SettingsView(settings: settings, models: models), size: NSSize(width: ideal.width, height: 520), dark: dark, "\(out)/low-\(theme).png")
+        settings.displayMode = .all; settings.displaysOff = []; settings.displayNames = [:]; settings.sign = .none
+        settings.menuBarIcon = true; status.toggleKeyTaken = false; status.reasonText = nil
+    }
+    status.displays = three
     // Значок строки меню: SVG для макетов, снимки 1x/2x на светлой и темной строке
     let f = { (p: NSPoint) in String(format: "%.3f %.3f", p.x, p.y) }
     var d = "", pt = [NSPoint](repeating: .zero, count: 3)

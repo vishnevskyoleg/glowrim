@@ -7,13 +7,6 @@ enum AppName {
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
 }
 
-/// Что открыто: сейчас все модели, режимы и «Края».
-enum Store {
-    static let paidEnabled = false                     // ограничений нет, все открыто
-    static let freeModels: Set<String> = ["spruce", "fir", "cedar", "snowsilver", "whitesnow", "sprucecluster"]
-    static let freeModes: Set<BlinkMode> = [.steady, .twinkle]
-}
-
 /// Надпись под вырезом камеры.
 enum SignStyle: Int, CaseIterable, Identifiable {
     case none = 0, marquee, neon, wire
@@ -79,7 +72,9 @@ enum Backdrop: Int, CaseIterable, Identifiable {
 /// Все настройки хранятся в UserDefaults и переживают перезапуск.
 /// Читаем только постоянный домен приложения — аргументы запуска настройки не перекрывают.
 final class Settings: ObservableObject {
-    private let d = UserDefaults.standard
+    private let d: UserDefaults
+    private let domain: String
+    private let persists: Bool
     private let store: [String: Any]
     let changed = PassthroughSubject<Void, Never>()
 
@@ -100,67 +95,70 @@ final class Settings: ObservableObject {
     @Published var displayMode: DisplayMode { didSet { save("displayMode", displayMode.rawValue) } }
     /// UUID экранов, выключенных в режиме «выбранные». Отключенный монитор остается в списке: вернется с тем же выбором.
     @Published var displaysOff: Set<String> { didSet { save("displaysOff", displaysOff.sorted()) } }
-    /// Сохраненный ключ «unlocked» из 1.0; при Store.paidEnabled = false ни на что не влияет.
-    @Published var isUnlocked: Bool { didSet { save("unlocked", isUnlocked) } }
-    func isLocked(model m: String) -> Bool { Store.paidEnabled && !isUnlocked && !Store.freeModels.contains(m) }
-    func isLocked(mode m: BlinkMode) -> Bool { Store.paidEnabled && !isUnlocked && !Store.freeModes.contains(m) }
-    var edgesLocked: Bool { Store.paidEnabled && !isUnlocked }
-    /// Предпросмотр закрытого — 10 секунд, затем возвращается выбранное.
-    private var previewEnd: DispatchWorkItem?
-    func preview(mode m: BlinkMode?) {
-        if UserDefaults.standard.bool(forKey: "testDebug") {
-            FileHandle.standardError.write("\(Date().timeIntervalSince1970) preview mode \(m.map { "\($0.rawValue)" } ?? "nil")\n".data(using: .utf8)!)
-        }
-        previewEnd?.cancel()
-        previewMode = m
-        if let m, isLocked(mode: m) { schedulePreviewEnd() }
-    }
-    func preview(model m: String?) {
-        previewEnd?.cancel()
-        previewModel = m
-        if let m, isLocked(model: m) { schedulePreviewEnd() }
-    }
-    private func schedulePreviewEnd() {
-        let w = DispatchWorkItem { [weak self] in
-            if UserDefaults.standard.bool(forKey: "testDebug") { FileHandle.standardError.write("\(Date().timeIntervalSince1970) preview end (10 s)\n".data(using: .utf8)!) }
-            self?.previewMode = nil; self?.previewModel = nil
-        }
-        previewEnd = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: w)
-    }
+    /// Имена мониторов по UUID: по ним отключенный монитор узнают в списке.
+    @Published var displayNames: [String: String] { didSet { if displayNames != oldValue { save("displayNames", displayNames) } } }
+    /// Живой предпросмотр: пока указатель на карточке. nil — показываем выбранное.
+    func preview(mode m: BlinkMode?) { if previewMode != m { previewMode = m } }
+    func preview(model m: String?) { if previewModel != m { previewModel = m } }
     /// «Тише, пока печатаю»: после 3 с набора мигание плавно уходит в спокойное, через 10 с без набора возвращается.
     @Published var calmWhileTyping: Bool { didSet { save("calmWhileTyping", calmWhileTyping) } }
     /// Огни по контуру выреза камеры (опция, по умолчанию выключено).
     @Published var notchLights: Bool { didSet { save("notchLights", notchLights) } }
     @Published var typingNow = false { didSet { if typingNow != oldValue { changed.send() } } }
     /// «Спокойный режим на 1 час»: до этого времени показывается «Дыхание», потом сам возвращается выбранный режим.
-    @Published var calmUntil: Date? { didSet { if !loading && !Settings.isTestRun { d.set(calmUntil, forKey: "calmUntil") }; changed.send() } }
+    @Published var calmUntil: Date? { didSet { if !loading && persists { d.set(calmUntil, forKey: "calmUntil") }; changed.send() } }
     /// Временное «спрятать до» (1 час / до завтра); не путать с выключателем.
-    @Published var hiddenUntil: Date? { didSet { if !loading && !Settings.isTestRun { d.set(hiddenUntil, forKey: "hiddenUntil") }; changed.send() } }
+    @Published var hiddenUntil: Date? { didSet { if !loading && persists { d.set(hiddenUntil, forKey: "hiddenUntil") }; changed.send() } }
+    /// Клавиши «спрятать и показать» и «настройки».
+    @Published var toggleKey: KeyCombo { didSet { save("toggleKey", toggleKey.rawValue) } }
+    @Published var settingsKey: KeyCombo { didSet { save("settingsKey", settingsKey.rawValue) } }
     /// Живой предпросмотр в окне настроек (не сохраняется).
     @Published var previewMode: BlinkMode? { didSet { changed.send() } }
     @Published var previewModel: String? { didSet { changed.send() } }
 
     var effectiveMode: BlinkMode {
         if let p = previewMode { return p }
-        if let c = calmUntil, c > Date() { return isLocked(mode: .breathe) ? .steady : .breathe }
-        if calmWhileTyping && typingNow { return isLocked(mode: .breathe) ? .steady : .breathe }
-        return isLocked(mode: mode) ? .twinkle : mode
+        if let c = calmUntil, c > Date() { return .breathe }
+        if calmWhileTyping && typingNow { return .breathe }
+        return mode
     }
-    var effectiveEdges: Edges { edgesLocked ? .all : edges }
+    var effectiveEdges: Edges { edges }
+
+    /// Включена ли гирлянда человеком: выключатель и «спрятать на время». Созвон и полный экран сюда не входят,
+    /// поэтому выключатель в окне и меню не показывает «выключено», когда гирлянда спряталась сама.
+    var switchedOn: Bool { enabled && !(hiddenUntil.map { $0 > Date() } ?? false) }
+    func setSwitched(_ on: Bool) {
+        if on { hiddenUntil = nil; enabled = true } else { enabled = false }
+    }
+
+    /// Выключить или включить один экран. Из режимов «все» и «только главный» переходит в «выбранные»,
+    /// остальные экраны остаются как были. Выбор для отключенных мониторов сохраняется.
+    func setDisplay(_ id: String, on: Bool, among all: [DisplayInfo]) {
+        let lit = Set(DisplaySelection.active(all, mode: displayMode, off: displaysOff).map(\.id))
+        var off = displaysOff.subtracting(all.map(\.id)).union(all.map(\.id).filter { !lit.contains($0) })
+        if on { off.remove(id) } else { off.insert(id) }
+        displaysOff = off
+        displayMode = .chosen
+    }
 
     /// Сброс к заводским настройкам (окно и гирлянда меняются сразу).
     func resetToDefaults() {
-        if Settings.isTestRun { return }
-        if let id = Bundle.main.bundleIdentifier { d.removePersistentDomain(forName: id) }
+        guard persists else { return }
+        d.removePersistentDomain(forName: domain)
         d.set(true, forKey: "firstLaunchV3")
-        model = "spruce"; mode = BlinkMode.defaultMode; thickness = .medium; speed = .normal; brightness = 0.85
+        d.set(true, forKey: "migratedFromWarmwire")
+        previewMode = nil; previewModel = nil
+        model = Settings.defaultModel; mode = BlinkMode.defaultMode; thickness = .medium; speed = .normal; brightness = 0.85
         edges = .all; backdrop = .dark; autoHideFullScreen = true; hideOnCalls = true; menuBarIcon = true
         dockIcon = false; enabled = true; sign = .none; calmUntil = nil; hiddenUntil = nil; calmWhileTyping = true
-        notchLights = false; displayMode = .all; displaysOff = []
+        notchLights = false; displayMode = .all; displaysOff = []; displayNames = [:]
+        toggleKey = .ctrlOptCmdG; settingsKey = .ctrlOptCmdComma
     }
-    static let removedModels: Set<String> = ["lightfur", "fur"]
-    var effectiveModel: String { previewModel ?? (isLocked(model: model) ? "spruce" : model) }
+    static let defaultModel = "spruce"
+    /// Модели этой версии. Незнакомое имя в настройках (старая или новая версия) читается как модель по умолчанию.
+    static let models: Set<String> = ["spruce", "fir", "cedar", "snowsilver", "whitesnow", "sprucecluster"]
+    static let brightnessRange = 0.3...1.0
+    var effectiveModel: String { previewModel ?? model }
 
     /// Пока идет загрузка (в т. ч. тестовые ключи запуска), ничего не сохраняем.
     private var loading = true
@@ -171,24 +169,27 @@ final class Settings: ObservableObject {
 
     private func save(_ k: String, _ v: Any) {
         guard !loading else { return }
-        if Settings.isTestRun { changed.send(); return }
-        d.set(v, forKey: k)
+        if persists { d.set(v, forKey: k) }
         changed.send()
     }
 
     var firstLaunchDone: Bool {
         get { store["firstLaunchV3"] as? Bool ?? false }
-        set { if !Settings.isTestRun { d.set(newValue, forKey: "firstLaunchV3") } }
+        set { if persists { d.set(newValue, forKey: "firstLaunchV3") } }
     }
     var batteryHintShown: Bool {
         get { d.bool(forKey: "batteryHintShown") }
-        set { if !Settings.isTestRun { d.set(newValue, forKey: "batteryHintShown") } }
+        set { if persists { d.set(newValue, forKey: "batteryHintShown") } }
     }
 
-    init() {
+    /// suite — отдельный домен настроек для проверок. Программа без Bundle ID (проверки) читает свой домен, а не настройки пользователя.
+    init(suite: String? = nil) {
+        d = suite.flatMap { UserDefaults(suiteName: $0) } ?? .standard
+        domain = suite ?? Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        persists = suite != nil || !Settings.isTestRun
+        let id = domain
         // Переименование Warmwire → Glowrim: один раз переносим настройки из старого домена (com.warmwire.prototype)
-        let id = Bundle.main.bundleIdentifier ?? "com.glowrim.app"
-        if id != "com.warmwire.prototype", d.object(forKey: "migratedFromWarmwire") == nil {
+        if suite == nil, Bundle.main.bundleIdentifier != nil, id != "com.warmwire.prototype", d.object(forKey: "migratedFromWarmwire") == nil {
             if (d.persistentDomain(forName: id) ?? [:]).isEmpty, let old = d.persistentDomain(forName: "com.warmwire.prototype") {
                 for (k, v) in old { d.set(v, forKey: k) }
             }
@@ -196,13 +197,15 @@ final class Settings: ObservableObject {
         }
         store = d.persistentDomain(forName: id) ?? [:]
         let s = store
-        // Моделей «Мех света» и «Пихта и мех света» больше нет — выбор переводим на модель по умолчанию
-        let savedModel = s["model"] as? String ?? "spruce"
-        model = Settings.removedModels.contains(savedModel) ? "spruce" : savedModel
-        mode = BlinkMode(rawValue: s["mode"] as? Int ?? BlinkMode.defaultMode.rawValue) ?? BlinkMode.defaultMode
+        let savedModel = s["model"] as? String ?? Settings.defaultModel
+        model = Settings.models.contains(savedModel) ? savedModel : Settings.defaultModel
+        // «Случайно» из ранних версий в окне больше нет, ближе всего «Новогодняя»: она тоже меняется сама
+        let savedMode = BlinkMode(rawValue: s["mode"] as? Int ?? BlinkMode.defaultMode.rawValue) ?? BlinkMode.defaultMode
+        mode = savedMode == .shuffle ? .festive : savedMode
         thickness = Thickness(rawValue: s["thickness"] as? Int ?? 1) ?? .medium
         speed = Speed(rawValue: s["speed"] as? Int ?? 1) ?? .normal
-        brightness = s["brightness"] as? Double ?? 0.85
+        let savedBrightness = s["brightness"] as? Double ?? 0.85
+        brightness = savedBrightness.isFinite ? min(max(savedBrightness, Settings.brightnessRange.lowerBound), Settings.brightnessRange.upperBound) : 0.85
         edges = Edges(rawValue: s["edges"] as? Int ?? 0) ?? .all
         backdrop = Backdrop(rawValue: s["backdrop"] as? Int ?? 1) ?? .dark
         autoHideFullScreen = s["autoHideFullScreen"] as? Bool ?? true
@@ -217,7 +220,10 @@ final class Settings: ObservableObject {
         notchLights = s["notchLights"] as? Bool ?? false
         displayMode = DisplayMode(rawValue: s["displayMode"] as? Int ?? 0) ?? .all
         displaysOff = Set(s["displaysOff"] as? [String] ?? [])
-        isUnlocked = s["unlocked"] as? Bool ?? true
+        displayNames = s["displayNames"] as? [String: String] ?? [:]
+        toggleKey = KeyCombo(rawValue: s["toggleKey"] as? Int ?? 0).flatMap { KeyCombo.toggleChoices.contains($0) ? $0 : nil } ?? .ctrlOptCmdG
+        settingsKey = KeyCombo(rawValue: s["settingsKey"] as? Int ?? KeyCombo.ctrlOptCmdComma.rawValue)
+            .flatMap { KeyCombo.settingsChoices.contains($0) ? $0 : nil } ?? .ctrlOptCmdComma
         // Проверка/съемка: явные переопределения только через -test* аргументы, без записи в настройки.
         let a = UserDefaults.standard
         if a.object(forKey: "testMode") != nil, let bm = BlinkMode(rawValue: a.integer(forKey: "testMode")) { mode = bm }
@@ -227,8 +233,6 @@ final class Settings: ObservableObject {
         if a.object(forKey: "testEdges") != nil, let e = Edges(rawValue: a.integer(forKey: "testEdges")) { edges = e }
         if a.object(forKey: "testNotch") != nil { notchLights = a.bool(forKey: "testNotch") }
         if a.object(forKey: "testSign") != nil, let sg = SignStyle(rawValue: a.integer(forKey: "testSign")) { sign = sg }
-        if a.object(forKey: "unlocked") != nil && s["unlocked"] == nil { isUnlocked = a.bool(forKey: "unlocked") }
-        if a.object(forKey: "testUnlocked") != nil { isUnlocked = a.bool(forKey: "testUnlocked") }
         if a.object(forKey: "testEnabled") != nil { enabled = a.bool(forKey: "testEnabled"); hiddenUntil = nil }
         loading = false
     }

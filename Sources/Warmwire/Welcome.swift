@@ -13,13 +13,20 @@ struct WelcomeView: View {
     var onDone: (_ launchAtLogin: Bool) -> Void
     @State private var loginOn = true
 
+    /// Сочетание называем, только если оно работает.
+    private var hint: String {
+        let place = L("Glowrim живет в строке меню: значок с елочкой вверху справа.")
+        guard settings.toggleKey != .off, !GarlandStatus.shared.toggleKeyTaken else { return place }
+        return place + "\n" + LF("Спрятать и показать: %@.", settings.toggleKey.symbols)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 Image(nsImage: Icons.appIcon(size: 52)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Гирлянда уже горит")).font(.title2.weight(.semibold))
-                    Text(L("Выберите вид. Мигание и размер — потом в настройках.")).foregroundStyle(.secondary)
+                    Text(L("Выберите вид. Мигание и размер меняются в настройках.")).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -31,7 +38,7 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(L("Зажигать при входе в систему"), isOn: $loginOn)
                 Label {
-                    Text(L("Glowrim живет в строке меню: значок с елочкой вверху справа.\nСпрятать и показать — ⌃⌥⌘G."))
+                    Text(hint)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(nsImage: Icons.statusIcon())

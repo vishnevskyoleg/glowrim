@@ -25,22 +25,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         buildMainMenu()
 
         updateStatusItem()
-        settingsSub = settings.changed.receive(on: RunLoop.main).sink { [weak self] in self?.updateStatusItem() }
+        settingsSub = settings.changed.receive(on: RunLoop.main).sink { [weak self] in self?.settingsChanged() }
+        GarlandStatus.shared.refreshDisplays()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            GarlandStatus.shared.refreshDisplays()
+            // монитор отключили или сменили масштаб: открытое окно остается целиком на экране
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.refitWindows() }
+        }
+        // строка меню со скрытием показывает значок не сразу: лишний значок в Dock убираем, как только он стал виден
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] n in
+            guard let self, let w = n.object as? NSWindow, w === self.statusItem?.button?.window, w.occlusionState.contains(.visible) else { return }
+            self.updateDockIcon()
+        }
 
-        let hk = HotKeys()
-        let okG = hk.register(key: kVK_ANSI_G, id: 1) { [weak self] in self?.menus.toggleEnabled() }
-        GarlandStatus.shared.hotkeyFailed = !okG
+        hotKeys = HotKeys()
+        registerKeys()
         // режим съемки: сочетание занимаем только с ключом запуска, у пользователей оно свободно
-        if UserDefaults.standard.bool(forKey: "testReplay") { hk.register(key: kVK_ANSI_R, id: 3) { [weak self] in self?.garland.replayIgnition() } }
+        if UserDefaults.standard.bool(forKey: "testReplay") {
+            hotKeys?.register(.replay, keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey | cmdKey) { [weak self] in self?.garland.replayIgnition() }
+        }
         if UserDefaults.standard.bool(forKey: "testSelfCheck") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.selfCheck(hotkeyG: okG) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.selfCheck(hotkeyG: !GarlandStatus.shared.toggleKeyTaken) }
         }
         // второй экземпляр просит показать настройки
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.glowrim.showSettings"), object: nil, queue: .main) { [weak self] _ in
             self?.showSettings()
         }
-        hk.register(key: kVK_ANSI_Comma, id: 2) { [weak self] in self?.showSettings() }
-        hotKeys = hk
 
         // Проверка: собственная подложка под гирляндой (чужие окна не трогаем).
         if let bd = UserDefaults.standard.string(forKey: "backdropTest") { showBackdrop(bd) }
@@ -140,10 +150,37 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.terminate(nil)
     }
 
-    /// Экран, где сейчас указатель: окна открываются там, где смотрит человек.
+    /// Что назначено и что показано сейчас: клавиши и значки трогаем, только когда их настройка сменилась,
+    /// а не на каждое движение ползунка.
+    private var keysInUse: [KeyCombo] = []
+    private var iconsInUse: [Bool] = []
+
+    func settingsChanged() {
+        if keysInUse != [settings.toggleKey, settings.settingsKey] { registerKeys() }
+        if iconsInUse != [settings.menuBarIcon, settings.dockIcon] {
+            let appears = settings.menuBarIcon && statusItem == nil
+            updateStatusItem()
+            iconsInUse = [settings.menuBarIcon, settings.dockIcon]
+            // новый значок система рисует не сразу: поместился ли он, проверит updateStatusItem через секунду
+            if appears { GarlandStatus.shared.menuIconVisible = true } else { updateDockIcon() }
+        }
+    }
+
+    func registerKeys() {
+        keysInUse = [settings.toggleKey, settings.settingsKey]
+        guard let hk = hotKeys else { return }
+        let system = HotKeys.systemKeys()
+        let okToggle = hk.set(.toggle, settings.toggleKey) { [weak self] in self?.menus.toggleEnabled() }
+        let okSettings = hk.set(.settings, settings.settingsKey) { [weak self] in self?.showSettings(on: NSScreen.main) }
+        let st = GarlandStatus.shared
+        st.toggleKeyTaken = !okToggle || HotKeys.takenBySystem(settings.toggleKey, system: system)
+        st.settingsKeyTaken = !okSettings || HotKeys.takenBySystem(settings.settingsKey, system: system)
+    }
+
+    /// Экран, где сейчас указатель: окна открываются там, где работает человек.
     static var screenUnderMouse: NSScreen? {
-        let m = NSEvent.mouseLocation
-        return NSScreen.screens.first { $0.frame.contains(m) } ?? NSScreen.main ?? NSScreen.screens.first
+        let s = NSScreen.screens
+        return WindowPlacement.index(of: NSEvent.mouseLocation, in: s.map(\.frame)).map { s[$0] } ?? NSScreen.main ?? s.first
     }
 
     /// Окна приложения — над гирляндой (она на уровень ниже Dock), иначе надпись их перекрывает.
@@ -154,16 +191,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Значок в Dock виден, пока открыто окно настроек (или если так выбрано, или значка в строке меню нет).
     func updateDockIcon() {
-        let statusVisible = statusItem?.button?.window?.occlusionState.contains(.visible) ?? false
-        StatusVisibility.visible = statusVisible && settings.menuBarIcon
-        let need = settings.dockIcon || settingsWindow?.isVisible == true || !settings.menuBarIcon || !statusVisible
+        iconsInUse = [settings.menuBarIcon, settings.dockIcon]
+        // строка меню скрывается сама: значок не виден, но на месте
+        let barHides = UserDefaults.standard.bool(forKey: "_HIHideMenuBar")
+        let statusVisible = settings.menuBarIcon && (barHides || statusItem?.button?.window?.occlusionState.contains(.visible) ?? false)
+        if GarlandStatus.shared.menuIconVisible != statusVisible { GarlandStatus.shared.menuIconVisible = statusVisible }
+        let need = AppDelegate.needsDockIcon(chosen: settings.dockIcon, menuIconVisible: statusVisible, settingsOpen: settingsWindow?.isVisible == true)
         let want: NSApplication.ActivationPolicy = need ? .regular : .accessory
         if NSApp.activationPolicy() != want { NSApp.setActivationPolicy(want) }
     }
 
+    /// Значок в Dock нужен, если его выбрали, если значка в строке меню не видно или пока открыты настройки.
+    static func needsDockIcon(chosen: Bool, menuIconVisible: Bool, settingsOpen: Bool) -> Bool { chosen || !menuIconVisible || settingsOpen }
+
     func windowWillClose(_ notification: Notification) {
-        settings.previewMode = nil
-        settings.previewModel = nil
+        hover.stop()
         // приветствие закрыли любым способом («Готово», красная кнопка, Esc, ⌘W): значок в Dock уходит, подсказка появляется
         let welcomed = welcomeWindow != nil && (notification.object as? NSWindow) === welcomeWindow
         if welcomed { welcomeWindow = nil }
@@ -177,11 +219,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func showMenuBarTip() {
         hideMenuBarTip()
         let anchor = statusItem?.button?.window.flatMap { w -> NSRect? in
-            StatusVisibility.visible || w.occlusionState.contains(.visible) ? w.frame : nil
+            GarlandStatus.shared.menuIconVisible || w.occlusionState.contains(.visible) ? w.frame : nil
         }
         let text = NSTextField(wrappingLabelWithString: anchor != nil
             ? L("Glowrim здесь: щелкните значок, чтобы спрятать гирлянду, сменить вид или открыть настройки.")
-            : L("Значок Glowrim не поместился в строку меню. Настройки: ⌃⌥⌘ и запятая. Спрятать гирлянду: ⌃⌥⌘G."))
+            : L("Значок Glowrim не поместился в строку меню, поэтому он стоит в Dock. Оттуда же открываются настройки."))
         text.font = .systemFont(ofSize: 13, weight: .medium)
         text.preferredMaxLayoutWidth = 260
         text.frame.size = text.fittingSize
@@ -191,7 +233,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         close.contentTintColor = .secondaryLabelColor
         let arrowH: CGFloat = anchor != nil ? 9 : 0
         let size = NSSize(width: text.frame.width + 56, height: text.frame.height + 24 + arrowH)
-        let screen = anchor.flatMap { a in NSScreen.screens.first { $0.frame.intersects(a) } } ?? NSScreen.screens.first
+        let screen = anchor.flatMap { a in NSScreen.screens.first { $0.frame.intersects(a) } } ?? AppDelegate.screenUnderMouse
         let v = screen?.visibleFrame ?? .zero
         var x = (anchor?.midX ?? v.midX) - size.width / 2
         x = min(max(x, v.minX + 8), v.maxX - size.width - 8)
@@ -233,7 +275,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func offerCalmMode() {
         // Не модально и не навсегда: плашка с кнопкой; «Включить» = спокойный режим на 3 часа, потом все возвращается.
         guard !settings.batteryHintShown, settings.mode != .steady, settings.mode != .breathe, batteryPanel == nil else { return }
-        guard let v = NSScreen.screens.first?.visibleFrame else { return }
+        guard GarlandStatus.shared.visible, settings.switchedOn, let v = AppDelegate.screenUnderMouse?.visibleFrame else { return }
         settings.batteryHintShown = true
         let label = NSTextField(labelWithString: L("Батарея ниже 20%. Включить спокойный режим?"))
         label.font = .systemFont(ofSize: 13, weight: .medium)
@@ -299,16 +341,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Приветствие (первый запуск или -testWelcome YES): один экран, после «Готово» окон больше нет.
     func showWelcome() {
         let w = makeWelcomeWindow()
-        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
-        if let s = AppDelegate.screenUnderMouse {
-            let v = s.visibleFrame
-            w.setFrameOrigin(NSPoint(x: v.midX - w.frame.width / 2, y: v.midY - w.frame.height / 2))
-        }
-        DispatchQueue.main.async {
-            NSApp.activate(ignoringOtherApps: true)
-            w.makeKeyAndOrderFront(nil)
-            w.orderFrontRegardless()
-        }
+        place(w, ideal: w.contentLayoutRect.size, on: AppDelegate.screenUnderMouse, keepPosition: false)
+        present(w)
     }
 
     /// Окно приветствия, еще не показанное. Запуск при входе включает только «Готово» с галочкой.
@@ -326,35 +360,66 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let w = SettingsWindow(contentViewController: host)
         w.title = L("Добро пожаловать в Glowrim")
         w.styleMask = [.titled, .closable]
-        w.isReleasedWhenClosed = false
-        w.level = AppDelegate.aboveGarland
-        w.delegate = self
+        prepare(w)
         welcomeWindow = w
         return w
     }
 
-    func showSettings() {
-        if settingsWindow == nil {
-            let host = NSHostingController(rootView: SettingsView(settings: settings, models: garland.assets.models))
-            let w = SettingsWindow(contentViewController: host)
-            w.title = L("Настройки Glowrim")
-            w.styleMask = [.titled, .closable, .miniaturizable]
-            w.isReleasedWhenClosed = false
-            w.delegate = self
-            w.level = AppDelegate.aboveGarland
-            settingsWindow = w
-        }
+    /// Общий предпросмотр для окна: закрытие окна снимает его вместе с отложенным.
+    private(set) lazy var hover = HoverPreview(settings)
+
+    /// Окно настроек, еще не показанное.
+    func makeSettingsWindow() -> NSWindow {
+        if let w = settingsWindow { return w }
+        let host = NSHostingController(rootView: SettingsView(settings: settings, hover: hover, models: garland.assets.models))
+        host.sizingOptions = []      // высоту задает экран, а не содержимое
+        let w = SettingsWindow(contentViewController: host)
+        w.title = L("Настройки Glowrim")
+        w.styleMask = [.titled, .closable, .miniaturizable]
+        prepare(w)
+        settingsWindow = w
+        return w
+    }
+
+    private func prepare(_ w: NSWindow) {
+        w.isReleasedWhenClosed = false
+        w.delegate = self
+        w.level = AppDelegate.aboveGarland
+        // окно приходит на текущий рабочий стол, а не уводит человека на тот, где его открывали в прошлый раз
+        w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+    }
+
+    /// on: экран с активным окном, если настройки открыли клавишами; иначе экран с указателем.
+    func showSettings(on screen: NSScreen? = nil) {
+        GarlandStatus.shared.refreshDisplays()
+        let shown = settingsWindow != nil
+        let w = makeSettingsWindow()
+        place(w, ideal: SettingsView.idealSize, on: screen ?? AppDelegate.screenUnderMouse, keepPosition: shown)
+        present(w)
+    }
+
+    func place(_ w: NSWindow, ideal content: NSSize, on screen: NSScreen?, keepPosition: Bool) {
+        if let v = screen?.visibleFrame { place(w, ideal: content, visible: v, keepPosition: keepPosition) }
+    }
+    func place(_ w: NSWindow, ideal content: NSSize, visible v: NSRect, keepPosition: Bool) {
+        let ideal = w.frameRect(forContentRect: NSRect(origin: .zero, size: content)).size
+        w.setFrame(WindowPlacement.frame(ideal: ideal, visible: v, previous: keepPosition ? w.frame : nil), display: false)
+    }
+
+    /// Экраны изменились: открытые окна подгоняем под экран, на который их перенесла macOS.
+    func refitWindows() {
+        if let w = settingsWindow, w.isVisible { place(w, ideal: SettingsView.idealSize, on: w.screen ?? AppDelegate.screenUnderMouse, keepPosition: true) }
+        if let w = welcomeWindow, w.isVisible { place(w, ideal: w.contentLayoutRect.size, on: w.screen ?? AppDelegate.screenUnderMouse, keepPosition: true) }
+    }
+
+    private func present(_ w: NSWindow) {
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
-        // по центру экрана с указателем, внутри области без гирлянды (раньше — всегда главный экран)
-        if let w = settingsWindow, let s = AppDelegate.screenUnderMouse {
-            let v = s.visibleFrame
-            w.setFrameOrigin(NSPoint(x: v.midX - w.frame.width / 2, y: v.midY - w.frame.height / 2))
-        }
         // после смены политики активации окно показываем следующим тактом, поверх всех
-        DispatchQueue.main.async { [weak self] in
+        DispatchQueue.main.async {
             NSApp.activate(ignoringOtherApps: true)
-            self?.settingsWindow?.makeKeyAndOrderFront(nil)
-            self?.settingsWindow?.orderFrontRegardless()
+            if w.isMiniaturized { w.deminiaturize(nil) }
+            w.makeKeyAndOrderFront(nil)
+            w.orderFrontRegardless()
         }
     }
 
