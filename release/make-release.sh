@@ -5,6 +5,8 @@
 #   release/make-release.sh                 → release/dist/Glowrim.{dmg,zip} + .sha256 (версия — в теге v<версия>)
 #   VERSION=1.0.0 release/make-release.sh   → своя версия (в Info.plist копии, исходники не трогаются)
 #   REF=<коммит|ветка> ...                  → собрать не HEAD, а другой коммит
+#   DMGBUILD=<путь к dmgbuild> ...          → окно DMG с раскладкой и фоном; без него простой DMG
+#   FEED=<папка> ...                        → куда положить updates.json и appcast.xml (сначала рядом с DMG, в OUT)
 #   SMOKE=1 ...                             → пробный запуск из DMG (показывает гирлянду на экране)
 #   GH_OWNER=<логин> GH_REPO=<репо> ...     → адреса загрузки в каске и ленте обновлений
 #   DEVELOPER_ID="Developer ID Application: Имя (TEAMID)" NOTARY_PROFILE=glowrim ...
@@ -18,22 +20,22 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # Раскладка проекта: release/ рядом с Warmwire/. В публичном репо: release/ внутри исходников.
-if [ -d "$HERE/../Warmwire" ]; then DEFAULT_SRC="$HERE/../Warmwire"; DEFAULT_FEED="$HERE/repo"
-else DEFAULT_SRC="$HERE/.."; DEFAULT_FEED="$HERE/.."; fi
+if [ -d "$HERE/../Warmwire" ]; then DEFAULT_SRC="$HERE/../Warmwire"; else DEFAULT_SRC="$HERE/.."; fi
 SRC="${SRC:-$DEFAULT_SRC}"
-FEED="${FEED:-$DEFAULT_FEED}"
 REF="${REF:-HEAD}"
 OUT="${OUT:-$HERE/dist}"
+FEED="${FEED:-$OUT}"            # в исходники сборка ничего не пишет: ленту в репозиторий кладут вместе с выпуском
 GH_OWNER="${GH_OWNER:-vishnevskyoleg}"
 GH_REPO="${GH_REPO:-glowrim}"
-SITE="${SITE:-https://lovelyfriendly.com/garland}"
+SITE="${SITE:-https://github.com/$GH_OWNER/$GH_REPO}"
 MIN_MACOS="13.0"
 VENV="$HERE/.tools/venv"
+DMGBUILD="${DMGBUILD:-$VENV/bin/dmgbuild}"
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'ОШИБКА: %s\n' "$*" >&2; exit 1; }
 
-for tool in git swiftc lipo codesign hdiutil ditto shasum tiffutil /usr/libexec/PlistBuddy; do
+for tool in git swiftc lipo vtool otool codesign hdiutil ditto shasum tiffutil /usr/libexec/PlistBuddy; do
   command -v "$tool" >/dev/null 2>&1 || die "нет инструмента: $tool"
 done
 
@@ -61,23 +63,26 @@ VERSION="${VERSION:-$SRC_VERSION}"
 BASENAME="$APP_NAME"                      # файлы без версии (Glowrim.dmg): версия живет в теге релиза v$VERSION
 echo "Приложение: $APP_NAME $VERSION ($BUNDLE_ID), коммит $COMMIT"
 
-# ---------- 2. Сборка штатным build.sh (ресурсы, Info.plist, значок) ----------
-say "build.sh (ресурсы и Info.plist)"
-( cd "$WORK/src" && ./build.sh ) >"$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; die "build.sh не прошел"; }
+# ---------- 2. Сборка штатным build.sh: оба процессора, ресурсы, Info.plist, значок ----------
+say "build.sh (arm64 + x86_64, macOS $MIN_MACOS+)"
+( cd "$WORK/src" && ARCHS="arm64 x86_64" ./build.sh ) >"$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; die "build.sh не прошел"; }
 APP="$WORK/src/build/$APP_NAME.app"
 [ -d "$APP" ] || die "build.sh не создал $APP"
 EXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
 
-# ---------- 3. Universal: два прохода swiftc и lipo ----------
-say "Universal-бинарь (arm64 + x86_64, macOS $MIN_MACOS+)"
-for arch in arm64 x86_64; do
-  ( cd "$WORK/src" && swiftc -O -target "$arch-apple-macosx$MIN_MACOS" -module-name Warmwire \
-      Sources/Warmwire/*.swift -o "$WORK/$EXE-$arch" ) >"$WORK/swiftc-$arch.log" 2>&1 \
-    || { tail -30 "$WORK/swiftc-$arch.log"; die "swiftc $arch не собрал"; }
-done
-lipo -create "$WORK/$EXE-arm64" "$WORK/$EXE-x86_64" -output "$APP/Contents/MacOS/$EXE"
-ARCHS="$(lipo -archs "$APP/Contents/MacOS/$EXE")"
+# ---------- 3. Проверка сборки ----------
+BIN="$APP/Contents/MacOS/$EXE"
+ARCHS="$(lipo -archs "$BIN")"
 case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) echo "Архитектуры: $ARCHS" ;; *) die "не universal: $ARCHS" ;; esac
+for arch in arm64 x86_64; do
+  got="$(vtool -arch "$arch" -show-build "$BIN" | awk '$1=="minos"{print $2}')"
+  [ "$got" = "$MIN_MACOS" ] || die "$arch: нужна macOS $got вместо $MIN_MACOS"
+done
+[ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$APP/Contents/Info.plist")" = "$MIN_MACOS" ] || die "LSMinimumSystemVersion не $MIN_MACOS"
+if otool -L "$BIN" | awk 'NR>1 && /^\t/{print $1}' | grep -vE '^(/System/Library/Frameworks/|/usr/lib/)'; then die "программа зависит от чужих библиотек"; fi
+# в открытый файл не должны попасть пути этого Mac; -a: ищем и в самой программе
+if grep -raqE "/Users/|$WORK" "$APP"; then die "внутри приложения остались пути этого Mac"; fi
+echo "macOS $MIN_MACOS+ для обоих процессоров, только системные библиотеки, путей этого Mac нет"
 
 if [ "$VERSION" != "$SRC_VERSION" ]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
@@ -113,7 +118,7 @@ BG_TIFF="$WORK/background.tiff"
 [ -f "$BG_PNG" ] || die "нет фона $BG_PNG (python3 release/tools/make_images.py)"
 tiffutil -cathidpicheck "$BG_PNG" "$HERE/assets/dmg-background@2x.png" -out "$BG_TIFF" >/dev/null 2>&1
 
-if [ -x "$VENV/bin/dmgbuild" ]; then
+if [ -x "$DMGBUILD" ]; then
   # dmgbuild пишет .DS_Store сам, без Finder и AppleScript: окна не открываются
   cat >"$WORK/dmg-settings.py" <<PY
 import os.path
@@ -136,10 +141,10 @@ format = "UDZO"
 filesystem = "HFS+"
 hide_extension = [os.path.basename(app)]
 PY
-  "$VENV/bin/dmgbuild" -s "$WORK/dmg-settings.py" -D app="$APP" -D background="$BG_TIFF" \
+  "$DMGBUILD" -s "$WORK/dmg-settings.py" -D app="$APP" -D background="$BG_TIFF" \
     "$APP_NAME" "$DMG" >"$WORK/dmg.log" 2>&1 || { tail -30 "$WORK/dmg.log"; die "dmgbuild не собрал DMG"; }
 else
-  echo "dmgbuild нет ($VENV), простой DMG без раскладки значков. Поставить:"
+  echo "dmgbuild нет ($DMGBUILD), простой DMG без раскладки значков. Поставить:"
   echo "  python3 -m venv $VENV && $VENV/bin/pip install dmgbuild"
   mkdir -p "$WORK/dmg/.background"
   ditto "$APP" "$WORK/dmg/$APP_NAME.app"
@@ -170,19 +175,26 @@ cat "$OUT/SHA256SUMS.txt"
 
 # ---------- 7. Проверка DMG: монтируется, подпись цела, приложение запускается ----------
 say "Проверка DMG"
-hdiutil verify "$DMG" >/dev/null 2>&1 && echo "hdiutil verify: ок"
+hdiutil verify "$DMG" >/dev/null 2>&1 || die "hdiutil verify: DMG поврежден"
+echo "hdiutil verify: ок"
 MNT="$WORK/mnt"
 mkdir -p "$MNT"
 hdiutil attach "$DMG" -nobrowse -readonly -noautoopen -mountpoint "$MNT" -quiet
 [ -d "$MNT/$APP_NAME.app" ] || die "в DMG нет $APP_NAME.app"
 [ -L "$MNT/Applications" ] && [ "$(readlink "$MNT/Applications")" = "/Applications" ] || die "в DMG нет ярлыка Applications"
 [ -f "$MNT/.DS_Store" ] && echo "раскладка окна (.DS_Store): есть"
-codesign --verify --deep --strict "$MNT/$APP_NAME.app" && echo "подпись в DMG: ок"
+codesign --verify --deep --strict "$MNT/$APP_NAME.app" || die "подпись в DMG не проходит проверку"
+echo "подпись в DMG: ок"
 for f in LICENSE NOTICE LICENSE-ART.md COMMERCIAL.md TRADEMARKS.md; do
   cmp -s "$WORK/src/$f" "$MNT/$APP_NAME.app/Contents/Resources/Licenses/$f" || die "в DMG нет $f"
   unzip -p "$ZIP" "$APP_NAME.app/Contents/Resources/Licenses/$f" | cmp -s - "$WORK/src/$f" || die "в zip нет $f"
 done
 echo "лицензии в DMG и zip: ок"
+diff -r "$APP" "$MNT/$APP_NAME.app" >/dev/null || die "приложение в DMG отличается от собранного"
+mkdir "$WORK/unzip" && ditto -x -k "$ZIP" "$WORK/unzip" && diff -r "$APP" "$WORK/unzip/$APP_NAME.app" >/dev/null || die "приложение в zip отличается от собранного"
+codesign --verify --deep --strict "$WORK/unzip/$APP_NAME.app" || die "подпись в zip не проходит проверку"
+echo "приложение в DMG и zip то же: ок"
+if spctl -a -t exec "$MNT/$APP_NAME.app" 2>/dev/null; then echo "Gatekeeper: пропускает"; else echo "Gatekeeper: без нотаризации не пропускает, нужен первый запуск по инструкции"; fi
 echo "архитектуры в DMG: $(lipo -archs "$MNT/$APP_NAME.app/Contents/MacOS/$EXE")"
 
 if [ "${SMOKE:-0}" = "1" ]; then
@@ -270,8 +282,7 @@ XML
 python3 -m json.tool "$FEED/updates.json" >/dev/null || die "битый JSON: $FEED/updates.json"
 xmllint --noout "$FEED/appcast.xml"
 echo "$FEED: updates.json, appcast.xml — версия $VERSION"
-rm -f "$FEED/latest.json"   # прежний формат; приложение читает GitHub Releases API
 
 say "Готово: $APP_NAME $VERSION → тег релиза v$VERSION"
 ls -l "$OUT"
-echo "Коммит: $COMMIT · $ARCHS · подпись ad-hoc · пробный запуск: $SMOKE"
+echo "Коммит: $COMMIT · $ARCHS · пробный запуск: $SMOKE"
