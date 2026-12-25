@@ -87,6 +87,8 @@ Start it from Applications, not from the disk image or Downloads: Launch at logi
 
 Requirements: macOS 13 Ventura or later, Apple silicon or Intel (one universal app).
 
+On Windows 11? A beta is in the works, see [windows/README.md](windows/README.md).
+
 ## First launch
 
 Glowrim is signed ad hoc but **not notarized by Apple** (notarization costs USD 99 a year). macOS blocks such apps on the first launch. Apple has not checked this app for malware, so allow it only if you downloaded it from this repository. The code is here to read or build yourself. You allow each version once.

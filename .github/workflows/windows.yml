@@ -1,0 +1,240 @@
+name: Windows
+
+# Builds Glowrim for Windows with MSVC and runs the tests that need no person.
+# Nothing is published here: the result is an artifact of this run.
+# "build" answers in about a minute, everything slow runs next to it in separate jobs,
+# so one failure does not hide the others.
+on:
+  push:
+    branches: [main, windows-beta]
+    paths: ['windows/**', 'Sources/Warmwire/Resources/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', 'Sources/Warmwire/Resources/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: '1'
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    # Windows Server with a virtual display. It is not a replacement for a Windows 11 PC.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No fixed generator: CMake takes the newest Visual Studio on the machine.
+      - name: Build with MSVC, x64
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S windows -B windows/build/msvc -A x64
+          cmake --build windows/build/msvc --config Release --parallel
+
+      - name: Unit tests and self-test
+        run: ctest --test-dir windows/build/msvc -C Release --output-on-failure --no-tests=error --timeout 60
+
+      - name: Artwork, icon, manifest and protection flags inside the EXE
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --quiet --disable-pip-version-check pillow==11.3.0
+          python windows/tests/assets.py windows/build/msvc windows/build/msvc/Release/Glowrim.exe
+
+      - name: Collect the build
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item windows/build/msvc/Release/*.exe, windows/build/msvc/Glowrim.ico, windows/build/msvc/resources.rc out
+          $exe = Get-Item out/Glowrim.exe
+          "### Glowrim.exe`n`n$($exe.Length) bytes, SHA-256 ``$((Get-FileHash $exe).Hash.ToLower())``. Unsigned.`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Really installs, updates and removes Glowrim, so it has a machine of its own.
+  installer:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -n build -D windows/build/app
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Installer and portable ZIP
+        env: # empty until there is a certificate: the files are then unsigned
+          GLOWRIM_SIGN_PFX: ${{ secrets.GLOWRIM_SIGN_PFX }}
+          GLOWRIM_SIGN_PASSWORD: ${{ secrets.GLOWRIM_SIGN_PASSWORD }}
+        run: ./windows/installer/build.ps1 -Exe windows/build/app/Glowrim.exe -Icon windows/build/app/Glowrim.ico -Out out/release
+
+      - name: Silent install, update, removal and leftovers
+        timeout-minutes: 8
+        run: ./windows/installer/test.ps1 -Setup (Get-Item out/release/*-Setup.exe) -Zip (Get-Item out/release/*-Portable.zip) -Out out/installer
+
+      - name: Results in the summary
+        if: always()
+        run: if (Test-Path out/installer/installer.md) { Get-Content out/installer/installer.md >> $env:GITHUB_STEP_SUMMARY }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: installer
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The archive for a person with a PC, by the same steps an agent takes from AGENT.md.
+  package:
+    needs: [build, installer]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the build and the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -n build -D windows/build/app
+          if ($LASTEXITCODE) { exit 1 }
+          gh run download ${{ github.run_id }} -n installer -D windows/build/setup
+          if ($LASTEXITCODE) { exit 1 }
+          powercfg /change monitor-timeout-ac 0
+          # The server has window animations off, then Glowrim keeps the lights still. A PC has them on.
+          Add-Type -Path windows/tests/Desk.cs
+          if (-not [Desk]::Animations($true)) { exit 1 }
+      - name: Pack
+        run: |
+          $setup = (Get-Item windows/build/setup/release/*-Setup.exe).FullName
+          $version = (Get-Item windows/build/app/Glowrim.exe).VersionInfo.FileVersion
+          python windows/package/build.py windows/build/app/Glowrim.exe $setup "out/Glowrim-Windows-Test-$version.zip"
+          exit $LASTEXITCODE
+      - name: Unpack, read AGENT.md, run, take the result
+        run: ./windows/tests/package.ps1 -Package (Get-Item out/Glowrim-Windows-Test-*.zip) -Work "$env:RUNNER_TEMP/package" -Out out/check
+      - name: Results in the summary
+        if: always()
+        run: if (Test-Path out/check/package.md) { Get-Content out/check/package.md >> $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: package
+          path: |
+            out/
+            !out/check/inside/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The whole garland of every model against an independent calculation in Python.
+  frames:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -n build -D windows/build/app
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Six models, five screen sizes, five scales
+        run: |
+          python -m pip install --quiet --disable-pip-version-check numpy==2.0.2 pillow==11.3.0
+          if ($LASTEXITCODE) { exit 1 }
+          python windows/tests/support/raw_art.py windows/build/app/resources.rc windows/build/art
+          if ($LASTEXITCODE) { exit 1 }
+          $bad = 0
+          $cases = @(0, 1920, 1080, 1), @(1, 1920, 1080, 1.25), @(2, 1920, 1080, 1), @(3, 2560, 1440, 1.5), @(4, 1080, 1920, 1.75), @(5, 3840, 2160, 2)
+          foreach ($c in $cases) {
+            windows/build/app/frame_test.exe windows/build/art windows/build/frame.bgra $c[1] $c[2] $c[3] $c[0] 0 0
+            if ($LASTEXITCODE) { $bad++; "frame_test: $LASTEXITCODE"; continue }
+            $line = python windows/tests/perimeter.py windows/build/frame.bgra $c[3] $c[0] out/frames 2>&1
+            if ($LASTEXITCODE) { $bad++ }
+            $line; "- $($line -join ' ')" >> $env:GITHUB_STEP_SUMMARY
+          }
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: frames
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The real app on the runner desktop. The server has no graphics card, so GPU load stays unchecked.
+  desktop:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [look, input, screens, hide, load, load4k, models, fullscreen, settings, calm, sign-displays, tray, parity, video, layer]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} -n build -D windows/build/app
+          if ($LASTEXITCODE) { exit 1 }
+          powercfg /change monitor-timeout-ac 0
+          # The server has window animations off, then Glowrim keeps the lights still. A PC has them on.
+          Add-Type -Path windows/tests/Desk.cs
+          if (-not [Desk]::Animations($true)) { exit 1 }
+          [void][Desk]::SetMode(1920, 1080)
+      - name: Scenario ${{ matrix.scenario }}
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          $exe = 'windows/build/app/Glowrim.exe'
+          if ($env:SCENARIO -eq 'settings') {
+            powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/settings-window.ps1 -Exe $exe -Out out -Runner
+          } elseif ($env:SCENARIO -eq 'tray') {
+            ./windows/tests/tray.ps1 -Exe $exe -Out out
+          } elseif ($env:SCENARIO -in 'calm', 'sign-displays') {
+            powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "windows/tests/$env:SCENARIO.ps1" -Exe $exe -Out out
+          } elseif ($env:SCENARIO -eq 'fullscreen') {
+            powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/fullscreen.ps1 -Exe $exe -Out out -Explorer
+          } else {
+            powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File windows/tests/desktop.ps1 -Exe $exe -Out out -Scenario $env:SCENARIO
+          }
+          exit $LASTEXITCODE
+      - name: Results in the summary
+        if: always()
+        run: Get-ChildItem out/*.md -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_ >> $env:GITHUB_STEP_SUMMARY; '' >> $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-${{ matrix.scenario }}
+          path: out/
+          if-no-files-found: warn
+          retention-days: 14

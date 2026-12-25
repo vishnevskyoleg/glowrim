@@ -76,6 +76,41 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 
 </details>
 
+### Windows 0.2.0, beta, not released yet
+
+Glowrim for Windows has its own version numbers. See [windows/README.md](windows/README.md).
+
+#### Added
+- The garland runs along all edges of every display, at the scale set in Windows. Betas 0.1.x had one branch in a corner.
+- All six garlands and eight light modes of the Mac app, three sizes, three speeds, brightness, a choice of edges.
+- One garland on all displays, with shared settings. A new display gets it by itself.
+- An optional sign: marquee letters, neon or wire.
+- Hiding in full-screen apps, only on the display that is busy, and while Zoom or Teams is in front. Dimming near the pointer.
+- Calmer light while you type, for an hour, or on a low battery.
+- Settings window and tray menu in English and Russian. Ctrl+Alt+G hides and shows the lights, Ctrl+Alt+, opens the settings.
+- Check for updates: asks GitHub only after a click and sends only the version of Glowrim.
+- Start at sign-in, off until you turn it on.
+- An installer for the current user, without administrator rights. The ZIP without installation stays.
+
+#### Known limits
+- No digital signature, so SmartScreen may warn you.
+- Tested on Windows Server in GitHub Actions, not on an ordinary Windows 11 PC yet.
+
+<details>
+<summary>По-русски</summary>
+
+- Гирлянда идет по всему краю каждого экрана и учитывает масштаб Windows. В 0.1.x была одна ветка в углу.
+- Шесть гирлянд и восемь режимов света, как на Mac, три размера и три скорости.
+- Гирлянда горит на всех экранах сразу, настройки общие, новый экран получает ее сам. Надпись: буквы-лампочки, неон или проволока.
+- Прячется в полноэкранных программах только на занятом экране и пока впереди Zoom или Teams. Тускнеет рядом с курсором.
+- Свет спокойнее, пока вы печатаете, на час или при низком заряде.
+- Окно настроек и меню у часов на русском и английском. Ctrl+Alt+G прячет и показывает гирлянду, Ctrl+Alt+запятая открывает настройки.
+- «Проверить обновления»: запрос к GitHub только по нажатию, уходит только номер версии Glowrim.
+- Автозапуск сначала выключен.
+- Установщик без прав администратора, ZIP без установки остается.
+- Цифровой подписи нет, SmartScreen может показать предупреждение. На обычном ПК с Windows 11 еще не проверяли.
+</details>
+
 ## [1.0.1] - 2026-12-25
 
 ### Changed

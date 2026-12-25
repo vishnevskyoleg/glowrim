@@ -1,0 +1,34 @@
+Glowrim
+https://github.com/vishnevskyoleg/glowrim
+
+Required Notice: Copyright 2026 Oleg Vishnevsky (https://lovelyfriendly.com)
+Required Notice: Glowrim is a trademark of Oleg Vishnevsky. The license does not cover the name or the logo.
+
+WHAT EACH LICENSE COVERS
+
+- Code, scripts, build files and documentation, from Glowrim for Mac 1.0.1 on
+  and in every version of Glowrim for Windows, starting with 0.1.2:
+  PolyForm Noncommercial License 1.0.0, see LICENSE.
+- Garland artwork, app icon, screenshots and videos: see LICENSE-ART.md.
+- The Glowrim name and logo: see TRADEMARKS.md.
+- Commercial use: needs written permission from Oleg Vishnevsky, see COMMERCIAL.md.
+
+GLOWRIM FOR MAC 1.0
+
+The source code of Glowrim for Mac 1.0 (tag v1.0) was released under the MIT License.
+That permission stays with everyone who has that version. It covers the 1.0 code
+only: not the artwork, the name, Glowrim for Windows, or anything added in later
+versions.
+
+ADDITIONAL PERMISSION FROM THE LICENSOR
+
+You may run official, unmodified Glowrim builds on any Mac or PC you use,
+including a work computer, free of charge. This does not include selling Glowrim,
+bundling it with a paid product or service, or using it as part of one.
+
+INNO SETUP
+
+The Windows installer and uninstaller are made with Inno Setup and contain its code.
+Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
+https://jrsoftware.org/ License: https://jrsoftware.org/files/is/license.txt

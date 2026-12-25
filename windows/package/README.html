@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Тест Glowrim {version} для Windows</title>
+<style>
+:root{color-scheme:light dark;--paper:#f6f6f4;--ink:#20241f;--muted:#5f625c;--rule:#d6d7d2;--head:#ececea}
+@media (prefers-color-scheme:dark){:root{--paper:#181a17;--ink:#ecece8;--muted:#a9aca4;--rule:#3a3d37;--head:#242722}}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 Inter,"Segoe UI",system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:48px 24px 72px}
+h1{font-size:clamp(26px,5vw,36px);line-height:1.15;letter-spacing:-.01em;font-weight:600;margin:0 0 14px}
+h2{font-size:20px;line-height:1.3;font-weight:600;margin:40px 0 10px;padding-top:18px;border-top:1px solid var(--rule)}
+p,ol,ul{margin:0 0 14px}
+ol,ul{padding-left:24px}
+li{margin-bottom:8px}
+code{font:14px/1.4 Consolas,"Cascadia Mono",monospace;background:var(--head);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+summary{cursor:pointer;font-weight:600;padding:4px 0}
+summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+<h1>Тест Glowrim {version} для Windows</h1>
+<p>Glowrim вешает по краям экрана еловую гирлянду с огоньками. Кликать можно сквозь нее. Это версия для Windows 11, и на обычном компьютере ее еще не проверяли. Тест проверит все сам и соберет один файл с результатом.</p>
+
+<h2>Что сделать</h2>
+<p><b>Отдай этот ZIP Claude</b> и напиши: «Выполни AGENT.md из архива». Подойдет Claude Code или другой агент, который запускает команды на твоем компьютере.</p>
+<p><b>Без Claude:</b> распакуй ZIP и дважды нажми <code>Start-Test.cmd</code>.</p>
+<p>Тест идет до 15 минут. Его окно закроет экран, курсор будет двигаться сам. Не трогай мышь и клавиатуру. Остановить можно клавишей Esc.</p>
+<p>В конце появится <code>Glowrim-result-….zip</code>. Перешли его тому, кто прислал тест. Сам он никуда не уходит.</p>
+
+<h2>Что попадет в файл</h2>
+<ul>
+<li>Видео до 90 секунд и снимки. На них только окно теста: если поверх встанет другое окно, этот кусок записи удаляется. Звук не пишется.</li>
+<li>Отчет и журнал: что прошло, что нет, сколько Glowrim занимает процессора и памяти.</li>
+<li>Версия Windows, процессор, память, видеокарта, экраны, тип питания, состояние защиты Windows.</li>
+</ul>
+<p>Имени пользователя, имени компьютера, путей и серийных номеров там нет. Списка программ тоже.</p>
+
+<h2>Что тест делает с компьютером</h2>
+<p>Ставит Glowrim без прав администратора, проверяет и удаляет. Если Glowrim у тебя уже есть, тест его не переустанавливает, а настройки не трогает. Настройки Windows не меняет, в сеть не выходит.</p>
+
+<h2>Если Windows показала предупреждение</h2>
+<p>У программы пока нет цифровой подписи, поэтому Windows может ее остановить. Выбери «Не выполнять» и не отключай защиту: тест запишет это в результат.</p>
+
+<h2>Как удалить</h2>
+<p>Удали распакованную папку. Сначала забери из <code>Result</code> файл с результатом.</p>
+
+<h2>Условия</h2>
+<p>Glowrim бесплатен для некоммерческого использования. Условия для кода, картинок и названия лежат в папке <code>license</code>.</p>
+</main>
+</body>
+</html>
