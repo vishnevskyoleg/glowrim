@@ -36,7 +36,8 @@ bool fills(const WindowInfo& w, Rect screen, Rect work) {
 std::vector<bool> fullScreens(std::span<const Rect> screens, std::span<const Rect> work, std::span<const WindowInfo> windows) {
     std::vector<bool> full(screens.size()), done(screens.size());
     for (const WindowInfo& w : windows) {
-        if (w.shell || w.clickThrough || w.frame.empty()) continue;
+        // Many programs keep a helper window of a few pixels.
+        if (w.shell || w.clickThrough || w.frame.w < 64 || w.frame.h < 32) continue;
         // Overlays of recorders and game launchers cover a display, but nobody works in them.
         if (w.layered && w.topmost && !w.foreground) continue;
         // Dialogs, palettes and pinned windows lie over a film without ending it.

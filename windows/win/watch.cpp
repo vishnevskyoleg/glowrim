@@ -31,6 +31,9 @@ BOOL CALLBACK collect(HWND w, LPARAM p) noexcept {
         // Without the invisible sizing border, in physical pixels.
         if (FAILED(DwmGetWindowAttribute(w,DWMWA_EXTENDED_FRAME_BOUNDS,&r,sizeof(r))) && !GetWindowRect(w,&r)) return TRUE;
         if (r.right <= r.left || r.bottom <= r.top) return TRUE;
+        BYTE alpha = 255;
+        DWORD kind = 0;
+        if (GetLayeredWindowAttributes(w,nullptr,&alpha,&kind) && (kind & LWA_ALPHA) && !alpha) return TRUE; // invisible
         wchar_t name[128]{};
         GetClassNameW(w,name,ARRAYSIZE(name));
         const LONG_PTR style = GetWindowLongPtrW(w,GWL_STYLE), ex = GetWindowLongPtrW(w,GWL_EXSTYLE);

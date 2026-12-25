@@ -54,6 +54,7 @@ static void fullScreenTable() {
         {"inactive recorder overlay",{one},{recorder,smallActive,desktop},{0}},
         {"Start menu over an ordinary window",{one},{start,small,desktop},{0}},
         {"Start menu over a film",{one},{start,browserBehind,desktop},{1}},
+        {"helper window of one pixel over a film",{one},{{.frame={0,0,1,1}},browser,desktop},{1}},
         {"Win+D over a film",{one},{taskbar,desktop,browserBehind},{0}},
         {"tiny WorkerW above a film",{one},{{.frame={0,0,0,0},.desktop=true},browser,desktop},{1}},
         {"two screens, film on the second, work on the first",{one,second},{film,smallActive,desktop},{0,1}},
