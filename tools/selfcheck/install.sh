@@ -72,21 +72,52 @@ bundle "$OUT/Old.app" "$OUT/check" "$ID.copy" 1.0.1
 bundle "$OUT/New.app" "$OUT/check" "$ID.copy" 1.1.0
 start() { "$1/Contents/MacOS/check" copy "$PWD/$LOG" & PIDS+=($!); }
 left() { local n=0; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && n=$((n+1)); done; echo $n; }
-two() { # <название> <первая> <вторая> <пауза> <версия, которая должна остаться> <сколько раз «закрыта»>
+said() { grep -qE "^[^ ]+ $1 $2" "$LOG"; }
+two() { # <название> <первая> <вторая> <одна за другой | сразу> <версия, которая должна остаться> <сколько раз «закрыта»>
   LOG="$OUT/log-$RANDOM"; : > "$LOG"; PIDS=()
-  start "$2"; sleep "$4"; start "$3"
-  for _ in $(seq 60); do sleep 0.1; [ "$(left)" = 1 ] && break; done; sleep 0.6
-  local n last closed; n="$(left)"; closed="$(grep -c закрыта "$LOG" || true)"
-  last=""; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && last="$(awk -v p="$p" '$2==p{print $1}' "$LOG" | tail -1)"; done
+  # Ждем события, а не время: копия сказала, осталась она или уступила. Срок нужен только зависшей проверке.
+  local end=$((SECONDS + 40)) p n=2 last="" closed
+  start "$2"; p=${PIDS[0]}
+  if [ "$4" != сразу ]; then until said "$p" осталась || [ $SECONDS -ge $end ]; do sleep 0.05; done; fi
+  start "$3"
+  while [ $SECONDS -lt $end ]; do
+    n="$(left)"; last=""
+    for p in "${PIDS[@]}"; do if kill -0 "$p" 2>/dev/null && said "$p" осталась; then last="$(awk -v p="$p" '$2==p{print $1; exit}' "$LOG")"; fi; done
+    [ "$n" = 0 ] && break
+    [ "$n" = 1 ] && [ -n "$last" ] && break
+    sleep 0.05
+  done
+  sleep 0.3; n="$(left)"; closed="$(grep -c закрыта "$LOG" || true)"      # оставшаяся не закрылась следом
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; wait "${PIDS[@]}" 2>/dev/null || true
-  if [ "$n" = 1 ] && [ "$last" = "$5" ] && [ "$closed" -le "$6" ]; then echo "  ок    $1: осталась $last"
-  else echo "  СБОЙ  $1: живых $n, осталась «${last}», закрыто $closed"; cat "$LOG"; exit 1; fi
+  if [ "$n" = 1 ] && [ "$last" = "$5" ] && [ "$closed" -le "$6" ]; then echo "  ок    $1: осталась ${last}"
+  else echo "  СБОЙ  $1: живых ${n}, осталась «${last}», закрыто ${closed}"; cat "$LOG"; exit 1; fi
 }
-two "работает 1.0.1, открыли 1.1.0" "$OUT/Old.app" "$OUT/New.app" 1.5 1.1.0 1
-two "работает 1.1.0, открыли 1.0.1" "$OUT/New.app" "$OUT/Old.app" 1.5 1.1.0 0
-two "работает 1.1.0 из образа, открыли установленную" "$MNT/A.app" "$OUT/New.app" 1.5 1.1.0 1
-two "та же версия дважды" "$OUT/New.app" "$OUT/New.app" 1.5 1.1.0 0
-for i in $(seq 20); do two "две одновременно, раз $i" "$OUT/New.app" "$OUT/New.app" 0 1.1.0 1; done
+two "работает 1.0.1, открыли 1.1.0" "$OUT/Old.app" "$OUT/New.app" подряд 1.1.0 1
+two "работает 1.1.0, открыли 1.0.1" "$OUT/New.app" "$OUT/Old.app" подряд 1.1.0 0
+two "работает 1.1.0 из образа, открыли установленную" "$MNT/A.app" "$OUT/New.app" подряд 1.1.0 1
+two "та же версия дважды" "$OUT/New.app" "$OUT/New.app" подряд 1.1.0 0
+for i in $(seq 20); do two "две одновременно, раз $i" "$OUT/New.app" "$OUT/New.app" сразу 1.1.0 1; done
+}
+stuck() {
+echo "== Проигравшая копия не исчезает"
+# Родитель не забирает завершившуюся копию, и система считает ее живой. Победившая обязана остаться.
+bundle "$OUT/Stuck.app" "$OUT/check" "$ID.stuck" 1.1.0
+cat > "$OUT/stuck.py" <<'PY'
+import subprocess, sys, time
+exe, log = sys.argv[1:]
+open(log, "w").close()
+pair = [subprocess.Popen([exe, "copy", log]) for _ in range(2)]
+def said(word): return open(log).read().count(word)
+end = time.time() + 40
+while time.time() < end and said("осталась") + said("уступила") < 2: time.sleep(.1)
+time.sleep(.3)
+gone = [p.poll() is not None for p in pair]
+for p in pair: p.kill(); p.wait()
+ok = gone.count(False) == 1 and said("осталась") >= 1
+print("  ок    осталась одна" if ok else "  СБОЙ  живых %d\n%s" % (gone.count(False), open(log).read()))
+sys.exit(not ok)
+PY
+python3 -I "$OUT/stuck.py" "$PWD/$OUT/Stuck.app/Contents/MacOS/check" "$PWD/$OUT/stuck.txt"
 }
 old_settings() {
 echo "== Настройки прежних версий"
@@ -119,9 +150,9 @@ done
 }
 
 # Части независимы и идут одновременно. Каждая в своем процессе и сама убирает за собой.
-J=(); for part in net live old_settings; do
+J=(); for part in net live stuck old_settings; do
   ( trap cleanup EXIT; set -e; $part ) >"$OUT/$part.log" 2>&1 & J+=($!)
 done
 bad=0; i=0
-for part in net live old_settings; do wait "${J[$i]}" || { bad=1; echo "СБОЙ части $part"; }; cat "$OUT/$part.log"; i=$((i+1)); done
+for part in net live stuck old_settings; do wait "${J[$i]}" || { bad=1; echo "СБОЙ части $part"; }; cat "$OUT/$part.log"; i=$((i+1)); done
 [ $bad = 0 ] && echo "ИТОГ УСТАНОВКИ: ок" || { echo "ИТОГ УСТАНОВКИ: есть сбои"; exit 1; }
