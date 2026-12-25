@@ -1,15 +1,16 @@
 import AppKit
 
-/// Геометрия Dock (без разрешений): сторона, видимость и оценка ширины по настройкам Dock.
-struct DockInfo: Equatable {
-    var side: Int = -1        // 0 низ, 1 лево, 2 право, -1 нет/скрыт
-    var length: CGFloat = 0   // ширина вдоль края, pt
+/// Настройки Dock, прочитанные один раз на все экраны: сколько значков и какого размера.
+struct DockContents: Equatable {
+    var tile: CGFloat = 48
+    var icons: Int = 0
+    var separators: Int = 1
 
-    static func read(display: DisplayInfo) -> DockInfo {
-        let f = display.frame, v = display.visibleFrame
-        var info = DockInfo()
-        if v.minY - f.minY > 1 { info.side = 0 } else if v.minX - f.minX > 1 { info.side = 1 } else if f.maxX - v.maxX > 1 { info.side = 2 }
-        guard info.side >= 0, let d = UserDefaults(suiteName: "com.apple.dock") else { return info }
+    /// Оценка длины Dock вдоль края, pt.
+    var length: CGFloat { icons == 0 ? 0 : CGFloat(icons) * tile * 1.04 + CGFloat(separators) * tile * 0.38 + tile * 0.4 }
+
+    static func read() -> DockContents {
+        guard let d = UserDefaults(suiteName: "com.apple.dock") else { return DockContents() }
         let tile = CGFloat(d.double(forKey: "tilesize") > 0 ? d.double(forKey: "tilesize") : 48)
         let pa = d.array(forKey: "persistent-apps") ?? []
         let po = d.array(forKey: "persistent-others") ?? []
@@ -20,11 +21,30 @@ struct DockInfo: Equatable {
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap { $0.bundleIdentifier }
         let extra = Set(running.filter { !pids.contains($0) && $0 != "com.apple.finder" })
         let recents = showRecents ? ra.compactMap(bid).filter { !pids.contains($0) && !extra.contains($0) }.count : 0
-        let icons = 1 + pa.count + extra.count + recents + po.count + 1      // Finder … корзина
-        let separators = 1 + ((extra.count + recents) > 0 ? 1 : 0)
-        info.length = CGFloat(icons) * tile * 1.04 + CGFloat(separators) * tile * 0.38 + tile * 0.4
-        let along = info.side == 0 ? f.width : f.height
-        info.length = min(info.length, along - 20)
+        return DockContents(tile: tile, icons: 1 + pa.count + extra.count + recents + po.count + 1,      // Finder … корзина
+                            separators: 1 + ((extra.count + recents) > 0 ? 1 : 0))
+    }
+}
+
+/// Геометрия Dock (без разрешений): сторона, видимость и оценка ширины по настройкам Dock.
+struct DockInfo: Equatable {
+    var side: Int = -1        // 0 низ, 1 лево, 2 право, -1 нет/скрыт
+    var length: CGFloat = 0   // ширина вдоль края, pt
+
+    /// Скрытый Dock оставляет у края 1–4 pt, самый мелкий видимый занимает больше 16.
+    static let visibleInset: CGFloat = 8
+
+    /// Dock есть только на том экране, у которого он отнял место в visibleFrame.
+    static func make(display: DisplayInfo, contents: DockContents) -> DockInfo {
+        let f = display.frame, v = display.visibleFrame
+        var info = DockInfo()
+        if v.minY - f.minY > visibleInset { info.side = 0 }
+        else if v.minX - f.minX > visibleInset { info.side = 1 }
+        else if f.maxX - v.maxX > visibleInset { info.side = 2 }
+        guard info.side >= 0 else { return info }
+        info.length = min(contents.length, (info.side == 0 ? f.width : f.height) - 20)
         return info
     }
+
+    static func read(display: DisplayInfo) -> DockInfo { make(display: display, contents: DockContents.read()) }
 }
