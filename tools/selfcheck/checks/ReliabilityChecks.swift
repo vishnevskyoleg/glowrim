@@ -8,6 +8,7 @@ import AppKit
     defer { GarlandPanel.probe = probe }
     trackingChecks()
     cornerHoverChecks()
+    movedAppChecks()
 }
 
 @MainActor private func stand(_ d: DisplayInfo) -> GarlandController {
@@ -73,5 +74,45 @@ import AppKit
         Check.ok("гирлянда вернулась, указателя рядом нет: прозрачного места не осталось", !s.suppressed && !mask.active)
         g.settings.enabled = false; g.settings.autoHideFullScreen = true; g.settings.hideOnCalls = true; g.sync()
     }
+    g.readDisplays = { [] }; g.rebuild()
+}
+
+/// Работающую программу перетащили в «Программы» или заменили новой версией, потом сменили вид гирлянды.
+@MainActor private func movedAppChecks() {
+    let fm = FileManager.default, was = Assets.folder
+    let root = fm.temporaryDirectory.appendingPathComponent("glowrim-moved-\(getpid())")
+    defer { Assets.folder = was; try? fm.removeItem(at: root) }
+    let before = root.appendingPathComponent("Downloads/Resources"), after = root.appendingPathComponent("Applications/Resources")
+    do {
+        for d in [before, after] { try fm.createDirectory(at: d.deletingLastPathComponent(), withIntermediateDirectories: true) }
+        try fm.createDirectory(at: before, withIntermediateDirectories: true)
+        for f in try fm.contentsOfDirectory(at: was.url, includingPropertiesForKeys: nil) where ["png", "json", "jpg"].contains(f.pathExtension) {
+            try fm.copyItem(at: f, to: before.appendingPathComponent(f.lastPathComponent))
+        }
+    } catch { return Check.ok("папка для проверки: \(error)", false) }
+
+    Assets.folder = ResourceFolder(before)
+    let g = stand(Fake.display("A", 1000, 640, scale: 1, main: true)), first = g.screens[0]
+    do { try fm.moveItem(at: before, to: after) } catch { return Check.ok("перенос: \(error)", false) }
+    g.settings.model = "cedar"; g.sync()
+    Check.ok("программу перенесли: другой вид собран", g.screens.count == 1 && g.screens[0] !== first)
+
+    Check.ok("программу перенесли: картинка для окна настроек читается", Assets.file("preview-cedar.jpg").flatMap { NSImage(contentsOf: $0) } != nil)
+
+    // папки нет совсем: старую версию удалили, новая еще копируется
+    let second = g.screens[0]
+    Assets.folder = ResourceFolder(before)       // путь, по которому ничего нет
+    g.settings.model = "fir"; g.settings.brightness = 0.5; g.sync()
+    Check.ok("файлов нет: прежняя гирлянда на месте", g.screens.count == 1 && g.screens[0] === second)
+    Check.ok("файлов нет: яркость все равно меняется", second.lightHolders.allSatisfy { abs($0.opacity - 0.5) < 0.001 })
+    g.readDisplays = { [] }; g.rebuild()
+    Check.ok("файлов нет: окна отключенного монитора убраны", g.screens.isEmpty)
+    // монитор подключили, пока файлов нет; файлы вернулись, и следующая сверка собирает гирлянду
+    g.readDisplays = { [Fake.display("A", 1000, 640, scale: 1, main: true)] }
+    g.rebuild()
+    Check.ok("файлов нет: новому монитору пока нечего показать", g.screens.isEmpty)
+    Assets.folder = ResourceFolder(after)
+    g.sync()
+    Check.ok("файлы вернулись: гирлянда собрана", g.screens.count == 1)
     g.readDisplays = { [] }; g.rebuild()
 }

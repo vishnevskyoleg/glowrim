@@ -32,11 +32,30 @@ struct ModelInfo: Decodable {
 
 struct AssetsFile: Decodable { let hOut: Int; let models: [ModelInfo] }
 
+/// Папка с картинками программы. Адрес каждый раз берется заново: работающую программу могли перенести или заменить новой версией.
+final class ResourceFolder {
+    private let start: URL
+    private let handle: Int32      // открытая папка: macOS по ней говорит, куда папку перенесли
+    init(_ u: URL) {
+        start = u
+        handle = open(u.path, O_EVTONLY | O_CLOEXEC)
+    }
+    deinit { if handle >= 0 { close(handle) } }
+
+    var url: URL {
+        if FileManager.default.fileExists(atPath: start.path) { return start }
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard handle >= 0, fcntl(handle, F_GETPATH, &path) == 0 else { return start }
+        let now = String(cString: path)
+        return FileManager.default.fileExists(atPath: now) ? URL(fileURLWithPath: now, isDirectory: true) : start
+    }
+}
+
 /// Деталь гирлянды. Огни лежат в одном атласе на деталь и живут, пока гирлянда на экране. Ветки, тени и отсвет
 /// нужны только для запекания: читаются при первом обращении и отпускаются после сборки.
 final class Piece {
     let info: PieceInfo
-    private let dir: URL
+    private var dir: URL { Assets.folder.url }
     private struct Sources { let base, glow, shadowContact, shadowWide: CGImage }
     private var sources: Sources?
 
@@ -61,10 +80,7 @@ final class Piece {
         return c.a[Int(v * CGFloat(c.h)) * c.w + Int(u * CGFloat(c.w))] > 150
     }
 
-    init(info: PieceInfo, dir: URL) {
-        self.info = info
-        self.dir = dir
-    }
+    init(info: PieceInfo) { self.info = info }
 
     var base: CGImage { loaded().base }
     var glow: CGImage { loaded().glow }
@@ -117,6 +133,15 @@ final class ModelPieces {
         self.strips = strips; self.end = end; self.corner = corner; self.hOut = hOut
     }
     var all: [Piece] { strips + [end, corner].compactMap { $0 } }
+    /// Картинки модели на месте. Нет их, если программу удалили или новая версия еще копируется поверх работающей.
+    var filesExist: Bool {
+        let dir = Assets.folder.url
+        return all.allSatisfy { p in
+            ["base", "glow", "shadow", "lights", "lightsL"].allSatisfy {
+                FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(p.info.name)-\($0).png").path)
+            }
+        }
+    }
 
     /// Детали читаются с диска на нескольких ядрах: у каждой свои файлы, общих данных нет.
     func loadLights(lightBackdrop: Bool) { each { $0.loadLights(lightBackdrop: lightBackdrop) } }
@@ -138,8 +163,8 @@ final class SignArt {
     let width: CGFloat, height: CGFloat, pad: CGFloat, signWidth: CGFloat
 
     init?(name: String) {
-        guard let dir = Bundle.main.resourceURL,
-              let data = try? Data(contentsOf: dir.appendingPathComponent("sign.json")),
+        let dir = Assets.folder.url
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("sign.json")),
               let meta = (try? JSONSerialization.jsonObject(with: data)) as? [String: [String: Double]],
               let m = meta[name] else { return nil }
         base = Assets.load(dir.appendingPathComponent("sign-\(name)-base.png"))
@@ -153,11 +178,14 @@ final class Assets {
     let models: [ModelInfo]
     let hOut: Int
     private var cache: [String: ModelPieces] = [:]
-    private let dir: URL
+    static var folder = ResourceFolder(Bundle.main.resourceURL!)
+    static func file(_ name: String) -> URL? {
+        let u = folder.url.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
 
     init() {
-        dir = Bundle.main.resourceURL!
-        let data = try! Data(contentsOf: dir.appendingPathComponent("assets.json"))
+        let data = try! Data(contentsOf: Assets.folder.url.appendingPathComponent("assets.json"))
         let file = try! JSONDecoder().decode(AssetsFile.self, from: data)
         models = file.models
         hOut = file.hOut
@@ -167,9 +195,9 @@ final class Assets {
         let m = models.first { $0.id == model } ?? models[0]
         if let c = cache[m.id] { releaseLater(c); return c }
         cache.removeAll()          // держим в памяти только одну модель: остальные грузятся заново при выборе
-        let p = ModelPieces(strips: m.strips.map { Piece(info: $0, dir: dir) },
-                            end: m.end.map { Piece(info: $0, dir: dir) },
-                            corner: m.corner.map { Piece(info: $0, dir: dir) },
+        let p = ModelPieces(strips: m.strips.map { Piece(info: $0) },
+                            end: m.end.map { Piece(info: $0) },
+                            corner: m.corner.map { Piece(info: $0) },
                             hOut: CGFloat(hOut))
         cache[m.id] = p
         releaseLater(p)
