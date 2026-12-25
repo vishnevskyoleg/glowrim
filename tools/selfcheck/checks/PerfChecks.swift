@@ -81,7 +81,9 @@ import AppKit
     let end = Date().addingTimeInterval(4)
     while Date() < end, g.units.contains(where: { $0.ember.opacity >= 0.05 }) { wait(0.1) }
     Check.ok("выключили в окне: огни погасли", (g.units.map { $0.ember.opacity }.max() ?? 1) < 0.05)
-    g.setVisible(false, animated: true, duration: 0.05); wait(0.3)
+    g.setVisible(false, animated: true, duration: 0.05)
+    let gone = Date().addingTimeInterval(4)          // то же с завершением анимации: на Intel оно приходило позже 0,3 с
+    while Date() < gone, !shown.isEmpty { wait(0.1) }
     Check.ok("выключили в окне: окна убраны", shown.isEmpty)
     // клавиши: быстрый показ без волны
     g.suppressed = false; g.setVisible(true, animated: true, duration: 0.05); wait(0.7)

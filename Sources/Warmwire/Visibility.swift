@@ -3,7 +3,7 @@ import AppKit
 // MARK: - Решение о видимости: чистая функция, без обращения к системе (проверки: tools/selfcheck/checks/VisibilityChecks.swift)
 
 struct VisibilityInput {
-    /// Экраны, выбранные человеком для гирлянды.
+    /// Экраны с гирляндой: все подключенные.
     var displays: [DisplayInfo]
     var now = Date()
     /// Общий выключатель.

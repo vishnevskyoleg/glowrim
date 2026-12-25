@@ -12,8 +12,7 @@ final class GarlandController {
     var powerSource: CFRunLoopSource?
     var eco = false
     private var ignitePending = true
-    private var shuffleTimer: Timer?, hiddenTimer: Timer?
-    private var shuffleIndex = Int.random(in: 0..<6)
+    private var hiddenTimer: Timer?
     var onBatteryLow: (() -> Void)?
     /// Видимость: сон, блокировка, опрос окон, слежение за указателем (Visibility.swift).
     let watch = VisibilityWatch()
@@ -29,11 +28,8 @@ final class GarlandController {
         }
     }
 
-    /// Режим, который реально показывается (предпросмотр, «Случайно»).
-    var shownMode: BlinkMode {
-        let m = settings.effectiveMode
-        return m == .shuffle ? BlinkMode.playable[shuffleIndex % BlinkMode.playable.count] : m
-    }
+    /// Режим, который реально показывается, с учетом предпросмотра. «Случайно» из старых настроек заменяется при чтении.
+    var shownMode: BlinkMode { settings.effectiveMode }
 
     init(settings: Settings) {
         self.settings = settings
@@ -58,11 +54,6 @@ final class GarlandController {
         observeWorkspace()
         observePower()
         eco = GarlandController.computeEco()
-        shuffleTimer = Timer.scheduledTimer(withTimeInterval: 240, repeats: true) { [weak self] _ in
-            guard let self, self.settings.mode == .shuffle else { return }
-            self.shuffleIndex += 1
-            self.sync()
-        }
         hiddenTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             guard let self else { return }
             if let u = self.settings.hiddenUntil, u <= Date() { self.settings.hiddenUntil = nil }

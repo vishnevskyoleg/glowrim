@@ -14,7 +14,7 @@ enum Brand {
     static func lamp(_ scheme: ColorScheme) -> Color { scheme == .dark ? glow : Color(red: 0.698, green: 0.42, blue: 0) }
 }
 
-// MARK: - Окно настроек: четыре вкладки, любое изменение сразу на экране, наведение — живой предпросмотр
+// MARK: - Окно настроек: три вкладки, любое изменение сразу на экране, наведение — живой предпросмотр
 
 enum SettingsTab: Int, CaseIterable, Identifiable {
     case garland = 0, behavior, about

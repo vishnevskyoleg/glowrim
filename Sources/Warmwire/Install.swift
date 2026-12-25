@@ -102,17 +102,18 @@ struct Copy {
             guard f >= 0 else { return false }
             guard flock(f, LOCK_EX | LOCK_NB) == 0 else { close(f); return false }
             file = f
-            let text = Array("\(c.pid) \(c.place == .permanent ? 1 : 0) \(c.version)\n".utf8)
+            let text = Array("\(c.pid) \(c.place == .permanent ? 1 : 0) \(c.version) \(c.started.bitPattern)\n".utf8)
             ftruncate(f, 0)
             pwrite(f, text, text.count, 0)
             return true
         }
 
         /// Чей файл. Запись появляется сразу после захвата, поэтому недолго ждем ее; nil — файл освободился или не читается.
+        /// Время запуска сверяем: до новой записи в файле лежит старая, а ее номер процесса мог достаться чужой программе.
         static func holder() -> Copy? {
             for _ in 0..<20 {
                 let p = ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").split(whereSeparator: \.isWhitespace)
-                if p.count == 3, let pid = pid_t(p[0]), pid != getpid(), alive(pid) {
+                if p.count == 4, let pid = pid_t(p[0]), pid != getpid(), alive(pid), UInt64(p[3]) == startTime(of: pid).bitPattern {
                     return Copy(pid: pid, version: String(p[2]), place: p[1] == "1" ? .permanent : .diskImage, started: startTime(of: pid))
                 }
                 usleep(50_000)
