@@ -5,7 +5,7 @@
 <h3 align="center">Photoreal string lights around your screen. Clicks go straight through.</h3>
 
 <p align="center">
-  Six garlands of fir, spruce and cedar frame every display.<br>
+  Six garlands of fir, spruce and cedar. The one you pick runs around all your displays.<br>
   No permissions. No tracking. Source available.
 </p>
 
@@ -111,7 +111,7 @@ Requirements: macOS 13 Ventura or later, Apple silicon or Intel (one universal a
 
 ## First launch
 
-Glowrim is signed ad hoc but **not notarized by Apple** (notarization costs USD 99 a year). macOS blocks such apps on the first launch. Apple has not checked this app for malware, so allow it only if you downloaded it from this repository. The code is here to read or build yourself. You allow each version once.
+Glowrim is signed ad hoc but **not notarized by Apple**. macOS blocks such apps on the first launch. Apple has not checked this app for malware, so allow it only if you downloaded it from this repository. The code is here to read or build yourself. You allow each version once.
 
 <table>
   <tr>
@@ -152,9 +152,12 @@ Then open Glowrim again.
 
 Glowrim for Windows 11 is a beta. It runs its tests on Windows Server in GitHub Actions; **nobody has tried this version on an ordinary Windows 11 PC yet.** You need a 64-bit Intel or AMD processor.
 
-1. Download **[Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe)** and run it. It installs for your account, without an administrator password. No installation wanted? Take **[Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip)**, unpack it and run `Glowrim.exe`.
-2. Glowrim has no digital signature, so SmartScreen may say "Windows protected your PC". Compare the file's SHA-256 with the one on the [release page](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest): `Get-FileHash .\Glowrim-Setup.exe`. If it matches, you can choose **More info**, then **Run anyway**. If it doesn't, delete the file.
-3. The icon appears next to the clock, sometimes under the arrow. **Ctrl+Alt+G** hides the garland.
+1. Download **[Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe)**. If the browser holds the file back, open its list of downloads and choose Keep.
+2. Glowrim has no digital signature, so check the file before you run it. Open PowerShell from the Start menu, paste `Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"` and compare the result with the SHA-256 on the [release page](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). If the sums differ, delete the file.
+3. Run it. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Glowrim installs for your account, without an administrator password.
+4. The icon appears next to the clock, sometimes under the arrow. **Ctrl+Alt+G** hides the garland.
+
+No installation wanted? Unpack **[Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip)** and run `Glowrim.exe`.
 
 If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
 
@@ -183,7 +186,6 @@ Most "decorate your Mac" apps ask for Accessibility or Screen Recording access. 
 |---|---|---|
 | What you see | Photoreal garland around the whole screen | Lights on the Dock and menu bar, falling snow |
 | Permissions | None | Accessibility, for the Dock and menu bar lights |
-| Price | Free | From €4, one-time |
 
 <sub>Festivitas facts from festivitas.app, checked on 25 December 2026.</sub>
 
@@ -215,9 +217,6 @@ Only one keeps running: the newer version, or the one in Applications if the ver
 **How do I quit or uninstall?**
 Quit from the menu bar icon (⌘Q). To uninstall, first turn off **Launch at login** in Settings › Behavior (or remove Glowrim in System Settings › General › Login Items), then drag Glowrim from Applications to the Trash.
 
-**Why is it free?**
-It is a holiday gift.
-
 **Are the garlands photos?**
 No. The branches are AI-generated images made under Oleg Vishnevsky's direction, then cut out and lit for the app. See [LICENSE-ART.md](LICENSE-ART.md).
 
@@ -246,7 +245,7 @@ open build/Glowrim.app
 
 ## License
 
-Glowrim is source available, not open source: you can read, change and share it for noncommercial purposes. Only Oleg Vishnevsky sells it or grants commercial rights.
+Glowrim is source available: you can read, change and share it for noncommercial purposes. Only Oleg Vishnevsky sells it or grants commercial rights.
 
 - **Code, from version 1.0.1:** [PolyForm Noncommercial 1.0.0](LICENSE), with the notes in [NOTICE](NOTICE). The code of version 1.0 stays under MIT.
 - **Commercial use:** [ask for written permission](COMMERCIAL.md).
@@ -257,13 +256,13 @@ Glowrim is source available, not open source: you can read, change and share it 
 
 ## По-русски
 
-**Glowrim** вешает фотореалистичную гирлянду по краям экрана. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов мигания. Исходный код открыт для просмотра, некоммерческое использование бесплатно, для коммерческого нужно [письменное разрешение](COMMERCIAL.md).
+**Glowrim** вешает фотореалистичную гирлянду по краям экрана. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов мигания, на всех мониторах одна и та же гирлянда. Исходный код открыт для просмотра, некоммерческое использование бесплатно, для коммерческого нужно [письменное разрешение](COMMERCIAL.md).
 
 **Скачать:** [для Mac](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg) (macOS 13+, Apple silicon и Intel) или [для Windows 11, бета](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe) (64-битный Intel или AMD). По этим ссылкам всегда последняя версия.
 
 **Установка на Mac.** Откройте DMG, перетащите Glowrim в «Программы» и открывайте оттуда.
 
-**Первый запуск на Mac.** Приложение не нотаризовано Apple (это стоит 99 USD в год): Apple не проверяла его на вредоносный код. Разрешайте запуск, только если скачали файл отсюда. Для каждой версии это делается один раз:
+**Первый запуск на Mac.** Приложение не нотаризовано Apple: Apple не проверяла его на вредоносный код. Разрешайте запуск, только если скачали файл отсюда. Для каждой версии это делается один раз:
 
 1. Откройте Glowrim из «Программ». macOS скажет, что не может проверить приложение: нажмите «Готово» (в macOS 13 и 14 там может быть «Отменить» или «ОК»).
 2. Откройте «Системные настройки › Конфиденциальность и безопасность» и пролистайте до раздела «Безопасность».
@@ -272,6 +271,6 @@ Glowrim is source available, not open source: you can read, change and share it 
 
 **Обновление на Mac.** «Настройки › О программе › Проверить обновления», скачайте новый DMG, выйдите из Glowrim, перетащите новую версию в «Программы» и выберите «Заменить». Настройки сохранятся. Первый запуск macOS попросит разрешить снова.
 
-**Windows, бета.** На обычном ПК с Windows 11 эту версию еще никто не запускал, тесты идут на Windows Server в GitHub Actions. Запустите установщик, пароль администратора не нужен. Цифровой подписи у программы нет, поэтому SmartScreen может написать «Система Windows защитила ваш компьютер». Сверьте SHA-256 с суммой на [странице выпуска](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest): `Get-FileHash .\Glowrim-Setup.exe`. Совпала: можно нажать «Подробнее» и «Выполнить в любом случае». Не совпала: удалите файл. Если Glowrim блокирует антивирус или «Интеллектуальное управление приложениями», защиту не отключайте. Остальное [здесь](windows/README.md#по-русски).
+**Windows, бета.** На обычном ПК с Windows 11 эту версию еще никто не запускал, тесты идут на Windows Server в GitHub Actions. Цифровой подписи у программы нет, поэтому сначала проверьте файл: откройте PowerShell из меню «Пуск», вставьте `Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"` и сравните ответ с суммой SHA-256 на [странице выпуска](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). Суммы разные: удалите файл. Одинаковые: запускайте, пароль администратора не нужен. Если SmartScreen напишет «Система Windows защитила ваш компьютер», нажмите «Подробнее» и «Выполнить в любом случае». Если Glowrim блокирует антивирус или «Интеллектуальное управление приложениями», защиту не отключайте. Остальное [здесь](windows/README.md#по-русски).
 
 Спрятать гирлянду: ⌃⌥⌘G на Mac, Ctrl+Alt+G на Windows.
