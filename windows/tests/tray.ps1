@@ -100,11 +100,13 @@ function Get-Buttons {
 }
 $script:how = ''
 function Open-Menu([bool]$right) {
-    # Окно скрытых значков после прошлого выбора закрывается не сразу. Нажатие в этот миг уйдет мимо.
-    if (-not (Wait-For { -not @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' -and $_.window -ne 'Shell_TrayWnd' }).Count } 5000)) { throw 'окно скрытых значков не закрылось' }
+    # После выбора пункта окно скрытых значков закрывается не сразу, и нажатие в этот миг уйдет мимо.
+    # После Esc оно остается открытым, тогда значок в нем можно нажимать.
+    $was = 'значок виден сразу'
+    if (-not (Wait-For { -not @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' -and $_.window -ne 'Shell_TrayWnd' }).Count } 2000)) { $was = 'окно скрытых значков уже открыто' }
     Start-Sleep -Milliseconds 300
     $icon = @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' })
-    $script:how = 'значок виден сразу'
+    $script:how = $was
     if (-not $icon.Count) {
         $arrow = @(Get-Buttons | Where-Object { $_.name -match 'hidden icons|скрытые значки' -or $_.id -eq 'SystemTrayIcon' -and $_.name -match 'Show|Hidden' })
         if (-not $arrow.Count) { throw 'ни значка Glowrim, ни стрелки скрытых значков на панели задач нет' }
