@@ -25,7 +25,7 @@ Answer download(const Address& from, const std::wstring& version) {
                                               WINHTTP_DEFAULT_ACCEPT_TYPES,from.secure ? WINHTTP_FLAG_SECURE : 0));
     if (!request.h) return out;
     // No cookies, and the Windows account name never goes to a server or a proxy that asks for it.
-    DWORD off = WINHTTP_DISABLE_COOKIES, quiet = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
+    DWORD off = WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION, quiet = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
     if (!WinHttpSetOption(request.h,WINHTTP_OPTION_DISABLE_FEATURE,&off,sizeof(off))
         || !WinHttpSetOption(request.h,WINHTTP_OPTION_AUTOLOGON_POLICY,&quiet,sizeof(quiet))) return out;
     // The same language for everybody, as on Mac.
@@ -42,6 +42,11 @@ Answer download(const Address& from, const std::wstring& version) {
         if (out.text.size()+n > longest || GetTickCount64() > deadline) return {};
         out.text.append(part,n);
     }
+    DWORD promised = 0;
+    size = sizeof(promised);
+    // WinHTTP does not report an answer cut in the middle.
+    if (WinHttpQueryHeaders(request.h,WINHTTP_QUERY_CONTENT_LENGTH|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,
+                            &promised,&size,WINHTTP_NO_HEADER_INDEX) && promised != out.text.size()) return {};
     out.status = int(status);
     return out;
 }

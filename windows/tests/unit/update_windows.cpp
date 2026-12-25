@@ -92,7 +92,9 @@ int main() {
     }
     {
         Server s([](SOCKET c) { say(c,"HTTP/1.1 401 No\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); });
-        CHECK(s.ask().status == 401); // one request, the Windows account is not offered
+        const Answer a = s.ask();
+        std::printf("401: status %d, error %lu\n",a.status,GetLastError());
+        CHECK(a.status == 401); // one request, the Windows account is not offered
     }
     {
         Server s([](SOCKET c) { say(c,"HTTP/1.1 200 OK\r\nContent-Length: 500\r\nConnection: close\r\n\r\n[]"); });
