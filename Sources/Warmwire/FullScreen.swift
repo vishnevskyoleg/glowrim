@@ -14,15 +14,15 @@ enum FullScreen {
         var out = Set<Int>()
         for (i, s) in screens.enumerated() {
             let f = s.frame
-            let menuBar = windows.contains { $0.isMenuBar && abs($0.frame.maxY - f.maxY) < 2 && $0.frame.minX < f.maxX - 1 && $0.frame.maxX > f.minX + 1 }
+            let menuBar: Bool = windows.contains { (w: Window) -> Bool in w.isMenuBar && isMenuBar(w.frame, on: f) }
             let apps = windows.filter { !$0.isMenuBar && $0.pid != ownPID }
             // Окно ровно во весь экран у активного приложения: игра или плеер без рамки, строка меню могла выехать
             if apps.contains(where: { $0.pid == frontPID && same($0.frame, f) }) { out.insert(i); continue }
             if menuBar { continue }
             // Без строки меню: окна от нижнего края до верха экрана или до выреза
-            let tall = apps.map(\.frame).filter {
-                abs($0.minY - f.minY) < 2 && $0.maxY < f.maxY + 2 && $0.maxY > f.maxY - s.safeTop - 2 && $0.minX > f.minX - 2 && $0.maxX < f.maxX + 2
-            }.sorted { $0.minX < $1.minX }
+            let frames: [CGRect] = apps.map(\.frame)
+            let fitting: [CGRect] = frames.filter { (w: CGRect) -> Bool in isTall(w, on: f, safeTop: s.safeTop) }
+            let tall: [CGRect] = fitting.sorted { (a: CGRect, b: CGRect) -> Bool in a.minX < b.minX }
             // Одно окно или соседние вместе закрывают ширину; между половинами Split View полоса разделителя
             var x = f.minX
             for w in tall where w.minX <= x + 24 { x = max(x, w.maxX) }
@@ -31,8 +31,35 @@ enum FullScreen {
         return out
     }
 
+    // Условия ниже разбиты на шаги с явными типами: одно длинное выражение компилятор на GitHub Actions не успевает разобрать.
+
+    /// Строка меню у верхнего края этого экрана.
+    private static func isMenuBar(_ w: CGRect, on f: CGRect) -> Bool {
+        let topGap: CGFloat = abs(w.maxY - f.maxY)
+        let right: CGFloat = f.maxX - 1
+        let left: CGFloat = f.minX + 1
+        guard topGap < 2 else { return false }
+        return w.minX < right && w.maxX > left
+    }
+
+    /// Окно от нижнего края экрана до верха или до выреза, не шире экрана.
+    private static func isTall(_ w: CGRect, on f: CGRect, safeTop: CGFloat) -> Bool {
+        let bottomGap: CGFloat = abs(w.minY - f.minY)
+        let topMax: CGFloat = f.maxY + 2
+        let topMin: CGFloat = f.maxY - safeTop - 2
+        let left: CGFloat = f.minX - 2
+        let right: CGFloat = f.maxX + 2
+        guard bottomGap < 2 else { return false }
+        guard w.maxY < topMax, w.maxY > topMin else { return false }
+        return w.minX > left && w.maxX < right
+    }
+
     private static func same(_ a: CGRect, _ b: CGRect) -> Bool {
-        abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1 && abs(a.width - b.width) < 1 && abs(a.height - b.height) < 1
+        let dx: CGFloat = abs(a.minX - b.minX)
+        let dy: CGFloat = abs(a.minY - b.minY)
+        let dw: CGFloat = abs(a.width - b.width)
+        let dh: CGFloat = abs(a.height - b.height)
+        return dx < 1 && dy < 1 && dw < 1 && dh < 1
     }
 
     /// Окна из списка macOS: обычные видимые окна приложений и строка меню. mainHeight — высота первого экрана (ось y списка идет вниз).
