@@ -9,7 +9,7 @@ public:
     explicit VisibilityWatch(Host& host);
     ~VisibilityWatch() override;
     bool message(UINT, WPARAM, LPARAM, LRESULT&) override;
-    void updated() override; // sets a timer for Decision::wakeAt
+    void updated() override; // sets the timers for Decision::wakeAt and Decision::recheck
     SystemState read(std::span<const Rect> screens) const;
 private:
     struct State;
