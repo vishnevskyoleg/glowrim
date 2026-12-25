@@ -19,7 +19,7 @@ jobs:
   check:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +49,11 @@ jobs:
       - name: Quick checks
         if: ${{ !cancelled() }}
         run: tools/test.sh fast
+
+      # It failed once under load for an unknown reason. Any failure out of five fails the step.
+      - name: Install check, five times in a row
+        if: ${{ !cancelled() }}
+        run: tools/ci/repeat.sh install 5
 
       - name: Both architectures, light and frames
         if: ${{ !cancelled() && matrix.slow }}
