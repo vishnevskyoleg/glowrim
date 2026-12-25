@@ -4,7 +4,20 @@ import ServiceManagement
 // Таблицы решений: место запуска, две копии, запуск при входе, ответ GitHub. Живые проверки: tools/selfcheck/install.sh
 @MainActor func installChecks() {
     Check.group("Установка и обновления")
-    placeRules(); copyRules(); loginRules(); updateRules()
+    placeRules(); copyRules(); loginRules(); updateRules(); languageRules()
+}
+
+/// Языки программы записаны в Info.plist: без них macOS считает программу английской, и системные пункты меню
+/// «Окно» и роли для VoiceOver на русском Mac остаются английскими.
+@MainActor private func languageRules() {
+    let script = (try? String(contentsOfFile: "build.sh", encoding: .utf8)) ?? ""
+    let body = script.components(separatedBy: "<<PLIST\n").last?.components(separatedBy: "\nPLIST\n").first ?? ""
+    let plist = (try? PropertyListSerialization.propertyList(from: Data(body.utf8), format: nil)) as? [String: Any]
+    Check.ok("Info.plist из build.sh читается", plist?["CFBundleIdentifier"] != nil)
+    let languages = plist?["CFBundleLocalizations"] as? [String] ?? []
+    Check.equal("Info.plist: языки программы", languages.sorted(), ["en", "ru"])
+    Check.equal("русский Mac: системные надписи русские", Bundle.preferredLocalizations(from: languages, forPreferences: ["ru-RU", "en-US"]).first, "ru")
+    Check.equal("новая версия по-английски", Loc.en["Доступна версия"].map { $0 + " 1.2.0" }, "New version available: 1.2.0")
 }
 
 @MainActor private func placeRules() {
