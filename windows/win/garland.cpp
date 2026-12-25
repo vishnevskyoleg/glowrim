@@ -25,9 +25,9 @@ bool Garland::atEdge(POINT c) const {
     return c.x < w.x+depth_ || c.y < w.y+depth_ || c.x >= w.right()-depth_ || c.y >= w.bottom()-depth_;
 }
 
-void Garland::show(bool visible, double t) {
+void Garland::show(bool visible, double t, bool instant) {
     if (visible == wanted()) return;
-    fade_.set(visible ? 1 : 0,t);
+    fade_.set(visible ? 1 : 0,t,instant ? 0 : .25);
     if (visible) for (auto& b : blenders_) b.invalidate();
 }
 

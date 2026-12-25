@@ -10,7 +10,7 @@ public:
     Garland(HINSTANCE instance, HWND owner, const ScreenSpec& screen, const Look& look, LightStyle style, ArtSource& art);
     // False if Windows refused a window. The next frame sends everything again.
     bool frame(double t, double lightTime, double brightness, const POINT* cursor);
-    void show(bool visible, double t);
+    void show(bool visible, double t, bool instant = false);
     void setStyle(LightStyle style, double t) { light_.setStyle(style,t); }
     void ignite(double t) { light_.ignite(t); }
     // Needs no more frames until something changes.

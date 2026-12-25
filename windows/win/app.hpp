@@ -34,7 +34,8 @@ private:
     LRESULT status(Status s) const;
     Look look() const;
     LightStyle style() const;
-    void rebuild(bool force);  // displays or look changed
+    void rebuild(bool force) noexcept;  // displays or look changed
+    void build(bool force);
     void decideAgain();        // visibility
     void wake();               // draw now and start the frame timer
     void tick();
@@ -54,7 +55,7 @@ private:
     std::unique_ptr<Ui> ui_;
     std::vector<std::unique_ptr<Garland>> garlands_;
     std::optional<Look> built_;
-    bool ticking_ = false, first_ = true;
+    bool ticking_ = false, first_ = true, instant_ = false;
     int failures_ = 0;
     double next_ = 0;
     std::optional<double> frozen_; // light time stopped by a test
