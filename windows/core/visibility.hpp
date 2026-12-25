@@ -6,15 +6,22 @@ namespace glow {
 struct WindowInfo {
     Rect frame;                 // visible frame, virtual desktop pixels
     bool foreground = false;
-    bool desktop = false;       // Progman, WorkerW, the taskbar and other shell windows
-    bool own = false;           // Glowrim itself
+    bool desktop = false;       // Progman, WorkerW
+    bool shell = false;         // the taskbar, Start, Alt+Tab, notifications
     bool maximized = false;
-    bool caption = false;
+    bool caption = false;       // has a title bar or a sizing border
+    bool topmost = false;
+    bool tool = false;          // WS_EX_TOOLWINDOW
+    bool owned = false;         // a dialog or a panel of another window
+    bool layered = false;
+    bool clickThrough = false;  // nobody can work in it: our own garland, overlays of games
 };
 struct SystemState {
     std::vector<Rect> screens;  // full bounds of displays with a garland, same order as in App
+    std::vector<Rect> work;     // work areas of the same displays
     std::vector<WindowInfo> windows; // visible, top to bottom
-    bool displayOff = false, locked = false, asleep = false;
+    bool displayOff = false, asleep = false;
+    bool locked = false;        // also: another person is signed in, or remote desktop was closed
     bool remote = false;        // remote desktop session
     bool energySaver = false, onBattery = false;
     bool animations = true;     // the Windows animation setting
@@ -26,10 +33,19 @@ struct Decision {
     Reason reason = Reason::None; // why all are hidden, None if at least one is visible
     bool eco = false, reduceMotion = false;
     std::int64_t wakeAt = 0;    // Unix seconds to decide again without an event, 0 is never
+    int recheck = 0;            // ms until the windows are looked at again without an event, 0 is never
     bool operator==(const Decision&) const = default;
 };
 Decision decide(const Settings& settings, const SystemState& state);
-std::int64_t nextMorning(std::int64_t now, int utcOffsetSeconds); // Hide until morning
+
+bool isDesktopClass(std::wstring_view windowClass);
+bool isShellClass(std::wstring_view windowClass);
+bool covers(Rect window, Rect screen);
+// Which displays are taken by a full-screen program. work may be empty.
+std::vector<bool> fullScreens(std::span<const Rect> screens, std::span<const Rect> work, std::span<const WindowInfo> windows);
+
+std::int64_t nextMorning(std::int64_t now);  // Hide until morning: the nearest 9:00 by the local clock
+std::int64_t nextMorning(std::int64_t now, int utcOffsetSeconds); // the same for a fixed offset
 
 // Opacity of all windows of one display: 0.25 s, starts from the current value.
 class Fade {
