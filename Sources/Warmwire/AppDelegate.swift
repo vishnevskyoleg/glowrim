@@ -25,7 +25,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         buildMainMenu()
 
         updateStatusItem()
-        settingsSub = settings.changed.receive(on: RunLoop.main).sink { [weak self] in self?.settingsChanged() }
+        settingsSub = settings.changed.receive(on: DispatchQueue.main).sink { [weak self] in self?.settingsChanged() }
         GarlandStatus.shared.refreshNotch()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             GarlandStatus.shared.refreshNotch()
@@ -49,7 +49,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         // второй экземпляр просит показать настройки
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.glowrim.showSettings"), object: nil, queue: .main) { [weak self] _ in
-            self?.showSettings()
+            self?.reopen()
         }
 
         // Проверка: собственная подложка под гирляндой (чужие окна не трогаем).
@@ -196,16 +196,29 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let barHides = UserDefaults.standard.bool(forKey: "_HIHideMenuBar")
         let statusVisible = settings.menuBarIcon && (barHides || statusItem?.button?.window?.occlusionState.contains(.visible) ?? false)
         if GarlandStatus.shared.menuIconVisible != statusVisible { GarlandStatus.shared.menuIconVisible = statusVisible }
-        let need = AppDelegate.needsDockIcon(chosen: settings.dockIcon, menuIconVisible: statusVisible, settingsOpen: settingsWindow?.isVisible == true)
+        let need = AppDelegate.needsDockIcon(chosen: settings.dockIcon, menuIconVisible: statusVisible, windowOpen: hasOpenWindow)
         let want: NSApplication.ActivationPolicy = need ? .regular : .accessory
         if NSApp.activationPolicy() != want { NSApp.setActivationPolicy(want) }
     }
 
-    /// Значок в Dock нужен, если его выбрали, если значка в строке меню не видно или пока открыты настройки.
-    static func needsDockIcon(chosen: Bool, menuIconVisible: Bool, settingsOpen: Bool) -> Bool { chosen || !menuIconVisible || settingsOpen }
+    /// Открыты настройки или приветствие. Свернутое окно тоже открыто, хотя isVisible у него false.
+    var hasOpenWindow: Bool { [settingsWindow, welcomeWindow].contains { $0.map { $0.isVisible || $0.isMiniaturized } ?? false } }
+
+    /// Значок в Dock нужен, если его выбрали, если значка в строке меню не видно или пока открыто окно программы.
+    static func needsDockIcon(chosen: Bool, menuIconVisible: Bool, windowOpen: Bool) -> Bool { chosen || !menuIconVisible || windowOpen }
+
+    /// Окно свернули (⌘M) с указателем над плиткой: ухода указателя не будет, предпросмотр снимаем сами.
+    func windowDidMiniaturize(_ notification: Notification) { hover.stop() }
+
+    /// Схемы режимов мигают, только пока окно настроек видно: закрытое окно остается в памяти, а с ним и таймеры схем.
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let w = notification.object as? NSWindow, w === settingsWindow else { return }
+        GarlandStatus.shared.setSchemesLive(w.occlusionState.contains(.visible))
+    }
 
     func windowWillClose(_ notification: Notification) {
         hover.stop()
+        if let w = settingsWindow, (notification.object as? NSWindow) === w { GarlandStatus.shared.setSchemesLive(false) }
         // приветствие закрыли любым способом («Готово», красная кнопка, Esc, ⌘W): значок в Dock уходит, подсказка появляется
         let welcomed = welcomeWindow != nil && (notification.object as? NSWindow) === welcomeWindow
         if welcomed { welcomeWindow = nil }
@@ -274,7 +287,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// Батарея ниже 20%: предложить (не навязывать) спокойный режим.
     func offerCalmMode() {
         // Не модально и не навсегда: плашка с кнопкой; «Включить» = спокойный режим на 3 часа, потом все возвращается.
-        guard !settings.batteryHintShown, settings.mode != .steady, settings.mode != .breathe, batteryPanel == nil else { return }
+        guard !settings.batteryHintShown, AppDelegate.canBeCalmer(settings), batteryPanel == nil else { return }
         guard garland.isShowing, let v = AppDelegate.screenUnderMouse?.visibleFrame else { return }
         settings.batteryHintShown = true
         let label = NSTextField(labelWithString: L("Батарея ниже 20%. Включить спокойный режим?"))
@@ -299,6 +312,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         batteryPanel = p
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.batteryNo() }
     }
+    /// Предлагать «потише» незачем, если огни уже спокойные или «Потише на час» включено.
+    static func canBeCalmer(_ s: Settings) -> Bool {
+        s.mode != .steady && s.mode != .breathe && !(s.calmUntil.map { $0 > Date() } ?? false)
+    }
     private var batteryPanel: NSPanel?
     @objc func batteryYes() { settings.calmUntil = Date().addingTimeInterval(3 * 3600); batteryNo() }
     @objc func batteryNo() { batteryPanel?.orderOut(nil); batteryPanel = nil
@@ -311,14 +328,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         welcomeWindow?.level = AppDelegate.aboveGarland
     }
     func applicationDidResignActive(_ notification: Notification) {
+        hover.stop()      // ушли по ⌘Tab, указатель остался над плиткой: на экране снова выбранный вид
         if backdropWindow != nil { return }   // съемка на подложке: окна остаются над ней, даже если активно чужое приложение
         settingsWindow?.level = .normal
         welcomeWindow?.level = .normal
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showSettings()       // клик по значку в Dock или повторный запуск приложения
+        reopen()       // клик по значку в Dock или повторный запуск приложения
         return true
+    }
+
+    /// Пока не закрыто приветствие, вперед выходит оно, а не настройки поверх него.
+    func reopen() {
+        if let w = welcomeWindow { present(w) } else { showSettings() }
     }
 
     func updateStatusItem() {
@@ -412,7 +435,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let w = welcomeWindow, w.isVisible { place(w, ideal: w.contentLayoutRect.size, on: w.screen ?? AppDelegate.screenUnderMouse, keepPosition: true) }
     }
 
-    private func present(_ w: NSWindow) {
+    func present(_ w: NSWindow) {
+        if w === settingsWindow { GarlandStatus.shared.setSchemesLive(true) }
         if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         // после смены политики активации окно показываем следующим тактом, поверх всех
         DispatchQueue.main.async {

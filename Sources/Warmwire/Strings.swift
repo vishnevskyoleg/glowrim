@@ -80,7 +80,7 @@ enum Loc {
         "Поддержать автора": "Support the Author",
         "Сайт": "Website",
         "Установлена последняя версия": "You have the latest version",
-        "Доступна версия": "Version available",
+        "Доступна версия": "New version available:",
         "Скачать": "Download",
         "Не удалось проверить обновления": "Couldn't check for updates",
         "Огни по контуру выреза камеры": "Lights around the camera notch",
