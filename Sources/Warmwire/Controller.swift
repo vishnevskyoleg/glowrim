@@ -71,10 +71,10 @@ final class GarlandController {
     func mouseMoved(_ p: NSPoint) {
         if Self.noHover { return }
         for s in screens where !s.suppressed {
-            for (panel, r) in s.hoverRects {
-                guard let mask = s.hoverMasks[panel] else { continue }
+            for (panel, mask) in s.hoverMasks {
                 let id = ObjectIdentifier(panel)
-                if r.contains(p) {
+                // у углового окна две полосы: указатель ушел, только если его нет ни в одной
+                if s.hoverRects.contains(where: { $0.0 === panel && $0.1.contains(p) }) {
                     unhoverWork[id]?.cancel(); unhoverWork[id] = nil
                     mask.show(at: CGPoint(x: p.x - panel.frame.minX, y: p.y - panel.frame.minY))
                 } else if mask.active, unhoverWork[id] == nil {
@@ -85,6 +85,10 @@ final class GarlandController {
             }
         }
     }
+
+    /// Пока гирлянда была спрятана, движения мыши не читались: прозрачное место могло остаться там, где указателя уже нет.
+    func refreshHover() { mouseMoved(pointerLocation()) }
+    var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
 
     // MARK: фон, питание
 
