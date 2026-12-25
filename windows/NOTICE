@@ -25,3 +25,10 @@ ADDITIONAL PERMISSION FROM THE LICENSOR
 You may run official, unmodified Glowrim builds on any Mac or PC you use,
 including a work computer, free of charge. This does not include selling Glowrim,
 bundling it with a paid product or service, or using it as part of one.
+
+INNO SETUP
+
+The Windows installer and uninstaller are made with Inno Setup and contain its code.
+Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
+https://jrsoftware.org/ License: https://jrsoftware.org/files/is/license.txt

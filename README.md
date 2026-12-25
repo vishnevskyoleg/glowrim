@@ -83,6 +83,8 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 
 Requirements: macOS 13 Ventura or later, Apple silicon or Intel (one universal app).
 
+On Windows 11? A beta is in the works, see [windows/README.md](windows/README.md).
+
 ## First launch
 
 Glowrim is signed ad hoc but **not notarized by Apple** (notarization costs USD 99 a year). macOS blocks such apps on the first launch. You allow each version once, it takes about a minute, and the code is right here if you want to check it or build it yourself.

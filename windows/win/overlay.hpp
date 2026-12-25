@@ -17,11 +17,12 @@ public:
     // Sends the changed rectangle to Windows. An empty rectangle only updates the opacity.
     // False means Windows refused and the whole window must be sent again later.
     bool present(Rect dirty, double opacity);
-    void show(bool visible); // above normal windows, without activation
+    void show(bool visible); // above normal windows and below the taskbar, without activation
     bool visible() const { return visible_; }
     Rect rect() const { return rect_; }
     HWND window() const { return window_; }
 private:
+    static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM) noexcept;
     Rect rect_;
     HWND window_{};
     HDC dc_{};
@@ -41,5 +42,7 @@ public:
     std::vector<ScreenSpec> read() const; // all displays, not filtered
 private:
     Host& host_;
+    UINT taskbarCreated_;
+    Settle settle_;
 };
 }
