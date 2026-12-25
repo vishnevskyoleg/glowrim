@@ -139,6 +139,7 @@ final class Settings: ObservableObject {
         if on { off.remove(id) } else { off.insert(id) }
         displaysOff = off
         displayMode = .chosen
+        displayNames = DisplaySelection.remember(displayNames, connected: all, off: off)
     }
 
     /// Сброс к заводским настройкам (окно и гирлянда меняются сразу).

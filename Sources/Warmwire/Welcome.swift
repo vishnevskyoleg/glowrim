@@ -28,7 +28,7 @@ struct WelcomeView: View {
                 Image(nsImage: Icons.appIcon(size: 52)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Гирлянда уже горит")).font(.title2.weight(.semibold))
-                    Text(L("Выберите вид. Мигание и размер меняются в настройках.")).foregroundStyle(.secondary)
+                    Text(L("Выберите вид. Мигание и размер меняются в настройках.")).foregroundStyle(Brand.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -40,14 +40,14 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(L("Зажигать при входе в систему"), isOn: Binding(get: { loginOn && refusal == nil }, set: { loginOn = $0 }))
                     .disabled(refusal != nil)
-                if let r = refusal { Text(r).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                if let r = refusal { Text(r).font(.callout).foregroundStyle(Brand.quiet).fixedSize(horizontal: false, vertical: true) }
                 Label {
                     Text(hint)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Image(nsImage: Icons.statusIcon())
                 }
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(Brand.quiet)
             }
             HStack {
                 Spacer()

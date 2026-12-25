@@ -72,7 +72,7 @@ struct DisplaysTab: View {
             } header: {
                 Text(L("Гирлянда на экранах"))
             } footer: {
-                Text(footer(all)).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text(footer(all)).font(.caption).foregroundStyle(Brand.quiet).frame(maxWidth: .infinity, alignment: .leading)
             }
             Section(L("Надпись и вырез")) {
                 Picker(selection: $settings.sign) {
@@ -136,7 +136,7 @@ struct DisplayMap: View {
                     .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .strokeBorder(on ? Brand.lamp(scheme) : Color.secondary.opacity(0.45), lineWidth: on ? 3 : 1))
                     .overlay(Text(titles[d.id] ?? d.name).font(.caption).lineLimit(3).minimumScaleFactor(0.8).multilineTextAlignment(.center)
-                        .foregroundStyle(on ? Color.primary : Color.secondary).padding(5))
+                        .foregroundStyle(on ? Color.primary : Brand.quiet).padding(5))
                     .frame(width: max(r[i].width - 3, 1), height: max(r[i].height - 3, 1))
                     .position(x: r[i].midX, y: r[i].midY)
             }

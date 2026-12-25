@@ -6,6 +6,8 @@ import SwiftUI
 enum Brand {
     /// brand/red-600 oklch(0.55 0.20 26) = #CC272B
     static let accent = Color(red: 0.800, green: 0.153, blue: 0.169)
+    /// Второстепенный текст. Системный .secondary на светлом фоне дает 3,9:1, здесь не меньше 4,5:1 в обеих темах.
+    static let quiet = Color.primary.opacity(0.72)
     /// brand/glow oklch(0.92 0.09 80) = #FFDFA0 — огонь в схемах режимов
     static let glow = Color(red: 1.0, green: 0.875, blue: 0.627)
     /// Тот же огонь на светлом фоне: brand/glow там не виден, берем темный янтарь #B26B00.
@@ -101,7 +103,7 @@ struct SettingsView: View {
             Image(nsImage: Icons.appIcon(size: 44)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(AppName.value).font(.title2.weight(.semibold))
-                Text(L("Новогодняя гирлянда вокруг экрана")).foregroundStyle(.secondary).fixedSize()
+                Text(L("Новогодняя гирлянда вокруг экрана")).foregroundStyle(Brand.quiet).fixedSize()
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
@@ -113,7 +115,7 @@ struct SettingsView: View {
                         settings.setSwitched(on)
                     }))
                     .toggleStyle(.switch).controlSize(.large).fixedSize()
-                if let r = status.note(settings) { Text(r).font(.caption).foregroundStyle(.secondary).fixedSize() }
+                if let r = status.note(settings) { Text(r).font(.caption).foregroundStyle(Brand.quiet).fixedSize() }
                 if status.toggleKeyTaken {
                     Text(LF("Клавиши %@ заняты", settings.toggleKey.symbols)).font(.caption).foregroundStyle(.red).fixedSize()
                 }
@@ -125,7 +127,7 @@ struct SettingsView: View {
 /// Подпись группы: мельче и спокойнее заголовка, чтобы главное (вид и мигание) держало взгляд.
 private struct SectionTitle: View {
     let text: String
-    var body: some View { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader) }
+    var body: some View { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.quiet).accessibilityAddTraits(.isHeader) }
 }
 
 /// Вкладка «Гирлянда»: вид, мигание, размер, яркость, скорость, края.
@@ -265,7 +267,7 @@ struct ModeTile: View {
             VStack(spacing: 3) {
                 ModeIcon(mode: mode).frame(width: 64, height: 12)
                 Text(mode.title).font(.callout.weight(.medium)).fixedSize()
-                Text(mode.caption).font(.caption).foregroundStyle(selected ? Color.primary.opacity(0.8) : Color.secondary).fixedSize()
+                Text(mode.caption).font(.caption).foregroundStyle(selected ? Color.primary.opacity(0.8) : Brand.quiet).fixedSize()
             }
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -322,7 +324,7 @@ struct BehaviorTab: View {
                 Text(L("Клавиши"))
             } footer: {
                 Text(L("Не срабатывают? Сочетание могла занять другая программа, выберите другое."))
-                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.caption).foregroundStyle(Brand.quiet).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped)
@@ -364,8 +366,8 @@ struct AboutTab: View {
                     Image(nsImage: Icons.appIcon(size: 64)).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(AppName.value).font(.title3.weight(.semibold))
-                        Text("\(L("Версия")) \(AppName.version)").foregroundStyle(.secondary)
-                        Text(L("Бесплатно, исходный код открыт для просмотра. Без разрешений и без аналитики.")).font(.caption).foregroundStyle(.secondary)
+                        Text("\(L("Версия")) \(AppName.version)").foregroundStyle(Brand.quiet)
+                        Text(L("Бесплатно, исходный код открыт для просмотра. Без разрешений и без аналитики.")).font(.caption).foregroundStyle(Brand.quiet)
                     }
                 }
                 .padding(.vertical, 4)
@@ -438,7 +440,7 @@ struct TickSlider: View {
             HStack {
                 ForEach(0..<ticks, id: \.self) { i in
                     if i > 0 { Spacer() }
-                    Text(caption(i)).font(.caption).foregroundStyle(.secondary).fixedSize()
+                    Text(caption(i)).font(.caption).foregroundStyle(Brand.quiet).fixedSize()
                 }
             }
             .accessibilityHidden(true)

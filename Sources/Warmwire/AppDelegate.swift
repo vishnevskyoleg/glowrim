@@ -73,6 +73,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
         }
 
+        garland.onDisplaysChange = { [settings] all in
+            if GarlandStatus.shared.displays != all { GarlandStatus.shared.displays = all }
+            settings.displayNames = DisplaySelection.remember(settings.displayNames, connected: all, off: settings.displaysOff)
+        }
         garland.rebuild()
 
         // Первый запуск: огни зажигаются волной (~2 с), затем само открывается окно настроек и один раз — подсказка.
@@ -275,7 +279,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func offerCalmMode() {
         // Не модально и не навсегда: плашка с кнопкой; «Включить» = спокойный режим на 3 часа, потом все возвращается.
         guard !settings.batteryHintShown, settings.mode != .steady, settings.mode != .breathe, batteryPanel == nil else { return }
-        guard GarlandStatus.shared.visible, settings.switchedOn, let v = AppDelegate.screenUnderMouse?.visibleFrame else { return }
+        guard garland.isShowing, let v = AppDelegate.screenUnderMouse?.visibleFrame else { return }
         settings.batteryHintShown = true
         let label = NSTextField(labelWithString: L("Батарея ниже 20%. Включить спокойный режим?"))
         label.font = .systemFont(ofSize: 13, weight: .medium)
