@@ -16,6 +16,10 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - All displays blink in step. Festive stays within three flashes per second at any speed.
 - With Reduce Motion on, the lights are completely still.
 - The settings window scrolls on small screens and stays where you moved it.
+- The main switch shows your choice, and a line below says why the garland is hidden.
+- The sign and the camera notch lights are now in Settings › Lights.
+- Displays of the same size share one set of images, so extra displays need less memory.
+- Energy saver also turns on when the Mac is very hot.
 
 ### Fixed
 - No more dark spots under the branches on light wallpapers.
@@ -25,7 +29,7 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - The lights are no longer dark after you turn the garland off in Settings and on with the keyboard.
 - Nothing runs while the Mac is locked or another user is active.
 - Breathe has no seam in the top left corner. Lights around the camera notch follow its rounded shape.
-- Opening a new version replaces the old one that is still running. Two copies never run together.
+- Opening a new version replaces the old one that is still running. Of two copies opened together, one stays.
 - Check for Updates tells apart no internet, a GitHub limit and an unclear answer.
 
 <details>
@@ -40,6 +44,10 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - Огни на всех мониторах идут в такт. «Новогодняя» дает не больше трех вспышек в секунду на любой скорости.
 - При «Уменьшить движение» огни неподвижны.
 - Окно настроек прокручивается на небольшом экране и остается там, куда его передвинули.
+- Выключатель показывает ваш выбор, а строка ниже говорит, почему гирлянда спряталась.
+- «Надпись» и огни вокруг выреза теперь на вкладке «Гирлянда».
+- Экраны одного размера делят один набор картинок: дополнительные мониторы занимают меньше памяти.
+- Экономный режим включается и при сильном нагреве Mac.
 - На светлых обоях нет темных пятен под ветками.
 - Подключение монитора и запуск программ не перерисовывают гирлянду на остальных экранах и не сбивают огни.
 - Гирлянда прячется за играми, видео и презентациями без рамок, в том числе на соседнем мониторе, и не мигает там поверх фильма.
@@ -47,7 +55,7 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - Огни не остаются темными, если выключить гирлянду в настройках и включить клавишами.
 - Пока Mac заблокирован или за ним другой пользователь, гирлянда не тратит ресурсы.
 - В «Дыхании» нет шва в левом верхнем углу, огни у выреза повторяют его скругление.
-- Новая версия сменяет работающую старую, двух копий сразу не бывает.
+- Новая версия сменяет работающую старую. Из двух копий, открытых разом, остается одна.
 - Проверка обновлений различает: нет сети, лимит GitHub, непонятный ответ.
 
 </details>
