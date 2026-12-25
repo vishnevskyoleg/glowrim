@@ -4,13 +4,16 @@
 #   OLD_REFS="0ef20e6 49ad9ce" tools/selfcheck/install.sh    коммиты прежних версий для проверки настроек; нет коммита — пропуск
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-OUT=.build/installcheck; rm -rf "$OUT"; mkdir -p "$OUT"
+OUT=.build/installcheck
+# образ мог остаться подключенным после прерванной проверки
+[ ! -d "$OUT/mnt/A.app" ] || hdiutil detach "$OUT/mnt" -quiet || hdiutil detach "$OUT/mnt" -force -quiet || true
+rm -rf "$OUT"; mkdir -p "$OUT"
 ID=com.glowrim.installtest
 MNT="$OUT/mnt"; SRV=""; PIDS=()
 cleanup() {
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null || true
   for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
-  [ "${part:-}" != live ] || [ ! -d "$MNT/A.app" ] || hdiutil detach "$MNT" -quiet || true
+  [ "${part:-}" != live ] || [ ! -d "$MNT/A.app" ] || hdiutil detach "$MNT" -quiet || { sleep 1; hdiutil detach "$MNT" -force -quiet; } || true
   [ "${part:-}" != old_settings ] || { defaults delete "$ID.settings"; rm -f "$HOME/Library/Preferences/$ID.settings.plist"; } >/dev/null 2>&1 || true
 }
 
