@@ -285,7 +285,7 @@ if monitors().count == 1 {
     report("Окна вернулись на прежние места", PanelRules.same(home, panels().map(\.frame)) ? .ok : .bad)
 }
 secondCopy()
-// Последним: на машине macos-15 GitHub оборвал задание как раз на видеоповторе, причина неизвестна
+// Последним: видеоповтор обрывал машину macos-15
 if let second {
     if quit(), launch() { mirror(second) } else { report("Видеоповтор", .bad, "приложение не перезапустилось") }
 }
@@ -398,6 +398,10 @@ func resize(_ a: CGDirectDisplayID) {
 }
 
 func mirror(_ a: CGDirectDisplayID) {
+    // На виртуальном Mac GitHub (экран «Apple Virtual») видеоповтор дважды обрывал все задание: прогоны 51840030285 и 51850545185
+    if monitors().contains(where: { $0.id == mainID && $0.name == "Apple Virtual" }) {
+        report("Видеоповтор", .skipped, "эта машина GitHub обрывается при его включении, проверен на Intel"); return
+    }
     guard configure({ CGConfigureDisplayMirrorOfDisplay($0, a, mainID) }), wait(8, until: { monitors().count == 1 }) else {
         report("Видеоповтор", .skipped, "macOS не включила"); return
     }
