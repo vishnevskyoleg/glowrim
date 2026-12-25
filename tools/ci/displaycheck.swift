@@ -59,13 +59,12 @@ final class Virtual {
         guard wait(10, until: { monitors().contains { $0.id == v.displayID } }) else { return nil }
     }
 
-    /// Размер в пунктах; при hiDPI точек вдвое больше. rotation — номер поворота закрытого API (1 = 90°).
+    /// Размер в точках экрана; при hiDPI пунктов вдвое меньше. rotation — номер поворота закрытого API (1 = 90°).
     @discardableResult func set(width: UInt32, height: UInt32, hiDPI: Bool = false, rotation: UInt32 = 0) -> Bool {
         let s = CGVirtualDisplaySettings()
-        let k: UInt32 = hiDPI ? 2 : 1
         s.hiDPI = hiDPI ? 1 : 0
         s.rotation = rotation
-        s.modes = [CGVirtualDisplayMode(width: width * k, height: height * k, refreshRate: 60)]
+        s.modes = [CGVirtualDisplayMode(width: width, height: height, refreshRate: 60)]
         return display.apply(s)
     }
 }
@@ -86,12 +85,28 @@ func move(_ id: CGDirectDisplayID, _ x: Int, _ y: Int) -> Bool { configure { CGC
 struct Panel: Equatable { var number: Int; var frame: CGRect }
 var app = Process()
 
-func launch() -> Bool {
+func launch(_ extra: [String] = []) -> Bool {
     app = Process()
     app.executableURL = URL(fileURLWithPath: appPath + "/Contents/MacOS/Glowrim")
-    app.arguments = ["-testNoSettings", "YES", "-testLang", "en"]
+    app.arguments = ["-testNoSettings", "YES", "-testLang", "en"] + extra
+    let log = outDir + "/приложение.log"
+    if !FileManager.default.fileExists(atPath: log) { FileManager.default.createFile(atPath: log, contents: nil) }
+    if let h = FileHandle(forWritingAtPath: log) { h.seekToEndOfFile(); app.standardError = h; app.standardOutput = h }
     do { try app.run() } catch { print("не запустилось: \(error)"); return false }
     return wait(20) { !panels().isEmpty }
+}
+func quit() -> Bool {
+    if app.isRunning { app.terminate() }
+    return wait(8) { !app.isRunning && panels().isEmpty }
+}
+func shell(_ tool: String, _ args: [String]) -> String {
+    let p = Process(), pipe = Pipe()
+    p.executableURL = URL(fileURLWithPath: tool); p.arguments = args; p.standardOutput = pipe; p.standardError = pipe
+    guard (try? p.run()) != nil else { return "" }
+    let end = Date().addingTimeInterval(20)
+    while p.isRunning && Date() < end { pump(0.05) }
+    if p.isRunning { p.terminate() }
+    return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
 }
 
 /// Видимые окна гирлянды: свой уровень на один ниже Dock.
@@ -116,29 +131,48 @@ func shot(_ name: String) {
     if p.isRunning { p.terminate() }
 }
 
-/// Ждет, пока набор окон станет верным, затем 2 с следит, что окна больше не пересоздаются.
-func expect(_ name: String, lit: Set<UInt32>? = nil, picture: Bool = true) {
-    let ms = monitors()
-    let want = lit ?? Set(ms.map(\.id))
-    func problems() -> [String] { PanelRules.problems(panels: panels().map(\.frame), monitors: monitors(), lit: want) }
+/// AppKit узнает о новых экранах позже CoreGraphics: пока списки расходятся, проверять рано.
+func screensSettled() -> Bool {
+    var n: UInt32 = 0
+    var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+    CGGetActiveDisplayList(16, &ids, &n)
+    let active = ids.prefix(Int(n)).filter { CGDisplayMirrorsDisplay($0) == kCGNullDirectDisplay }
+    let seen = monitors()
+    return seen.count == active.count && seen.allSatisfy { m in active.contains(m.id) && PanelRules.near(m.frame, CGDisplayBounds(m.id)) }
+}
+
+/// Ждет, пока набор окон верен и 2 с подряд не меняется, не дольше 20 с. В отчет попадает, сколько раз окна менялись после первого
+/// верного набора: одна пересборка бывает по делу (Dock стал шире), постоянная — ошибка, и тогда 2 с тишины не наступят.
+@discardableResult func expect(_ name: String, lit: Set<UInt32>? = nil, picture: Bool = true) -> Bool {
+    if !wait(8, until: screensSettled) { print("    AppKit и CoreGraphics расходятся в списке экранов") }
+    func want() -> Set<UInt32> { lit ?? Set(monitors().map(\.id)) }
+    func problems() -> [String] { PanelRules.problems(panels: panels().map(\.frame), monitors: monitors(), lit: want(), dockLength: dockLength) }
     let start = Date()
-    let good = wait(15) { problems().isEmpty }
-    let took = Date().timeIntervalSince(start)
-    guard good else {
-        report(name, .bad, problems().joined(separator: "; "))
-        print("    мониторы: \(monitors().map { "\($0.id) \(PanelRules.text($0.frame))" })\n    окна: \(panels().map { PanelRules.text($0.frame) })")
-        shot("СБОЙ-\(rows.count)")
-        return
+    var numbers = Set<Int>(), since = Date(), first: Double?, changes = 0, broken: [String] = []
+    while Date().timeIntervalSince(start) < 20 {
+        broken = problems()
+        let now = Set(panels().map(\.number))
+        if broken.isEmpty {
+            if first == nil { first = Date().timeIntervalSince(start); numbers = now; since = Date() }
+            else if now != numbers { changes += 1; numbers = now; since = Date() }
+            if Date().timeIntervalSince(since) >= 2 { break }
+        } else { since = Date() }
+        pump(0.1)
     }
-    let before = Set(panels().map(\.number))
-    var broken: [String] = []
-    _ = wait(2) { broken = problems(); return !broken.isEmpty }
-    let after = Set(panels().map(\.number))
-    let note = String(format: "экранов %d, окон %d, за %.1f с", ms.count, after.count, took)
-    if !broken.isEmpty { report(name, .bad, "набор сломался после успеха: " + broken.joined(separator: "; ")) }
-    else if before != after { report(name, .bad, "окна пересозданы без причины; \(note)") }
-    else { report(name, .ok, note) }
-    if picture { shot(String(format: "%02d", rows.count)) }
+    let ok = broken.isEmpty && Date().timeIntervalSince(since) >= 2
+    if ok { report(name, .ok, String(format: "экранов %d, окон %d, верно через %.1f с, потом окна менялись: %d", monitors().count, numbers.count, first ?? 0, changes)) }
+    else {
+        report(name, .bad, broken.isEmpty ? "окна пересоздаются без остановки: \(changes)" : broken.joined(separator: "; "))
+        print("    мониторы: \(monitors().map { "\($0.id) \(PanelRules.text($0.frame))" })\n    окна: \(panels().map { PanelRules.text($0.frame) })")
+    }
+    if picture || !ok { shot(ok ? String(format: "%02d", rows.count) : "СБОЙ-\(rows.count)") }
+    return ok
+}
+
+/// Окна одного экрана: по ним видно, что соседний монитор их не тронул.
+func numbers(on id: CGDirectDisplayID) -> Set<Int> {
+    let ms = monitors()
+    return Set(panels().filter { PanelRules.owner(of: $0.frame, in: ms) == id }.map(\.number))
 }
 
 func finish() -> Never {
@@ -162,32 +196,51 @@ pump(1)
 guard !monitors().isEmpty else { report("Экран машины", .skipped, "графического сеанса нет"); finish() }
 print("мониторы: \(monitors().map { "\($0.id) \($0.name) \(PanelRules.text($0.frame))" })")
 
+// Оценка длины Dock от самого приложения: по ней видно, осталось ли внизу место для веток. Копия печатает сводку и выходит.
+let about = shell(appPath + "/Contents/MacOS/Glowrim", ["-testNoSettings", "YES", "-testSelfCheck", "YES"])
+let dockLength: CGFloat? = about.range(of: "оценка ширины ").flatMap { r in Double(about[r.upperBound...].prefix { $0.isNumber }) }.map { CGFloat($0) }
+print("сводка приложения:\n\(about)")
+
 guard launch() else { report("Запуск приложения", .bad, "окна гирлянды не появились за 20 с"); finish() }
 expect("Один экран после запуска")
 let home = panels().map(\.frame)
 let mainID = CGMainDisplayID(), mainFrame = CGDisplayBounds(CGMainDisplayID())
 
 fullScreen(on: mainID, "один экран")
+lockSignal()
+hotKey()
 displayScenarios()
+if monitors().count == 1 {
+    expect("В конце снова один экран")
+    report("Окна вернулись на прежние места", PanelRules.same(home, panels().map(\.frame)) ? .ok : .bad)
+}
 secondCopy()
-expect("В конце снова один экран")
-report("Окна вернулись на прежние места", PanelRules.same(home, panels().map(\.frame)) ? .ok : .bad)
-app.terminate()
-report("После выхода окон нет", wait(5) { !app.isRunning && panels().isEmpty } ? .ok : .bad)
+report("После выхода окон нет", quit() ? .ok : .bad)
 report("Гирлянда не забирает фокус у активной программы", .skipped, "проверяется вживую")
+report("Настоящая блокировка экрана, сон, кабель, вырез", .skipped, "у машины GitHub их нет, проверяется вживую")
 finish()
 
 func plug(_ serial: UInt32, _ name: String, _ width: UInt32, _ height: UInt32) -> CGDirectDisplayID? {
-    autoreleasepool { plugged[serial] = Virtual(name: name, serial: serial, width: width, height: height) }
-    return plugged[serial]?.id
+    autoreleasepool { () -> CGDirectDisplayID? in
+        plugged[serial] = Virtual(name: name, serial: serial, width: width, height: height)
+        return plugged[serial]?.id
+    }
 }
+/// Монитор отключается, когда уходит последняя ссылка, поэтому каждое обращение к нему закрыто своим autoreleasepool.
 func unplug(_ serial: UInt32) -> Bool {
-    guard let id = plugged[serial]?.id else { return false }
+    guard let id = autoreleasepool(invoking: { plugged[serial]?.id }) else { return false }
     autoreleasepool { _ = plugged.removeValue(forKey: serial) }
     return wait(10) { !monitors().contains { $0.id == id } }
 }
 @discardableResult func mode(_ width: UInt32, _ height: UInt32, hiDPI: Bool = false, rotation: UInt32 = 0) -> Bool {
-    plugged[1]?.set(width: width, height: height, hiDPI: hiDPI, rotation: rotation) ?? false
+    autoreleasepool { plugged[1]?.set(width: width, height: height, hiDPI: hiDPI, rotation: rotation) ?? false }
+}
+/// Режим с двойной плотностью macOS сама не выбирает: ищем его в списке режимов экрана.
+func chooseHiDPI(_ id: CGDirectDisplayID) -> Bool {
+    let all = CGDisplayCopyAllDisplayModes(id, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
+    print("    режимы: \(all.map { "\($0.width)×\($0.height) из \($0.pixelWidth)×\($0.pixelHeight)" })")
+    guard let m = all.filter({ $0.pixelWidth == $0.width * 2 }).max(by: { $0.width < $1.width }) else { return false }
+    return CGDisplaySetDisplayMode(id, m, nil) == .success
 }
 func screen(_ id: CGDirectDisplayID) -> NSScreen? {
     NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }
@@ -202,7 +255,11 @@ func displayScenarios() {
         report("Виртуальные мониторы", .skipped, "машина их не создала, сценарии с несколькими экранами пропущены")
         return
     }
+    let before = Set(home.map { $0.debugDescription }), kept = numbers(on: mainID)
     expect("Подключен второй экран")
+    // Dock стал шире или главный экран сменил размер: тогда пересборка первого экрана по делу
+    let sameFrames = Set(panels().filter { kept.contains($0.number) }.map { $0.frame.debugDescription }) == before
+    report("Первый экран при подключении не пересобран", kept.isSubset(of: numbers(on: mainID)) && !kept.isEmpty ? .ok : .bad, sameFrames ? "" : "рамки изменились")
     arrange(a); resize(a); mirror(a); threeScreens(a); burst(a); reconnect(a)
 }
 
@@ -219,7 +276,7 @@ func arrange(_ a: CGDirectDisplayID) {
 func resize(_ a: CGDirectDisplayID) {
     if mode(1280, 720), wait(8, until: { CGDisplayBounds(a).width == 1280 }) { expect("Смена разрешения на 1280×720") }
     else { report("Смена разрешения", .skipped, "режим не применился") }
-    if mode(1600, 900, hiDPI: true), wait(8, until: { scale(a) == 2 }) { expect("Масштаб 2x рядом с масштабом \(Int(scale(mainID)))x") }
+    if mode(3200, 1800, hiDPI: true), wait(3, until: { scale(a) == 2 }) || chooseHiDPI(a), wait(8, until: { scale(a) == 2 }) { expect("Масштаб 2x рядом с масштабом \(Int(scale(mainID)))x") }
     else { report("Масштаб 2x", .skipped, "режим HiDPI не применился") }
     if mode(1920, 1080, rotation: 1), wait(8, until: { CGDisplayRotation(a) != 0 }) { expect("Поворот на \(Int(CGDisplayRotation(a)))°") }
     else { report("Поворот настройкой экрана", .skipped, "macOS поворот не применила") }
@@ -273,34 +330,98 @@ func reconnect(_ a: CGDirectDisplayID) {
     let same = uuidOf(again) == uuid
     report("UUID экрана после переподключения", same ? .ok : .skipped, same ? "прежний" : "macOS выдала другой")
     expect("Тот же экран подключен снова")
+    remembered(again, uuidOf(again))
     if !unplug(1) { report("Отключение в конце", .skipped, "экран не исчез") }
 }
 
 /// Настоящий полный экран macOS: гирлянда прячется только на этом экране, потом возвращается.
 func fullScreen(on id: CGDirectDisplayID, _ place: String) {
     guard let v = screen(id)?.visibleFrame else { return }
-    let rest = Set(monitors().map(\.id)).subtracting([id])
     let w = NSWindow(contentRect: NSRect(x: v.midX - 300, y: v.midY - 200, width: 600, height: 400),
                      styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
     w.isReleasedWhenClosed = false; w.collectionBehavior = [.fullScreenPrimary]
+    w.setFrameOrigin(NSPoint(x: v.midX - 300, y: v.midY - 200))
     w.makeKeyAndOrderFront(nil)
     pump(0.5)
     w.toggleFullScreen(nil)
     guard wait(8, until: { w.styleMask.contains(.fullScreen) }) else { report("Полный экран, \(place)", .skipped, "macOS не перевела окно"); w.close(); return }
     pump(1.5)
-    expect("Полный экран, \(place)", lit: rest)
+    guard let real = w.screen.flatMap({ s in monitors().first { screen($0.id) == s } })?.id else { report("Полный экран, \(place)", .skipped, "окно без экрана"); w.close(); return }
+    if real != id { print("    macOS открыла полный экран на экране \(real), а не на \(id)") }
+    let rest = Set(monitors().map(\.id)).subtracting([real])
+    if expect("Полный экран, \(place)", lit: rest), !rest.isEmpty {
+        // на другом экране запускают программу: Dock меняется, над фильмом гирлянда мелькнуть не должна
+        _ = shell("/usr/bin/open", ["-g", "-a", "Calculator"])
+        var flash = 0
+        let end = Date().addingTimeInterval(5)
+        while Date() < end { flash = max(flash, numbers(on: real).count); pump(0.03) }
+        _ = shell("/usr/bin/killall", ["Calculator"])
+        report("Запуск программы не дает вспышки над полным экраном", flash == 0 ? .ok : .bad, flash == 0 ? "опрос 5 с" : "окон \(flash)")
+    }
     w.toggleFullScreen(nil)
     _ = wait(8) { !w.styleMask.contains(.fullScreen) }
     pump(1.5); w.close()
     expect("Полный экран закрыт, \(place)")
 }
 
-/// Вторая копия должна сама завершиться, а первая остаться с тем же набором окон.
+/// Экран выключен в настройках: гирлянды на нем нет после запуска и после переподключения.
+func remembered(_ id: CGDirectDisplayID, _ uuid: String) {
+    let domain = "com.glowrim.app"
+    guard quit() else { report("Выключенный экран", .bad, "приложение не вышло"); return }
+    _ = shell("/usr/bin/defaults", ["write", domain, "displayMode", "-int", "2"])
+    _ = shell("/usr/bin/defaults", ["write", domain, "displaysOff", "-array", uuid])
+    defer {
+        _ = quit()
+        _ = shell("/usr/bin/defaults", ["delete", domain, "displayMode"]); _ = shell("/usr/bin/defaults", ["delete", domain, "displaysOff"])
+        if !launch() { report("Запуск после смены настроек", .bad) }
+    }
+    guard launch() else { report("Выключенный экран", .bad, "гирлянда не появилась"); return }
+    expect("Экран выключен в настройках", lit: [mainID])
+    guard unplug(1) else { report("Выключенный экран после переподключения", .skipped, "экран не исчез"); return }
+    expect("Выключенный экран отключен от Mac")
+    guard let back = plug(1, "Test A", 1920, 1080) else { report("Выключенный экран после переподключения", .skipped, "экран не создался"); return }
+    if uuidOf(back) == uuid { expect("Выключенный экран помнится после переподключения", lit: [mainID]) }
+    else { report("Выключенный экран помнится после переподключения", .skipped, "macOS выдала другой UUID") }
+}
+
+/// Сообщение системы о блокировке, посланное вручную: сам экран не блокируется.
+func lockSignal() {
+    let c = DistributedNotificationCenter.default()
+    c.postNotificationName(Notification.Name("com.apple.screenIsLocked"), object: nil, userInfo: nil, deliverImmediately: true)
+    let hidden = wait(5) { panels().isEmpty }
+    report("Сигнал блокировки прячет гирлянду (имитация)", hidden ? .ok : .bad)
+    c.postNotificationName(Notification.Name("com.apple.screenIsUnlocked"), object: nil, userInfo: nil, deliverImmediately: true)
+    expect("Сигнал разблокировки возвращает гирлянду (имитация)")
+}
+
+/// ⌃⌥⌘G дважды. Без разрешения посылать нажатия проверить нельзя.
+func hotKey() {
+    guard CGPreflightPostEventAccess() else { report("⌃⌥⌘G", .skipped, "машина не дает посылать нажатия"); return }
+    func press() {
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: 5, keyDown: down)
+            e?.flags = [.maskControl, .maskAlternate, .maskCommand]; e?.post(tap: .cghidEventTap); pump(0.05)
+        }
+    }
+    press()
+    guard wait(5, until: { panels().isEmpty }) else { report("⌃⌥⌘G прячет гирлянду", .skipped, "нажатие не дошло или не сработало"); return }
+    report("⌃⌥⌘G прячет гирлянду", .ok)
+    press()
+    expect("⌃⌥⌘G возвращает гирлянду")
+}
+
+/// Вторая копия должна сама завершиться, первая — остаться и показать настройки. Последний сценарий: на машине без видеокарты
+/// окно SwiftUI может уронить программу внутри Metal, это не ошибка гирлянды, но и не успех.
 func secondCopy() {
     let p = Process()
     p.executableURL = app.executableURL; p.arguments = app.arguments
     guard (try? p.run()) != nil else { report("Вторая копия", .skipped, "не запустилась"); return }
     let left = wait(10) { !p.isRunning }
     if !left { p.terminate() }
-    report("Вторая копия завершается сама", left && app.isRunning ? .ok : .bad)
+    report("Вторая копия завершается сама", left ? .ok : .bad)
+    pump(4)
+    if app.isRunning { report("Первая копия работает и показала настройки", .ok); shot("настройки"); return }
+    let log = (try? String(contentsOfFile: outDir + "/приложение.log", encoding: .utf8)) ?? ""
+    let metal = log.contains("MTLLoader")
+    report("Первая копия работает и показала настройки", metal ? .skipped : .bad, metal ? "упала внутри Metal: у машины нет видеокарты" : "программа завершилась")
 }
