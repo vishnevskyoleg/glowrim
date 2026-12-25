@@ -49,10 +49,10 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 - **6 photoreal garlands.** Detailed branches and warm bulbs, not cartoon lights.
 - **8 light modes, calm to bright.** Twinkle (default), Steady, Candle, Breathe, Wave, Sparks, Chase, Festive (six programs in a loop; after 10 minutes it softens by itself).
 - **3 sizes and 3 speeds.** Slim, Medium, Lush; brightness slider.
-- **Stays out of the way.** Clicks pass through. The garland turns translucent under the pointer, stops above the Dock, hides in full-screen apps ([a few setups](#faq) can confuse it) and while Zoom, Teams or FaceTime is in front.
+- **Stays out of the way.** Clicks pass through. The garland turns translucent under the pointer, stops above the Dock, hides in full-screen apps and while Zoom, Teams or FaceTime is in front.
 - **Calmer while you type.** After about 3 seconds of typing the lights switch to Breathe, and about 10 seconds after your last key press your mode comes back. On by default; the switch is in Settings › Behavior.
 - **Respects Reduce Motion.** With Reduce Motion on, the lights stay steady.
-- **Several displays.** Each screen gets its own garland, corners included. Light all of them, only the main one, or the ones you pick; a monitor you unplug keeps your choice for when it comes back.
+- **Several displays.** One garland on all of them: change the style, lights or size once and every screen follows, in step. A monitor you connect gets the garland by itself.
 - **Light on the battery.** Bulbs update 15 times a second instead of 120, and on battery or in Low Power Mode the app switches to a lighter energy saver mode by itself.
 - **Lives in the menu bar.** The menu shows whether the lights are on, hides them for an hour or until morning, and switches garlands. **⌃⌥⌘G** hides the garland, **⌃⌥⌘,** opens settings.
 - **Optional lights around the camera notch** on MacBooks that have one.
@@ -161,16 +161,13 @@ Festivitas is the pick if you want lights on the Dock and menu bar and falling s
 The app updates the bulbs 15 times a second and stops when the garland is hidden or the display sleeps. On battery and in Low Power Mode Glowrim switches to a lighter mode automatically.
 
 **Does it work with several displays, the notch, Spaces?**
-Several displays: yes, each gets its own garland, and in Settings you choose which ones light up. Notch: the top garland hangs below the menu bar, so the notch and menu bar icons stay clear; an optional string of lights can follow the notch outline. Spaces: the garland is on every Space.
+Several displays: yes, the same garland is on every display, with one set of settings for all. Notch: the top garland hangs below the menu bar, so the notch and menu bar icons stay clear; an optional string of lights can follow the notch outline. Spaces: the garland is on every Space.
 
 **It covers something I need.**
 Move the pointer there: that part of the garland turns translucent. Or press ⌃⌥⌘G, or pick Hide for 1 hour / Hide until morning in the menu bar icon.
 
 **It stays over a full-screen app, or hides when it should not.**
-Glowrim recognizes full screen by window size and the menu bar, and in version 1.0.1 a few setups confuse it.
-
-- It can stay visible if macOS always shows the menu bar in full screen, if a borderless player is not the active app, if the player floats above all windows, or if you pick something in the Glowrim menu while the app is full screen. Press ⌃⌥⌘G to hide it.
-- It can hide for no reason over a window that fills the desktop if both the menu bar and the Dock hide automatically, or on a second display if "Displays have separate Spaces" is off. Turn off **Hide in full-screen apps** in Settings › Behavior.
+Press ⌃⌥⌘G to hide or show it. To stop hiding altogether, turn off **Hide in full-screen apps** in Settings › Behavior. Version 1.0.1 got borderless players, an always visible menu bar and displays with a shared Space wrong; this is fixed in 1.1.0. One case is left: after a borderless game that covered every display closes by itself, the garland can stay hidden until you click or switch apps.
 
 **Will it show up in my screen share?**
 It hides while Zoom, Teams or FaceTime is the app in front. If you share from another app, press ⌃⌥⌘G.

@@ -4,7 +4,53 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 
 ## [1.1.0] - Unreleased
 
-In testing. The list of changes is filled in as each part is merged.
+### Added
+- One garland on every display. Garland, lights, speed, brightness, size, edges, background and sign are shared: change a setting once and it changes on all displays. A monitor you connect gets the garland by itself.
+- The sign, if you turn it on, is on every display with a top edge.
+- Another set of shortcuts in Settings › Behavior, in case an app already uses ⌃⌥⌘G or ⌃⌥⌘,.
+- Launch at login comes back after an update and works from an external drive.
+
+### Changed
+- Branches join without visible seams or repeats, and corners next to the Dock are clean.
+- Size is counted from the short side of the display, so a portrait display gets a thinner garland.
+- All displays blink in step. Festive stays within three flashes per second at any speed.
+- With Reduce Motion on, the lights are completely still.
+- The settings window scrolls on small screens and stays where you moved it.
+
+### Fixed
+- No more dark spots under the branches on light wallpapers.
+- Connecting a display or opening an app no longer redraws the garland on the other displays and does not reset the lights.
+- The garland hides for borderless games, video and slide shows, also on the display you are not working on, and no longer flashes over a full-screen video there.
+- A maximized window is no longer mistaken for full screen when displays share a Space or the menu bar hides itself.
+- The lights are no longer dark after you turn the garland off in Settings and on with the keyboard.
+- Nothing runs while the Mac is locked or another user is active.
+- Breathe has no seam in the top left corner. Lights around the camera notch follow its rounded shape.
+- Opening a new version replaces the old one that is still running. Two copies never run together.
+- Check for Updates tells apart no internet, a GitHub limit and an unclear answer.
+
+<details>
+<summary>По-русски</summary>
+
+- Одна гирлянда на всех мониторах. Модель, режим, скорость, яркость, толщина, края, фон и надпись общие: меняете один раз, меняется везде. Новый монитор получает гирлянду сам.
+- Надпись, если она включена, стоит на каждом мониторе, где виден верхний край.
+- В «Поведении» можно выбрать другой набор клавиш, если ⌃⌥⌘G или ⌃⌥⌘, заняты.
+- Запуск при входе восстанавливается после обновления и работает с внешнего диска.
+- Ветки соединяются без видимых стыков и повторов, углы рядом с Dock аккуратные.
+- Толщина считается от короткой стороны экрана: на вертикальном мониторе гирлянда тоньше.
+- Огни на всех мониторах идут в такт. «Новогодняя» дает не больше трех вспышек в секунду на любой скорости.
+- При «Уменьшить движение» огни неподвижны.
+- Окно настроек прокручивается на небольшом экране и остается там, куда его передвинули.
+- На светлых обоях нет темных пятен под ветками.
+- Подключение монитора и запуск программ не перерисовывают гирлянду на остальных экранах и не сбивают огни.
+- Гирлянда прячется за играми, видео и презентациями без рамок, в том числе на соседнем мониторе, и не мигает там поверх фильма.
+- Развернутое окно не считается полным экраном при общем Space или скрытой строке меню.
+- Огни не остаются темными, если выключить гирлянду в настройках и включить клавишами.
+- Пока Mac заблокирован или за ним другой пользователь, гирлянда не тратит ресурсы.
+- В «Дыхании» нет шва в левом верхнем углу, огни у выреза повторяют его скругление.
+- Новая версия сменяет работающую старую, двух копий сразу не бывает.
+- Проверка обновлений различает: нет сети, лимит GitHub, непонятный ответ.
+
+</details>
 
 ## [1.0.1] - 2026-12-25
 

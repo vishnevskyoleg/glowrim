@@ -73,7 +73,7 @@ two() { # <название> <первая> <вторая> <пауза> <вер�
   last=""; for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null && last="$(awk -v p="$p" '$2==p{print $1}' "$LOG" | tail -1)"; done
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; wait "${PIDS[@]}" 2>/dev/null || true
   if [ "$n" = 1 ] && [ "$last" = "$5" ] && [ "$closed" -le "$6" ]; then echo "  ок    $1: осталась $last"
-  else echo "  СБОЙ  $1: живых $n, осталась «$last», закрыто $closed"; cat "$LOG"; exit 1; fi
+  else echo "  СБОЙ  $1: живых $n, осталась «${last}», закрыто $closed"; cat "$LOG"; exit 1; fi
 }
 two "работает 1.0.1, открыли 1.1.0" "$OUT/Old.app" "$OUT/New.app" 1.5 1.1.0 1
 two "работает 1.1.0, открыли 1.0.1" "$OUT/New.app" "$OUT/Old.app" 1.5 1.1.0 0
