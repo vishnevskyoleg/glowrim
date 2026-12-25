@@ -97,6 +97,3 @@ extension DisplayInfo {
     /// Высота главного экрана: через нее переводятся координаты CGWindowList (ось y вниз).
     static var mainHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
 }
-
-/// Прежний выбор экранов. На гирлянду не влияет: она горит на всех. Удалить вместе с полем displayMode в Settings.swift.
-enum DisplayMode: Int { case all = 0, main, chosen }
