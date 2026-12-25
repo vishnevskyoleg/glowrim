@@ -31,6 +31,11 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - Breathe has no seam in the top left corner. Lights around the camera notch follow its rounded shape.
 - Opening a new version replaces the old one that is still running. Of two copies opened together, one stays.
 - Check for Updates tells apart no internet, a GitHub limit and an unclear answer.
+- Changes from the menu and sliders show at once, without closing the menu or letting go.
+- A preview no longer stays on screen after you minimize Settings or switch apps.
+- Closed Settings no longer use the processor for pattern previews.
+- The Dock icon stays while the welcome window or minimized Settings are open.
+- On a Russian Mac, system menu items and VoiceOver roles are in Russian too.
 
 <details>
 <summary>По-русски</summary>
@@ -57,6 +62,11 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 - В «Дыхании» нет шва в левом верхнем углу, огни у выреза повторяют его скругление.
 - Новая версия сменяет работающую старую. Из двух копий, открытых разом, остается одна.
 - Проверка обновлений различает: нет сети, лимит GitHub, непонятный ответ.
+- Изменения из меню и ползунков видны сразу, меню закрывать не нужно.
+- Предпросмотр не остается на экране, если свернуть настройки или перейти в другую программу.
+- Закрытые настройки не тратят процессор на схемы режимов.
+- Значок в Dock не пропадает, пока открыто приветствие или свернуты настройки.
+- На русском Mac системные пункты меню и подписи VoiceOver тоже русские.
 
 </details>
 
