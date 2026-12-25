@@ -18,5 +18,5 @@ class H(BaseHTTPRequestHandler):
 
 s = HTTPServer(("127.0.0.1", 0), H)
 Path(sys.argv[1]).write_text(str(s.server_port))
-s.timeout = 60
+s.timeout = 180
 s.handle_request()
