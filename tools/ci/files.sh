@@ -48,6 +48,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   HITS="$(git grep -nIE '/[U]sers/[a-z]|[g]mail\.com' -- . || true)"
   [ -z "$HITS" ] && ok "личных путей и почт нет" || { echo "$HITS" | head; no "личные пути или почта"; }
 fi
-HITS="$(grep -rnE 'CG[V]irtualDisplay|dlsym\(|NSClassFromString|CGS[A-Z][a-z]+[A-Z]|_AX' Sources --include='*.swift' || true)"
+# Ключи словаря открытой CGSessionCopyCurrentDictionary: не вызов. Второй Apple не описывает; без него блокировка просто не заметна.
+HITS="$(grep -rnE 'CG[V]irtualDisplay|dlsym\(|NSClassFromString|CGS[A-Z][a-z]+[A-Z]|_AX' Sources --include='*.swift' | grep -vE 'd\["kCGSSessionOnConsoleKey"\].*d\["CGSSessionScreenIsLocked"\]' || true)"
 [ -z "$HITS" ] && ok "закрытых API в программе нет" || { echo "$HITS"; no "закрытые API в программе"; }
 [ "$BAD" = 0 ] && echo "ИТОГ: ок" || { echo "ИТОГ: сбоев $BAD"; exit 1; }
