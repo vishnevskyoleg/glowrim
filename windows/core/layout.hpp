@@ -24,10 +24,9 @@ struct Look {
 struct Placement {
     const PieceInfo* piece = nullptr;
     int turn = 0;          // quarter turns clockwise: 0 top, 1 right, 2 bottom, 3 left
-    bool mirror = false;   // only for the natural end of a branch
     RectF box;             // after the turn, pixels, relative to ScreenSpec::bounds
-    bool shadow = true;
     bool corner = false;
+    Rect clip;             // nothing of the piece is drawn outside: a side ends under the corner piece
 };
 struct Lamp {
     int placement = 0, sprite = 0;

@@ -1,8 +1,8 @@
 #include "core/layout.hpp"
 #include <cmath>
 
-// The port of ScreenGarland.build from Garland.swift. The random numbers are taken in the same order,
-// so one seed gives the same garland on both systems. Lengths named *Pt are in 1/96 inch units.
+// The port of Layout.swift and ScreenGarland from Garland.swift. The random numbers are taken in the same
+// order, so the garland is the same on both systems. Lengths named *Pt are in 1/96 inch units.
 namespace glow {
 namespace {
 constexpr double marginPt = 44;   // room for the glow and the shadow next to the branch
@@ -13,7 +13,7 @@ struct Builder {
     Layout out;
     SplitMix rng;
     double scale, F, k, arm, overlap;
-    int wire = 0;
+    int index, wire = 0;
 
     // The distance grows clockwise. origin is the corner of the edge where it starts, outside the screen.
     RectF box(int turn, double originX, double originY, double x, double w, double h) const {
@@ -25,17 +25,19 @@ struct Builder {
         }
     }
 
-    template<class Distance>
-    void place(const PieceInfo& p, int turn, RectF b, bool shadow, bool corner, Distance distance) {
+    template<class Distance, class Hidden>
+    void place(const PieceInfo& p, int turn, RectF b, Rect clip, bool corner, Distance distance, Hidden hidden) {
         const int id = int(out.placements.size());
-        out.placements.push_back({&p,turn,false,b,shadow,corner});
-        const int family = int(rng.next()*1e6);
+        out.placements.push_back({&p,turn,b,corner,clip});
+        // The branches are the same on every display, the index changes only the flicker.
+        const int family = int(rng.next()*1e6) + (index & 0xFFFF)*7919;
         const double kx = (turn % 2 ? b.h : b.w)/p.width, ky = (turn % 2 ? b.w : b.h)/p.height;
         for (std::size_t i = 0; i < p.sprites.size(); ++i) {
             // On straight parts about 8% of the lamps are off, so equal branches look different.
             if (!corner && rng.next() < .08) continue;
             const Sprite& s = p.sprites[i];
             const double lx = s.x*kx, ly = s.y*ky;
+            if (hidden(lx/scale,ly/scale)) continue;
             Lamp lamp;
             lamp.placement = id;
             lamp.sprite = int(i);
@@ -44,7 +46,7 @@ struct Builder {
             lamp.s = std::fmod(distance(lx/scale,ly/scale),out.perimeter);
             if (lamp.s < 0) lamp.s += out.perimeter;
             lamp.family = family + s.family;
-            lamp.j = rng.next();
+            lamp.j = std::fmod(rng.next() + (index & 0xFFFF)*.618034,1);
             lamp.g = .88 + rng.next()*.12;
             lamp.channel = (wire + int(i)) % 4;
             out.lamps.push_back(lamp);
@@ -52,30 +54,79 @@ struct Builder {
         wire += int(p.sprites.size());
     }
 
-    // Pieces without mirroring, in random order, the next one on top of the previous.
-    void strip(int turn, double originX, double originY, double length, bool before, bool after, double start) {
-        const double a = before ? arm-overlap : -overlap;
-        const double b = after ? length-arm+overlap : length+overlap;
-        // Under a corner piece the shadow is already there. A second one would make the corner darker.
-        const double shadowA = before ? arm*.7 : -1e4, shadowB = after ? length-arm*.7 : 1e4;
-        const int count = int(model.strips.size());
-        double x = a - rng.next()*model.strips[0].width*k*.5;
-        for (int previous = -1; x < b;) {
-            int i = int(rng.next()*count) % count;
-            if (count > 1 && i == previous) i = (i+1) % count;
+    struct Step { const PieceInfo* piece; double x, w, h; };
+
+    // GarlandLayout.weave: pieces in random order, the next one on top of the previous. Every overlap is
+    // different, and among the straight pieces there is the end of a branch with a neighbour over its tip,
+    // so the drawing does not repeat at equal distances.
+    std::vector<Step> weave(double first, double last) {
+        std::vector<Step> run;
+        if (last <= first) return run;
+        std::vector<double> steps;
+        const int plain = int(model.strips.size());
+        const int kinds = plain + (last-first > 3.2*model.strips[0].width*k);
+        std::vector<int> bag;
+        int previous = -1;
+        for (double x = first;;) {
+            if (bag.empty()) {
+                for (int i = 0; i < kinds; ++i) bag.push_back(i);
+                for (int i = kinds-1; i > 0; --i) std::swap(bag[std::size_t(i)],bag[std::size_t(rng.next()*(i+1))]);
+                if (kinds > 1 && bag.back() == previous) std::swap(bag.front(),bag.back());
+            }
+            int i = bag.back();
+            bag.pop_back();
+            // The tip has to go under a neighbour, so an end is never the last one.
+            if (i >= plain && x+model.end.width*k >= last) i = 0;
+            if (i == previous && plain > 1) i = (i+1) % plain;
             previous = i;
-            const PieceInfo& p = model.strips[std::size_t(i)];
-            const double w = p.width*k, h = F*(.96 + rng.next()*.06), middle = x+w/2;
-            place(p,turn,box(turn,originX,originY,x,w,h),middle > shadowA && middle < shadowB,false,
-                  [&](double lx, double) { return start+x+lx; });
-            x += w-overlap;
+            const PieceInfo& p = i >= plain ? model.end : model.strips[std::size_t(i)];
+            const double w = p.width*k;
+            run.push_back({&p,0,w,0});
+            steps.push_back((i >= plain ? w*.78 : w) - overlap*(1+rng.next()*.9));
+            if (x+w >= last) break;
+            x += steps.back();
+        }
+        // The rest is shared by all joints, and the last piece ends exactly at the end of the side.
+        double sum = 0;
+        for (std::size_t i = 0; i+1 < steps.size(); ++i) sum += steps[i];
+        const double fit = sum > 0 ? std::min(1.,std::max(0.,last-first-run.back().w)/sum) : 1;
+        double x = first;
+        for (std::size_t i = 0; i < run.size(); ++i) {
+            run[i].x = x;
+            run[i].h = F*(.96 + rng.next()*.06); // a light wave along the edge
+            x += steps[i]*fit;
+        }
+        return run;
+    }
+
+    void strip(int turn, double originX, double originY, double length, bool before, bool after, double start) {
+        // Under a corner piece the branches and their shadows stop: their tips would stick out behind it.
+        const double clipA = before ? arm*.5 : -1e4, clipB = after ? length-arm*.5 : 1e4;
+        const double lampA = before ? arm-overlap*.6 : -1e4, lampB = after ? length-arm+overlap*.6 : 1e4;
+        const RectF c = box(turn,originX,originY,clipA,clipB-clipA,1e4);
+        const int cx = int(std::lround(c.x)), cy = int(std::lround(c.y));
+        const Rect clip{cx,cy,int(std::lround(c.x+c.w))-cx,int(std::lround(c.y+c.h))-cy};
+        const auto run = weave(before ? arm-overlap : -overlap,after ? length-arm+overlap : length+overlap);
+        for (std::size_t n = 0; n < run.size(); ++n) {
+            const Step& p = run[n];
+            if (p.x+p.w <= clipA || p.x >= clipB) continue;
+            place(*p.piece,turn,box(turn,originX,originY,p.x,p.w,p.h),clip,false,
+                  [&](double lx, double) { return start+p.x+lx; },
+                  [&](double lx, double ly) {
+                      const double x = p.x+lx;
+                      if (x < lampA || x > lampB) return true; // the corner has its own lamps there
+                      for (std::size_t i = n+1; i < run.size() && run[i].x < p.x+p.w; ++i)
+                          if (covers(*run[i].piece,(x-run[i].x)/run[i].w,ly/run[i].h)) return true;
+                      return false;
+                  });
         }
     }
 
     void corner(int turn, double originX, double originY, double start) {
         const PieceInfo& p = model.corner;
-        place(p,turn,box(turn,originX,originY,0,p.width*k,p.height*k),true,true,
-              [&](double lx, double ly) { return start + (lx > ly ? lx : -ly); });
+        const RectF b = box(turn,originX,originY,0,p.width*k,p.height*k);
+        place(p,turn,b,{int(b.x)-10000,int(b.y)-10000,30000,30000},true,
+              [&](double lx, double ly) { return start + (lx > ly ? lx : -ly); },[](double, double) { return false; });
     }
 
     // Windows and glow slices. They never overlap, so half transparent pixels are blended once.
@@ -112,7 +163,7 @@ Layout layout(const ScreenSpec& screen, const Look& look) {
     const double F = std::round(std::min(screen.bounds.w,screen.bounds.h)/u*fraction(look.thickness));
     if (F < 1) return {}; // a display of a few pixels has no room, and the loop below needs a step
     const double k = F/pieceHeight;
-    Builder b{model,{},SplitMix(std::uint64_t(screen.index+1)*7919 + 17),u,F,k,model.corner.arm*k,model.strips[0].overlap*k};
+    Builder b{model,{},SplitMix(7919 + 17),u,F,k,model.corner.arm*k,model.strips[0].overlap*k,screen.index};
 
     const bool top = look.edges & EdgeTop, right = look.edges & EdgeRight;
     const bool bottom = look.edges & EdgeBottom, left = look.edges & EdgeLeft;

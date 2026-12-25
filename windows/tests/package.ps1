@@ -63,6 +63,9 @@ if ($done.Count) {
         foreach ($secret in $env:USERNAME, $env:COMPUTERNAME, 'Мои загрузки') { if ($secret -and $t.Contains($secret, [StringComparison]::OrdinalIgnoreCase)) { $problems += "$($f.Name): попало личное" } }
         if ($t -match '[A-Za-z]:\\+\w') { $problems += "$($f.Name): попал путь $($Matches[0])" }
     }
+    # Окно настроек на снимках разное: три страницы, два языка. Одинаковые файлы значат, что снято не оно.
+    $pages = @(Get-ChildItem -Path "$inside/settings-*.png" | Get-FileHash | ForEach-Object { $_.Hash } | Sort-Object -Unique)
+    if ($pages.Count -ne 6) { $problems += "разных снимков настроек $($pages.Count) вместо 6" }
     $summary += ', архив {0:N1} МБ' -f $size
     $data = [IO.File]::ReadAllText("$inside/report.json") | ConvertFrom-Json
     $rows = @($data.checks | ForEach-Object { "| $($_.group) | $($_.name) | $($_.status) | $($_.detail -replace '\|', '/') |" })

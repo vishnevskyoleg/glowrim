@@ -49,7 +49,7 @@ Layout single(int turn, const PieceInfo& p, double k) {
     Layout l;
     l.depth = pieceHeight*k;
     const double w = p.width*k, h = p.height*k;
-    l.placements.push_back({&p,turn,false,turn % 2 ? RectF{30,20,h,w} : RectF{30,20,w,h},false,false});
+    l.placements.push_back({&p,turn,turn % 2 ? RectF{30,20,h,w} : RectF{30,20,w,h},false,{0,0,1200,1200}});
     l.panels.push_back({{0,0,1200,1200},EdgeTop});
     return l;
 }
@@ -68,6 +68,18 @@ int main() {
         const Pixel at[4] = {s.at(x0+n,y0+n),s.at(x1-n,y0+n),s.at(x1-n,y1-n),s.at(x0+n,y1-n)};
         for (int i = 0; i < 4; ++i) { CHECK(at[i].a == 255); CHECK((at[i].r > 200) == (i == turn)); }
         CHECK(s.at(x0-2,y0+n).a == 0 && s.at(x0+n,y0-2).a == 0 && s.at(x1+3,y0+n).a == 0 && s.at(x0+n,y1+3).a == 0);
+    }
+
+    // Nothing is drawn outside the clip: neither the branch, nor its glow and shadow.
+    for (int turn = 0; turn < 4; ++turn) {
+        Layout l = single(turn,spruce.strips[0],1);
+        const Rect clip = l.placements[0].clip = {60,50,90,80};
+        FakeArt art(Kind::Solid);
+        const Canvas c = bake(l,{},1,art);
+        for (int y = 0; y < 400; ++y) for (int x = 0; x < 400; ++x) {
+            const bool in = clip.contains(x,y);
+            if (c.panels[0].still.at(x,y).a != (in ? 255 : 0) || (c.panels[0].glow.at(x,y).a != 0) != in) { CHECK(!"clip"); x = y = 400; }
+        }
     }
 
     // Windows only cut one picture: four of them and one big window give the same bytes.

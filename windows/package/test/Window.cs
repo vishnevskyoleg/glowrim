@@ -124,6 +124,20 @@ namespace GlowrimTest
             Harness.Point((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
         }
 
+        [DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool Place(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
+        // Окно на виду целиком. Тест запускал его не мышью, поэтому Windows могла оставить его под окном теста: тогда поднимаем.
+        public static bool OnTop(string windowClass)
+        {
+            for (int n = 0; n < 20; n++)
+            {
+                IntPtr h = Harness.OwnWindow(windowClass);
+                if (Harness.OnTop(h)) return true;
+                if (n == 8 && h != IntPtr.Zero) { Place(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); Place(h, new IntPtr(-2), 0, 0, 0, 0, 0x13); }
+                Harness.Checkpoint(); Thread.Sleep(100);
+            }
+            return false;
+        }
+
         // Снимок одного окна или меню, в координатах окна теста: левый, верхний, ширина, высота.
         public static int[] Bounds(string windowClass)
         {

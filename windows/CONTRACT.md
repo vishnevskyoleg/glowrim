@@ -8,7 +8,7 @@
 - `win/`: тонкая обертка Win32. Решений в ней быть не должно: прочитать систему, позвать `core`, показать.
 - Один поток с окнами. Исключения не выходят из `App::proc`. Память и дескрипторы закрываются в деструкторах.
 - Сеть только по нажатию «Проверить обновления»: один запрос списка выпусков без данных о человеке. Весь код в `win/update.cpp`.
-- Клавиши не читаем и не перехватываем. «Тише, пока печатаю» видит только время последнего ввода и неподвижную мышь.
+- Клавиши не читаем и не перехватываем. «Потише, пока печатаю» видит только время последнего ввода и неподвижную мышь.
 
 ## Как рождается кадр
 
@@ -60,7 +60,7 @@ Direct2D больше нет: в 0.1.x он и так рисовал проце�
 | Имя | Ветка | Файлы |
 |---|---|---|
 | base | `win/base` | `CONTRACT.md`, `CMakeLists.txt`, `app.rc.in`, `app.manifest.in`, `llvm-mingw.cmake`, `core/types.hpp`, `win/host.hpp`, `win/app.*`, `win/garland.*`, `win/main.cpp`, `tests/unit/core.cpp` |
-| геометрия | `win/geometry` | `core/layout.*`, `core/canvas.*`, `core/models.*`, `win/art.*`, `assets.py`, `tests/unit/frame.cpp`, `tests/unit/layout*.cpp`, `tests/unit/canvas*.cpp`, `tests/support/raw_art.py`, `tests/support/view.py` |
+| геометрия | `win/geometry` | `core/layout.*`, `core/canvas.*`, `core/models.*`, `core/cover.inc`, `win/art.*`, `assets.py`, `tests/unit/frame.cpp`, `tests/unit/layout*.cpp`, `tests/unit/canvas*.cpp`, `tests/support/raw_art.py`, `tests/support/view.py` |
 | свет | `win/light` | `core/light.*`, `core/blend.*`, `tests/unit/light*.cpp`, `tests/unit/blend*.cpp` |
 | экраны | `win/displays` | `core/displays.*`, `core/sign.*`, `core/slide.*`, `win/overlay.*`, `tests/unit/sign*.cpp`, `tests/unit/slide*.cpp`, `tests/unit/displays*.cpp` |
 | видимость | `win/visibility` | `core/visibility.*`, `win/watch.*`, `tests/unit/visibility*.cpp` |

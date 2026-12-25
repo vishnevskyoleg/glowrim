@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
     for (const Hotkey& k : offeredKeys) CHECK(usable(k));
     for (const Hotkey& k : offeredSettingsKeys) CHECK(usable(k) && std::ranges::find(offeredKeys,k) == std::end(offeredKeys));
     for (Mode m : orderedModes) for (bool ru : {false,true}) CHECK(*title(m,ru) && *caption(m,ru));
-    CHECK(!std::strcmp(title(Mode::Festive,true),"Новогодняя") && !std::strcmp(title(Model::Spruce,false),"Spruce & Copper Dew"));
+    CHECK(!std::strcmp(title(Mode::Festive,true),"Новогодняя") && !std::strcmp(title(Model::Spruce,false),"Spruce in Copper Dew"));
     CHECK(russian(Language::Auto,true) && !russian(Language::Auto,false) && russian(Language::Russian,false) && !russian(Language::English,true));
 
     CHECK(keyName({}) == "Ctrl+Alt+G" && keyName({7,'5'}) == "Ctrl+Alt+Shift+5" && keyName({3,0x79}) == "Ctrl+Alt+F10");

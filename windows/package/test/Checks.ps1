@@ -48,6 +48,7 @@ function Save-Shot([int[]]$data, [string]$file, [string]$title = '', [int]$width
     if ($title) { $script:shots += @{ file = $file; title = $title } }
 }
 function Save-Part([string]$class, [string]$file, [string]$title) {
+    Need ($W::OnTop($class)) 'окно не видно целиком, снимать нечего'
     $box = $W::Bounds($class); Need ($null -ne $box) 'окно не найдено'
     $width = 0; $data = $H::Cut($H::Grab(), [int[]]$box, [ref]$width)
     Save-Shot $data $file $title $width
@@ -365,7 +366,7 @@ function Test-Models {
 # Что Glowrim записал в тестовый профиль. Запись идет через 0,4 с после смены.
 function Read-Settings { Start-Sleep -Milliseconds 700; return [IO.File]::ReadAllText((Join-Path $H::Profile 'settings.json')) | ConvertFrom-Json }
 function Get-Clock { return [int64]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds }
-function Open-Settings { [void]$H::Command(6); Need ($W::Wait($true, 4000)) 'окно настроек не открылось' }
+function Open-Settings { [void]$H::Command(6); Need ($W::Wait($true, 4000)) 'окно настроек не открылось'; Need ($W::OnTop('Glowrim.Window')) 'окно настроек открылось под другим окном' }
 function Wait-Status([int]$what, [int]$value, [int]$ms = 4000) {
     $end = (Get-Date).AddMilliseconds($ms)
     while ($H::Status($what) -ne $value) { $H::Checkpoint(); if ((Get-Date) -gt $end) { return $false }; Start-Sleep -Milliseconds 100 }
@@ -605,11 +606,11 @@ function Test-Parity {
         Need ($sum[1] -lt $sum[0] * 0.9 -and $fast -eq 1) ('яркость {0:N2} и {1:N2}, таймер {2}' -f $sum[0], $sum[1], $fast)
         'средняя яркость кадра {0:N2} при 100% и {1:N2} при 30%' -f $sum[0], $sum[1]
     }
-    Step 'Тише, пока печатаю' {
+    Step 'Потише, пока печатаю' {
         Need-Motion
         [void]$H::Configure('calmWhileTyping=true;mode=3;calmUntil=0'); $H::Rest()
         if ($H::Status(10) -ne 3) { throw "режим на экране $($H::Status(10))" }
-        $H::Say('Проверяю «Тише, пока печатаю»', 'Тест сам нажимает пробел в этом окне. Esc останавливает тест.')
+        $H::Say('Проверяю «Потише, пока печатаю»', 'Тест сам нажимает пробел в этом окне. Esc останавливает тест.')
         $H::Type(6); $a = Wait-Status 10 $calm 2500
         $b = Wait-Status 10 3 15000
         [void]$H::Configure('calmWhileTyping=false')
@@ -752,7 +753,7 @@ function Save-Video([string]$path, [int]$megabytes) {
         Record-Scene 'Полный экран прячет гирлянду' 'sign=0' 0 {
             Start-Sleep -Milliseconds 1200; $H::FullScreen(0, $true); Start-Sleep -Milliseconds 2500; $H::FullScreen(0, $false); Start-Sleep -Milliseconds 2300
         }
-        Record-Scene 'Настройки' 'language=1' 0 { [void]$H::Command(6); [void]$W::Wait($true, 3000); Start-Sleep -Seconds 2; $W::Press($ids.Tab + 1); Start-Sleep -Seconds 1; $W::Close() }
+        Record-Scene 'Настройки' 'language=1' 0 { Open-Settings; Start-Sleep -Seconds 2; $W::Press($ids.Tab + 1); Start-Sleep -Seconds 1; $W::Close() }
         $H::Say('Собираю видео', 'Осталось меньше минуты.')
         $problem = [GlowrimTest.Video]::Save($path, $megabytes)
         if ($problem) { return "- $problem" }

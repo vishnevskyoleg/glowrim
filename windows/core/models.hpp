@@ -28,6 +28,8 @@ inline constexpr int pieceHeight = 270; // hOut in assets.json, tip to tip
 
 std::span<const ModelInfo> models();
 const ModelInfo& info(Model m);
+// True where the needles of a strip or an end are dense. u and v are shares of its width and height.
+bool covers(const PieceInfo& piece, double u, double v);
 
 enum class Layer { Base = 0, Lights, LightsL, Glow, Shadow };
 constexpr int resourceId(int piece, Layer layer) { return piece + int(layer); }

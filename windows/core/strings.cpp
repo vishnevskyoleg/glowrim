@@ -36,8 +36,8 @@ const char* text(Text id, bool ru) {
         {"Normal", "Обычно"}, // SpeedNormal
         {"Fast", "Быстро"}, // SpeedFast
         {"All sides", "Весь экран"}, // EdgesAll
-        {"Top and sides", "Верх и бока"}, // EdgesTop
-        {"Sides and bottom", "Бока и низ"}, // EdgesBottom
+        {"Top & sides", "Верх и бока"}, // EdgesTop
+        {"Sides & bottom", "Бока и низ"}, // EdgesBottom
         {"Auto", "Авто"}, // BackdropAuto
         {"Dark", "Темный"}, // BackdropDark
         {"Light", "Светлый"}, // BackdropLight
@@ -96,10 +96,10 @@ const char* text(Text id, bool ru) {
         {"Neon", "Неон (EN)"}, // SignNeon
         {"Wire", "Проволока"}, // SignWire
         {"Hide while Zoom or Teams is in front", "Прятать, когда впереди Zoom или Teams"}, // HideOnCalls
-        {"Calls in a browser are not detected.", "Звонок в браузере не распознается."}, // CallsNote
-        {"Calmer while I type", "Тише, пока печатаю"}, // CalmWhileTyping
+        {"Calls in a browser aren't detected.", "Звонки в браузере не распознаются."}, // CallsNote
+        {"Calmer while I type", "Потише, пока печатаю"}, // CalmWhileTyping
         {"Open settings", "Открыть настройки"}, // HotkeySettings
-        {"Hidden: call in progress", "Спрятана: идет созвон"}, // HiddenCall
+        {"Hidden: a call app is in front", "Спрятана: впереди программа для звонков"}, // HiddenCall
         {"Check for updates", "Проверить обновления"}, // CheckUpdates
         {"Battery below 20%", "Батарея ниже 20%"}, // LowBattery
         {"Switch to a calm pattern for 3 hours?", "Включить спокойный режим на 3 часа?"}, // LowBatteryAsk
@@ -133,8 +133,8 @@ const char* title(Model m, bool ru) {
     static constexpr const char* table[][2] = {
         {"Fir", "Пихта"},
         {"Cedar & Eucalyptus", "Кедр и эвкалипт"},
-        {"Spruce & Copper Dew", "Ель в медной росе"},
-        {"Snowy Spruce & Silver", "Заснеженная ель с серебром"},
+        {"Spruce in Copper Dew", "Ель в медной росе"},
+        {"Snowy Spruce with Silver", "Заснеженная ель с серебром"},
         {"White Snow", "Белая снежная"},
         {"Spruce & Cluster", "Ель и кластер"},
     };

@@ -46,7 +46,6 @@ void check(const ScreenSpec& screen, const Look& look) {
     double reached = 0;
     for (const Placement& p : l.placements) {
         const RectF b = p.box;
-        CHECK(!p.mirror && p.shadow >= p.corner);
         if (p.corner) { ++corners; previous = nullptr; continue; }
         const bool flat = p.turn % 2 == 0;
         const double length = flat ? area.w : area.h, size = flat ? b.w : b.h;
@@ -55,10 +54,16 @@ void check(const ScreenSpec& screen, const Look& look) {
         if (!previous || previous->turn != p.turn) CHECK(from <= corner);
         else {
             CHECK(previous->piece != p.piece);
-            CHECK(std::abs(reached-from-p.piece->overlap*l.depth/pieceHeight) < 1e-6);
+            // The next piece always lies on the previous one, and never at the same distance.
+            const double lap = reached-from, usual = info(look.model).strips[0].overlap*l.depth/pieceHeight;
+            CHECK(lap > .99*usual);
+            CHECK(p.piece != &info(look.model).end || from+size < length+usual);
         }
         reached = from+size;
         covered[p.turn] = reached >= length-corner;
+        const Rect c = p.clip;
+        const double cut = flat ? c.w : c.h, ends = (p.turn == 0 || p.turn == 2 ? left : top)+(p.turn == 0 || p.turn == 2 ? right : bottom);
+        CHECK(ends < 2 || std::abs(cut-(length-corner)) <= 1);
         // Only the tips of the needles go over the edge.
         const double out = p.turn == 0 ? area.y-b.y : p.turn == 1 ? b.x+b.w-area.right() : p.turn == 2 ? b.y+b.h-area.bottom() : area.x-b.x;
         CHECK(out >= 0 && out <= l.depth*.1+screen.scale);
@@ -106,14 +111,30 @@ int main() {
         check({r,work,scale,index % 4,true,L"1"},{model,Thickness::Medium,unsigned(1+index % 15),false});
         ++index;
     }
-    // About 8% of the lamps on straight parts are off.
-    std::size_t on = 0, all = 0;
-    for (int i = 0; i < 20; ++i) {
-        const Layout l = layout({{0,0,1920,1080},{0,0,1920,1080},1,i,true,L"1"},{Model::Fir});
-        for (const auto& p : l.placements) if (!p.corner) all += p.piece->sprites.size();
-        for (const auto& a : l.lamps) on += !l.placements[std::size_t(a.placement)].corner;
+    // The branches are the same on every display, only the flicker differs.
+    const Rect hd{0,0,1920,1080};
+    const Layout one = layout({hd,hd,1,0,true,L"1"},{Model::Fir}), two = layout({hd,hd,1,1,false,L"2"},{Model::Fir});
+    CHECK(one.lamps.size() == two.lamps.size() && one.placements.size() == two.placements.size());
+    int same = 0;
+    for (std::size_t i = 0; i < std::min(one.lamps.size(),two.lamps.size()); ++i) {
+        CHECK(one.lamps[i].x == two.lamps[i].x && one.lamps[i].y == two.lamps[i].y && one.lamps[i].g == two.lamps[i].g);
+        same += one.lamps[i].family == two.lamps[i].family || std::abs(one.lamps[i].j-two.lamps[i].j) < 1e-9;
     }
-    CHECK(double(on) > .91*double(all) && double(on) < .93*double(all));
+    CHECK(!same);
+    // No lamp shines through the needles of the piece above it.
+    for (int m = 0; m < 6; ++m) {
+        const Layout l = layout({hd,hd,1,0,true,L"1"},{Model(m)});
+        std::size_t all = 0;
+        for (const auto& p : l.placements) all += p.piece->sprites.size();
+        CHECK(l.lamps.size() > all*.4 && l.lamps.size() < all*.9);
+        for (const auto& a : l.lamps) for (std::size_t i = std::size_t(a.placement)+1; i < l.placements.size(); ++i) {
+            const Placement &own = l.placements[std::size_t(a.placement)], &p = l.placements[i];
+            if (p.turn != own.turn || p.corner || own.corner) continue;
+            const double x = (a.x-p.box.x)/p.box.w, y = (a.y-p.box.y)/p.box.h;
+            CHECK(!(p.turn == 0 ? covers(*p.piece,x,y) : p.turn == 1 ? covers(*p.piece,y,1-x) : p.turn == 2 ? covers(*p.piece,1-x,1-y) : covers(*p.piece,1-y,x)));
+        }
+    }
+    CHECK(!covers(info(Model::Fir).strips[0],-.01,.5) && !covers(info(Model::Fir).strips[0],.5,1) && covers(info(Model::Fir).strips[0],.5,.5));
     // A turned display has a branch of the same thickness.
     CHECK(layout({{0,0,1080,1920},{0,0,1080,1920},1,0,true,L"1"},{}).depth == layout({{0,0,1920,1080},{0,0,1920,1080},1,0,true,L"1"},{}).depth);
     // Nonsense from the system must not break the program.

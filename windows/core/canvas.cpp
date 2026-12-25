@@ -61,10 +61,12 @@ Pixel over(Pixel p, Pixel q) {
 }
 
 // Draws part of a premultiplied picture into box, turned clockwise, over what is already there.
-// origin is the screen position of the first pixel of `to`.
-void draw(Image& to, int originX, int originY, const Image& in, Rect src, RectF box, int turn, double strength, bool sharp) {
+// origin is the screen position of the first pixel of `to`, clip is in screen pixels.
+void draw(Image& to, int originX, int originY, const Image& in, Rect src, RectF box, int turn, double strength, bool sharp, Rect clip) {
     const bool side = turn % 2;
-    const int loX = originX, hiX = originX+to.w, loY = originY, hiY = originY+to.h;
+    const Rect free = intersect({originX,originY,to.w,to.h},clip);
+    if (free.empty()) return;
+    const int loX = free.x, hiX = free.right(), loY = free.y, hiY = free.bottom();
     const Axis u = side ? axis(src.x,src.w,box.y,box.h,turn == 3,loY,hiY,sharp)
                         : axis(src.x,src.w,box.x,box.w,turn == 2,loX,hiX,sharp);
     const Axis v = side ? axis(src.y,src.h,box.x,box.w,turn == 1,loX,hiX,sharp)
@@ -159,7 +161,7 @@ Canvas bake(const Layout& plan, const Look& look, double scale, ArtSource& art) 
             auto [it,fresh] = glow.try_emplace(p.piece->id);
             if (fresh) it->second = art.load(resourceId(p.piece->id,Layer::Glow));
             for (auto& c : out.panels)
-                draw(c.glow,c.rect.x,c.rect.y,it->second,whole(it->second),padded(p,p.piece->glowPad),p.turn,look.lightBackdrop ? .4 : 1,false);
+                draw(c.glow,c.rect.x,c.rect.y,it->second,whole(it->second),padded(p,p.piece->glowPad),p.turn,look.lightBackdrop ? .4 : 1,false,p.clip);
         }
     }
 
@@ -181,15 +183,15 @@ Canvas bake(const Layout& plan, const Look& look, double scale, ArtSource& art) 
             bases[p.piece->id] = map(art.load(resourceId(p.piece->id,Layer::Base)),premultiply);
         }
         auto group = [&](Image& to, int x, int y, std::size_t begin, std::size_t end) {
-            for (bool wide : {true,false}) for (std::size_t i = begin; i < end; ++i) if (list[i].shadow) {
+            for (bool wide : {true,false}) for (std::size_t i = begin; i < end; ++i) {
                 const Placement& p = list[i];
                 const Image& s = wide ? shades[p.piece->id].wide : shades[p.piece->id].contact;
                 const double strength = wide ? (look.lightBackdrop ? .20 : .24) : (look.lightBackdrop ? .45 : .40);
-                draw(to,x,y,s,whole(s),padded(p,p.piece->shadowPad,(wide ? 2.5 : 1)*scale,(wide ? 7 : 2.5)*scale),p.turn,strength,false);
+                draw(to,x,y,s,whole(s),padded(p,p.piece->shadowPad,(wide ? 2.5 : 1)*scale,(wide ? 7 : 2.5)*scale),p.turn,strength,false,p.clip);
             }
             for (std::size_t i = begin; i < end; ++i) {
                 const Image& b = bases[list[i].piece->id];
-                draw(to,x,y,b,whole(b),list[i].box,list[i].turn,1,true);
+                draw(to,x,y,b,whole(b),list[i].box,list[i].turn,1,true,list[i].clip);
             }
         };
         for (std::size_t begin = 0, end; begin < list.size(); begin = end) {
@@ -233,7 +235,7 @@ Canvas bake(const Layout& plan, const Look& look, double scale, ArtSource& art) 
             const double w = src.w*unit, h = src.h*unit;
             const int iw = std::max(1,int(std::lround(p.turn % 2 ? h : w))), ih = std::max(1,int(std::lround(p.turn % 2 ? w : h)));
             Image i(iw,ih);
-            draw(i,0,0,from,src,{0,0,double(iw),double(ih)},p.turn,1,true);
+            draw(i,0,0,from,src,{0,0,double(iw),double(ih)},p.turn,1,true,{0,0,iw,ih});
             return trim(i);
         };
         int& ember = lights->second.ember[std::size_t(l.sprite)];

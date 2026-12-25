@@ -97,6 +97,7 @@ namespace GlowrimTest
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int process);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
         [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr r, MonitorProc p, IntPtr l);
@@ -893,6 +894,7 @@ namespace GlowrimTest
         public static bool Command(int c) { return Command(c, 0); }
         public static bool Command(int c, int value)
         {
+            Native.AllowSetForegroundWindow(glowPid); // человек нажал бы сам, и Windows отдала бы окну Glowrim первое место
             bool ok = Message(ControlMessage, c, value) == 1;
             Thread.Sleep(350);
             Settle();
@@ -977,6 +979,20 @@ namespace GlowrimTest
             uint pid;
             Native.GetWindowThreadProcessId(root, out pid);
             return root == padHandle || pid == Process.GetCurrentProcess().Id || (glowPid != 0 && pid == glowPid);
+        }
+
+        // Окно Glowrim целиком на виду: середина и четыре точки у углов принадлежат ему.
+        public static bool OnTop(IntPtr h)
+        {
+            Native.RECT r;
+            if (h == IntPtr.Zero || !Native.GetWindowRect(h, out r)) return false;
+            int dx = Math.Min(24, (r.Right - r.Left) / 4), dy = Math.Min(24, (r.Bottom - r.Top) / 4);
+            foreach (int[] c in new int[][] { new int[] { (r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2 }, new int[] { r.Left + dx, r.Top + dy }, new int[] { r.Right - dx, r.Top + dy }, new int[] { r.Left + dx, r.Bottom - dy }, new int[] { r.Right - dx, r.Bottom - dy } })
+            {
+                Native.POINT p = new Native.POINT(); p.X = c[0]; p.Y = c[1];
+                if (Native.GetAncestor(Native.WindowFromPoint(p), 2) != h) return false;
+            }
+            return true;
         }
 
         // Чужие слои, прозрачные для мыши, например панель видеокарты. Windows не отдает их по координатам,
