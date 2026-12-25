@@ -29,6 +29,8 @@ import AppKit
         let b = build(twin, seed: 4711)
         Check.ok("два одинаковых экрана: картинки веток общие", !bodies(a).isEmpty && bodies(a) == bodies(b))
         Check.equal("второй такой же экран новых картинок не добавил", BakeCache.liveCount, alone)
+        func glows(_ g: ScreenGarland) -> [ObjectIdentifier] { g.glowBuckets.compactMap { $0.layer.contents.map { ObjectIdentifier($0 as AnyObject) } } }
+        Check.ok("два одинаковых экрана: куски отсвета общие", !glows(a).isEmpty && glows(a) == glows(b))
         Check.equal("рамки второго экрана сдвинуты на его место", b.panels.map { $0.frame.minX - 1280 }, a.panels.map(\.frame.minX))
         Check.ok("мерцание у экранов разное", zip(a.units, b.units).contains { $0.j != $1.j })
         Check.ok("окна не показаны", (a.panels + b.panels).allSatisfy { !$0.isVisible })
