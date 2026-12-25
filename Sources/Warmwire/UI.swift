@@ -478,6 +478,9 @@ final class GarlandStatus: ObservableObject {
     @Published var settingsKeyTaken = false
     /// Виден ли значок в строке меню: она бывает забита, и значок уходит за вырез.
     @Published var menuIconVisible = true
+    /// Мигают ли схемы режимов: только пока окно настроек видно.
+    @Published private(set) var schemesLive = true
+    func setSchemesLive(_ on: Bool) { if schemesLive != on { schemesLive = on } }
     /// Открытая вкладка окна настроек («О программе» из меню).
     @Published var settingsTab: SettingsTab = .garland
 
@@ -497,10 +500,11 @@ final class GarlandStatus: ObservableObject {
 /// При «Уменьшить движение» — неподвижная схема.
 struct ModeIcon: View {
     let mode: BlinkMode
+    @ObservedObject var status = GarlandStatus.shared
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        if reduceMotion { ModeIconStatic(mode: mode) } else { live }
+        if reduceMotion || !status.schemesLive { ModeIconStatic(mode: mode) } else { live }
     }
     private var live: some View {
         TimelineView(.periodic(from: .now, by: 0.125)) { ctx in
@@ -745,25 +749,29 @@ final class MenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         return L("Гирлянда горит")
     }
 
+    private var toggleTitle: String { settings.switchedOn ? L("Спрятать гирлянду") : L("Показать гирлянду") }
+
     func fill(_ menu: NSMenu, includeQuit: Bool = true) {
         menu.removeAllItems()
         // 1. Состояние с выключателем
         let row = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
         let rv = StatusRowView()
         rv.update(text: statusText, on: settings.switchedOn)
-        rv.onToggle = { [weak self, weak rv] on in
+        rv.onToggle = { [weak self, weak rv, weak menu] on in
             guard let self else { return }
             self.settings.setSwitched(on)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak rv] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak rv, weak menu] in
                 guard let self else { return }
                 rv?.update(text: self.statusText, on: self.settings.switchedOn)
+                // меню еще открыто: пункт ниже называет то, что он теперь сделает
+                menu?.items.first { $0.action == #selector(MenuBuilder.toggleEnabled) }?.title = self.toggleTitle
             }
         }
         row.view = rv
         menu.addItem(row)
         menu.addItem(.separator())
         // 2. Главное действие и «спрятать на время» с часами окончания
-        let on = item(settings.switchedOn ? L("Спрятать гирлянду") : L("Показать гирлянду"), #selector(toggleEnabled), key: settings.toggleKey.menuKey)
+        let on = item(toggleTitle, #selector(toggleEnabled), key: settings.toggleKey.menuKey)
         on.keyEquivalentModifierMask = settings.toggleKey.menuModifiers
         menu.addItem(on)
         let hourEnd = Date().addingTimeInterval(3600)

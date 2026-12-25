@@ -6,7 +6,7 @@ MainActor.assumeIsolated {
     let window = UserDefaults.standard.bool(forKey: "window")
     let only = UserDefaults.standard.string(forKey: "only")      // одна часть: fastcheck -only надежность
     setvbuf(stdout, nil, _IOLBF, 0)      // если проверка упадет, все напечатанное до нее останется
-    if !window && only == nil { supportChecks() }
+    if !window { supportChecks() }
     let parts: [(String, () -> Void)] = window ? [("окно настроек", { windowChecks() })] : [("мониторы", { displayChecks() }), ("раскладка", { layoutChecks() }), ("видимость", { visibilityChecks() }),
                                          ("свет", { lightChecks() }), ("скорость", { perfChecks() }), ("настройки", { settingsChecks() }),
                                          ("установка", { installChecks() }), ("надежность", { reliabilityChecks() }), ("события", { soakChecks() })]
