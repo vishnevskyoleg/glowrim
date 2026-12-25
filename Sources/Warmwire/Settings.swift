@@ -92,9 +92,6 @@ final class Settings: ObservableObject {
     @Published var enabled: Bool { didSet { save("enabled", enabled) } }
     @Published var sign: SignStyle { didSet { save("sign", sign.rawValue) } }
     // Гирлянда горит на всех экранах, выбора нет, прежний выбор из настроек не читается.
-    // Эти два поля нужны только прежнему Controller, уйдут вместе с DisplayMode.
-    var displayMode: DisplayMode = .all { didSet { changed.send() } }
-    var displaysOff: Set<String> = [] { didSet { changed.send() } }
     /// Живой предпросмотр: пока указатель на карточке. nil — показываем выбранное.
     func preview(mode m: BlinkMode?) { if previewMode != m { previewMode = m } }
     func preview(model m: String?) { if previewModel != m { previewModel = m } }

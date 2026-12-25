@@ -85,10 +85,7 @@ private func snapshot(_ s: Settings) -> [String] {
     for mode in 0...2 {
         withSuite(["displayMode": mode, "displaysOff": ["A", "B"], "displayNames": ["B": "DELL"], "model": "fir"]) { suite in
             let s = Settings(suite: suite)
-            Check.ok("старый выбор экранов \(mode) не читается", s.displayMode == .all && s.displaysOff.isEmpty)
-            Check.equal("остальные настройки \(mode) на месте", s.model, "fir")
-            s.model = "cedar"
-            Check.ok("после правки \(mode) выбор не вернулся", Settings(suite: suite).displayMode == .all && Settings(suite: suite).displaysOff.isEmpty)
+            Check.equal("старый выбор экранов \(mode) остальным настройкам не мешает", s.model, "fir")
         }
     }
     Check.equal("вкладки окна", SettingsTab.allCases.map(\.title), [L("Гирлянда"), L("Поведение"), L("О программе")])

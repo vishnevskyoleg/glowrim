@@ -330,9 +330,11 @@ private func near(_ a: CGRect, _ b: CGRect) -> Bool {
     // пересборка не показывает гирлянду там, где она спрятана (фильм на втором экране)
     t.shown = []
     g.screens[0].suppressed = false; g.screens[1].suppressed = true
+    g.screens[0].slideTop(up: true, animated: false)
     t.settings.thickness = .medium; g.rebuild()
     Check.equal("смена размера: сразу показан только видимый экран", t.shown, ["A"])
-    t.clean("смена размера")
+    Check.equal("смена размера: верх остался под строкой меню", g.screens.map(\.topUp), [true, false])
+    t.hidden("смена размера")
     t.close()
 }
 
