@@ -113,7 +113,15 @@ function Test-Load4k {
     $cores = [Environment]::ProcessorCount; $code = [Desk]::SetMode(3840, 2160); Start-Sleep -Seconds 3
     try {
         $m = $H::Screens()[0]
-        Step 'Экран 4K' { if ($code -eq -2) { return "- у сервера нет режима 3840x2160, замеры ниже сделаны на $($m.Width)x$($m.Height)" }; Need ($code -eq 0 -and $m.Width -eq 3840) "код $code, $($m.Width)x$($m.Height)"; "$($m.Width)x$($m.Height), $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()), потоков $cores" }
+        Step 'Экран 4K' {
+            if (-not $code) { Need ($m.Width -eq 3840) "$($m.Width)x$($m.Height)"; return "$($m.Width)x$($m.Height)" }
+            # Окна гирлянды полного размера уходят за край экрана: программа считает весь кадр, диспетчер окон показывает часть.
+            if (-not $H::Displays(4)) { return "- у сервера нет режима 3840x2160, замеры ниже сделаны на $($m.Width)x$($m.Height)" }
+            Start-Sleep -Seconds 4
+            $wide = ($H::Find().Strips | ForEach-Object { $_.Width } | Measure-Object -Maximum).Maximum
+            Need ($wide -gt 3400) "самая длинная полоса $wide"
+            "подставной экран 3840x2160, масштаб 200%, самая длинная полоса $wide. Настоящего 4K у сервера нет, доля DWM занижена"
+        }
         $H::MoveTo(0); $H::Say('Измеряю нагрузку', '4K')
         for ($n = 0; $n -lt 6; $n++) {
             foreach ($speed in @(1, 'Мерцание'), @(2, 'Мерцание, быстро')) {
@@ -126,7 +134,7 @@ function Test-Load4k {
                 }
             }
         }
-    } finally { [void][Desk]::SetMode(1920, 1080); Start-Sleep -Seconds 1 }
+    } finally { [void]$H::Displays(0); [void][Desk]::SetMode(1920, 1080); Start-Sleep -Seconds 1 }
 }
 
 # ---------- порядок ----------
@@ -136,7 +144,7 @@ try {
     $H::Dpi()
     Step 'Среда' {
         if ($Scenario -ne 'screens') { [void][Desk]::SetMode(1920, 1080); Start-Sleep -Seconds 1 }
-        "$((Get-CimInstance Win32_OperatingSystem).Caption), экран $($H::Monitors() -join '; '), потоков $([Environment]::ProcessorCount), Explorer запущен: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
+        "$((Get-CimInstance Win32_OperatingSystem).Caption), экран $($H::Monitors() -join '; '), процессор $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()), потоков $([Environment]::ProcessorCount), Explorer запущен: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
     }
     Step 'Окно теста' { $H::Open(); $script:opened = $true; $H::Begin(); "$($H::WorkWidth)x$($H::WorkHeight)" }
     if ($opened) {

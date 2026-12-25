@@ -19,7 +19,8 @@ enum : UINT {
     Query = WM_APP + 3,      // wParam Status, answer is a number
     Displays = WM_APP + 4,   // app: read displays again; displays posts it after its own delay
     Visibility = WM_APP + 5, // app: decide again; visibility posts it
-    // displays: wParam 1 to 3 cuts the display into so many, 0 the real ones. Answer 1. Only with --profile.
+    // displays: wParam 1 to 3 cuts the display into so many, 4 is one 4K display at 200%, 0 the real ones.
+    // Answer 1. Only with --profile.
     TestDisplays = WM_APP + 31,
 };
 }

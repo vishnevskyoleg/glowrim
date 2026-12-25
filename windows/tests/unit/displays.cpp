@@ -186,6 +186,8 @@ int main() {
         const Screens parts = standIns(display(1,fullHd,1,true),3);
         CHECK(parts[0].bounds == (Rect{0,0,1200,1080}) && parts[1].bounds == (Rect{1200,0,720,600}) && parts[2].bounds == (Rect{1200,600,720,480}));
         CHECK(parts[0].primary && !parts[1].primary && standIns(parts[0],0).empty() && standIns(parts[0],9).size() == 3);
+        const Screens big = standIns(parts[0],4);
+        CHECK(big.size() == 1 && big[0].bounds.w == 3840 && big[0].scale == 2 && big[0].primary);
         // Full screen on one of them hides only that one.
         SystemState st;
         for (const auto& p : parts) { st.screens.push_back(p.bounds); st.work.push_back(p.work); }

@@ -43,6 +43,10 @@ std::vector<ScreenSpec> tidyScreens(std::vector<ScreenSpec> all) {
 }
 std::vector<ScreenSpec> standIns(const ScreenSpec& real, int count) {
     const Rect r = real.bounds;
+    if (count == 4) { // one 4K display for load tests: a server has no such mode
+        const Rect big{r.x,r.y,3840,2160};
+        return {{big,big,2,0,true,L"\\\\.\\DISPLAY1"}};
+    }
     const int w = r.w*5/8, h = r.h*5/9;
     const Rect parts[] = {{r.x,r.y,w,r.h},{r.x+w,r.y,r.w-w,h},{r.x+w,r.y+h,r.w-w,r.h-h}};
     std::vector<ScreenSpec> out;

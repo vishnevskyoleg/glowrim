@@ -117,7 +117,7 @@ DisplayWatch::~DisplayWatch() {
 }
 bool DisplayWatch::message(UINT m, WPARAM w, LPARAM, LRESULT& result) {
     if (m == msg::TestDisplays) {
-        result = test_ && w <= 3;
+        result = test_ && w <= 4;
         if (!result) return true;
         parts_ = int(w);
         m = WM_DISPLAYCHANGE; // from here on the same way as a real change

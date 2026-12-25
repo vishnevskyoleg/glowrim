@@ -902,6 +902,8 @@ namespace GlowrimTest
         public static bool Mode(int m) { return Command(12, m) && Status(6) == m; }
         // Замороженный свет не меняется от кадра к кадру, поэтому снимки на разных фонах сравниваются точно.
         // msg::TestPower: заряд от 0 до 100 без зарядки, 101 зарядка, 255 настоящее состояние.
+        // Подставные мониторы, только в тестовом профиле: 0 настоящие, 1-3 части экрана, 4 один экран 3840x2160 с масштабом 200%.
+        public static bool Displays(int number) { bool ok = Message(0x801F, number, 0) == 1; Settle(); return ok; }
         public static bool Battery(int percent) { bool ok = Message(0x801E, percent, 0) != -1; Settle(); return ok; }
         public static bool Freeze(bool on) { return Command(13, on ? 1 : 0); }
 

@@ -208,6 +208,7 @@ jobs:
           # The server has window animations off, then Glowrim keeps the lights still. A PC has them on.
           Add-Type -Path windows/tests/Desk.cs
           if (-not [Desk]::Animations($true)) { exit 1 }
+          [void][Desk]::SetMode(1920, 1080)
       - name: Scenario ${{ matrix.scenario }}
         env:
           SCENARIO: ${{ matrix.scenario }}
