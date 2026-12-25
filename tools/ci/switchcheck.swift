@@ -8,6 +8,23 @@ setvbuf(stdout, nil, _IOLBF, 0)
 var bad = 0
 func check(_ name: String, _ ok: Bool, _ note: String) { print("  \(ok ? "ок  " : "СБОЙ")  \(name): \(note)"); if !ok { bad += 1 } }
 
+/// Экраны, Dock и низ раскладки глазами кода программы, из свежего процесса. Окон не открывает. Рамки с осью y вниз.
+@MainActor func probe() {
+    let settings = Settings(), dock = DockContents.read(), all = DisplayInfo.current()
+    let slots = DisplayPlan.slots(all: all, metrics: Assets().pieces(for: settings.effectiveModel).metrics, edges: settings.effectiveEdges,
+                                  thickness: settings.thickness, dock: { DockInfo.make(display: $0, contents: dock) })
+    let top = DisplayInfo.mainHeight
+    func down(_ r: CGRect) -> [Double] { [r.minX, top - r.maxY, r.width, r.height].map { Double($0) } }
+    let out: [[String: Any]] = slots.map { s in
+        let bottom = s.layout.strips.filter { $0.side == .bottom }.flatMap(\.segments).map { [Double($0.from), Double($0.to)] }
+        let space = s.display.colorSpace?.name.map { $0 as String } ?? "свой профиль"
+        return ["id": Int(s.display.displayID), "frame": down(s.display.frame), "visible": down(s.display.visibleFrame), "scale": Double(s.display.scale),
+                "color": space, "dockSide": s.dock.side, "dockLength": Double(s.dock.length), "bottom": bottom]
+    }
+    let data = try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
+    print("PROBE " + String(data: data, encoding: .utf8)!)
+}
+
 /// Настройки одни на все мониторы: меняем каждую и сверяем все экраны между собой. want — сколько экранов подключено.
 @MainActor func everywhere(_ want: Int) {
     let settings = Settings()
@@ -52,7 +69,12 @@ func check(_ name: String, _ ok: Bool, _ note: String) { print("  \(ok ? "ок  
     var moved = [Double](repeating: 0, count: garland.screens.count), first = garland.screens.map(mean)
     for _ in 0..<40 { pump(0.1); for (i, v) in garland.screens.map(mean).enumerated() where i < moved.count { moved[i] = max(moved[i], abs(v - first[i])) } }
     first = garland.screens.map(mean)
-    check("режим сменился на всех экранах", moved.count == want && moved.allSatisfy { $0 > 0.05 }, moved.map { String(format: "%.2f", $0) }.joined(separator: ", "))
+    let shifts = moved.map { String(format: "%.2f", $0) }.joined(separator: ", ")
+    if garland.reduceMotion {
+        // macOS просит меньше движения: свет обязан стоять, а смену режима по яркости здесь не увидеть
+        check("«Уменьшить движение»: свет неподвижен на всех экранах", moved.count == want && moved.allSatisfy { $0 < 0.005 }, shifts)
+        print("  не проверено  режим сменился на всех экранах: на машине включено «Уменьшить движение»")
+    } else { check("режим сменился на всех экранах", moved.count == want && moved.allSatisfy { $0 > 0.05 }, shifts) }
     let gap = (first.max() ?? 1) - (first.min() ?? 0)
     check("свет идет одним тактом", first.count == want && gap < 0.15, String(format: "расхождение средней яркости %.2f", gap))
     settings.mode = .steady
@@ -100,9 +122,10 @@ func check(_ name: String, _ ok: Bool, _ note: String) { print("  \(ok ? "ок  
 }
 
 MainActor.assumeIsolated {
+    let args = CommandLine.arguments
+    if args.contains("--probe") { NSApplication.shared.setActivationPolicy(.prohibited); probe(); exit(0) }
     NSApplication.shared.setActivationPolicy(.accessory)
     NSApp.finishLaunching()
-    let args = CommandLine.arguments
     if let i = args.firstIndex(of: "--screens"), i + 1 < args.count, let n = Int(args[i + 1]) { everywhere(n) } else { run() }
     print(bad == 0 ? "ИТОГ: ок" : "ИТОГ: сбоев \(bad)")
     exit(bad == 0 ? 0 : 1)
