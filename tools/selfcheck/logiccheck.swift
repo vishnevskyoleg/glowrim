@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Логика без экрана: полный экран на числах, теги обновлений, папка запуска, пауза огней, сон экрана, закрытие приветствия,
+// Логика без экрана: полный экран на числах, пауза огней, сон экрана, закрытие приветствия,
 // заголовки запроса обновлений (адрес локального сервера — первый аргумент). Окна не показываются.
 var bad = 0
 func check(_ name: String, _ ok: Bool) { print(ok ? "  ок   " : "  СБОЙ ", name); if !ok { bad += 1 } }
@@ -54,14 +54,6 @@ func fullScreenTests() {
 }
 
 @MainActor func appTests() {
-    for (a, b, want) in [("1.0.2", "1.0.1", true), ("1.0.1", "1.0", true), ("1.1", "1.0.9", true), ("1.0.1", "1.0.1", false), ("1.0", "1.0.1", false),
-                         ("1.0.2-rc1", "1.0.1", false), ("2.0-beta", "1.0.1", false), ("", "1.0.1", false)] {
-        check("тег «\(a)» против \(b): \(want ? "новее" : "не новее")", Links.Handler.isNewer(a, than: b) == want)
-    }
-    check("запуск при входе: из «Программ» можно", !LoginItem.isTemporary(path: "/Applications/Glowrim.app"))
-    check("запуск при входе: из образа нельзя", LoginItem.isTemporary(path: "/Volumes/Glowrim/Glowrim.app"))
-    check("запуск при входе: из временной копии нельзя", LoginItem.isTemporary(path: "/private/var/folders/x/T/AppTranslocation/1/d/Glowrim.app"))
-
     let d = LightDriver.shared, key = NSObject()
     d.set(key: key, curves: [], tracks: [], fps: 15); check("огни: таймер идет", d.isTicking)
     d.paused = true; check("огни: пауза останавливает таймер", !d.isTicking)

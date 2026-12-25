@@ -223,6 +223,7 @@ final class VisibilityWatch: NSObject {
     // MARK: что работает, пока гирлянда видна
 
     private func tick() {
+        garland?.checkDisplays()
         if decision.pollWindows { garland?.checkVisibility(trigger: .poll) }
         if decision.pollTyping { garland?.checkTyping() }
     }
@@ -230,13 +231,12 @@ final class VisibilityWatch: NSObject {
     /// Включает ровно то, что нужно сейчас. Спрятанная гирлянда не держит ни опроса, ни слежения за указателем, ни таймера огней.
     fileprivate func apply(_ d: VisibilityDecision) {
         decision = d
-        let need = d.pollWindows || d.pollTyping
-        if need, pollTimer == nil {
+        if d.animate, pollTimer == nil {
             let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
             t.tolerance = 0.5
             RunLoop.main.add(t, forMode: .default)
             pollTimer = t
-        } else if !need, let t = pollTimer {
+        } else if !d.animate, let t = pollTimer {
             t.invalidate()
             pollTimer = nil
         }
@@ -360,7 +360,7 @@ extension GarlandController {
             let (windows, desktops) = watch.readWindows()
             if settings.autoHideFullScreen {
                 // Смотрим все мониторы: при общем Space ответ зависит от главного, даже если гирлянды на нем нет
-                watch.updateCoverage(displays: DisplayInfo.current(), windows: windows, desktops: desktops, frontPID: front?.processIdentifier, trigger: trigger)
+                watch.updateCoverage(displays: displays, windows: windows, desktops: desktops, frontPID: front?.processIdentifier, trigger: trigger)
             }
             let up = input.topEdge ? FullScreen.toppedOut(displays: input.displays, windows: windows, frontPID: front?.processIdentifier, ownPID: own) : []
             for s in screens { s.slideTop(up: up.contains(s.display.id)) }
@@ -411,7 +411,7 @@ extension GarlandController {
         let text: String?
         switch d.reason {
         case .until(let u)?: reason = .until(u); text = "\(L("Спрятана до")) \(u.formatted(date: .omitted, time: .shortened))"
-        case .call?: reason = .call; text = L("Спрятана: идет созвон")
+        case .call?: reason = .call; text = L("Спрятана: впереди программа для звонков")
         case .fullScreen?: reason = .fullScreen; text = L("Спрятана: полноэкранное приложение")
         case .off?, .away?, nil: reason = nil; text = nil
         }

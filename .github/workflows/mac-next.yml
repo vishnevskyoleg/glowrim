@@ -1,0 +1,79 @@
+name: Mac
+
+# Builds Glowrim for macOS and runs every check on GitHub's own Macs. Nothing is released, signed with
+# a certificate or sent anywhere: the result is an artifact of this run. No secrets.
+on:
+  push:
+    branches: [mac-next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time for the branch: a newer push replaces the older run.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, arch: arm64, slow: true }
+          - { os: macos-26, arch: arm64, slow: false }
+          - { os: macos-15-intel, arch: x86_64, slow: false }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tools on this machine
+        run: sw_vers; swift --version; uname -m
+
+      - name: Build Glowrim.app
+        run: ./build.sh
+
+      - name: Check the bundle
+        run: |
+          APP=build/Glowrim.app
+          test "$(lipo -archs $APP/Contents/MacOS/Glowrim)" = "${{ matrix.arch }}"
+          codesign --verify --deep --strict $APP
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' $APP/Contents/Info.plist)" = com.glowrim.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' $APP/Contents/Info.plist)" = 13.0
+
+      - name: Quick checks
+        if: ${{ !cancelled() }}
+        run: tools/test.sh fast
+
+      - name: Both architectures, light and frames
+        if: ${{ !cancelled() && matrix.slow }}
+        run: tools/test.sh slow
+
+      # Real windows on this machine's screen. Skipped until the check is in the branch.
+      - name: Real windows and virtual displays
+        if: ${{ !cancelled() && hashFiles('tools/ci/displaycheck.sh') != '' }}
+        timeout-minutes: 12
+        run: tools/ci/displaycheck.sh build/Glowrim.app "$PWD/.build/test/windows"
+
+      - name: Keep logs and pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checks-${{ matrix.os }}
+          path: .build/test
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Keep the app
+        if: ${{ success() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Glowrim-${{ matrix.arch }}-${{ matrix.os }}
+          path: build/Glowrim.app
+          retention-days: 7

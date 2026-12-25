@@ -6,13 +6,14 @@
 https://api.github.com/repos/vishnevskyoleg/glowrim/releases/latest
 ```
 
-It reads three fields of the latest published release:
+It reads four fields of the latest published release:
 
 | Field | Used for |
 |---|---|
 | `tag_name` | Version, `v1.0.1` → `1.0.1`, compared part by part with the app's version |
-| `body` | Release notes shown in the "Version X is available" alert |
-| `html_url` | The Download button opens this release page in the browser |
+| `body` | Release notes in the alert: the English part before "Что нового" or the Russian part after it, Markdown removed, up to 12 lines |
+| `html_url` | The Download button opens this page if it is a release of this repository, otherwise the latest release |
+| `assets` | A release without a `.dmg` is not offered: it is not for the Mac |
 
 So the release process is the feed: publish a release with a tag like `v1.0.1`, short notes, and the files `Glowrim.dmg` and `Glowrim.zip`. The app never downloads or replaces itself: the build is not notarized, and the browser download plus the usual first launch is the honest path. The request carries only a `User-Agent` with the app name and version.
 
@@ -22,9 +23,19 @@ Stable download link for the website and README, always the newest DMG:
 https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg
 ```
 
+Tags must be digits and dots with an optional `v`. A release for another system must not become "latest": versions 1.0 and 1.0.1 would say there is nothing new, and the DMG link above would break. Publish it with `gh release create --latest=false`.
+
+| What happened | What the app says |
+|---|---|
+| No network, address not found | Check your internet connection |
+| 403 or 429 with a rate limit | GitHub limits requests, with the time to try again |
+| Any other error, no answer in 10 seconds, a Wi-Fi login page | No usable answer from GitHub |
+
+`tools/selfcheck/install.sh` runs these cases against a local server.
+
 ## Extra feeds in this repository
 
-`release/make-release.sh` also rewrites these on every build. The app does not read them.
+`release/make-release.sh` writes these next to the DMG; copy them here with the release. The app does not read them.
 
 | File | For |
 |---|---|
