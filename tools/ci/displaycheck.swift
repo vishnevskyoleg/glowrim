@@ -22,7 +22,9 @@ func report(_ name: String, _ result: Result, _ note: String = "") {
     print("  \(result.rawValue)  \(name)\(note.isEmpty ? "" : ": \(note)")")
 }
 
-func pump(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+/// Наблюдение, которое идет во время ожиданий.
+var watch: (() -> Void)?
+func pump(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)); watch?() }
 func wait(_ limit: Double, until done: () -> Bool) -> Bool {
     let end = Date().addingTimeInterval(limit)
     while Date() < end { if done() { return true }; pump(0.1) }
@@ -322,14 +324,39 @@ func uuidOf(_ id: CGDirectDisplayID) -> String {
     CGDisplayCreateUUIDFromDisplayID(id).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String } ?? "нет"
 }
 
+/// Профиль экрана: сумма всех байт и сумма без даты создания и подписи в заголовке. Первая сменилась, вторая нет — цвет прежний.
+func profile(_ id: CGDirectDisplayID) -> String {
+    guard let d = CGDisplayCopyColorSpace(id).copyICCData() as Data? else { return "профиля нет" }
+    func sum(_ b: [UInt8]) -> String { String(b.reduce(UInt64(14_695_981_039_346_656_037)) { ($0 ^ UInt64($1)) &* 1_099_511_628_211 }, radix: 16) }
+    var b = [UInt8](d)
+    let all = sum(b)
+    if b.count > 128 { for i in Array(24..<36) + Array(84..<100) { b[i] = 0 } }
+    return "\(d.count) байт, \(all), без даты \(sum(b))"
+}
+/// Записывает каждую смену состояния главного экрана: по журналу видно, что сменилось перед пересборкой его окон.
+func follow(_ id: CGDirectDisplayID) -> () -> [String] {
+    let start = Date()
+    var last = "", steps: [String] = []
+    let step = {
+        let m = monitors().first { $0.id == id }
+        let windows = numbers(on: id).sorted()
+        let now = "AppKit \(m.map { PanelRules.text($0.frame) + " видно " + PanelRules.text($0.visible) } ?? "нет"), CG \(PanelRules.text(CGDisplayBounds(id))), масштаб \(scale(id)), \(profile(id)), окна \(windows)"
+        if now != last { last = now; steps.append(String(format: "%.2f с: ", Date().timeIntervalSince(start)) + now) }
+    }
+    step(); watch = step
+    return { watch = nil; return steps }
+}
+
 /// Возвращает второй экран, если он остался подключен.
 func displayScenarios() -> CGDirectDisplayID? {
-    let was = look()[mainID], kept = numbers(on: mainID)
+    let was = look()[mainID], kept = numbers(on: mainID), steps = follow(mainID)
     guard let first = plug(3, "Test C", 1920, 1080) else {
+        _ = steps()
         report("Виртуальные мониторы", .skipped, "машина их не создала, сценарии с несколькими экранами пропущены")
         return nil
     }
     expect("Подключен второй экран")
+    let story = steps()
     let now = look()[mainID], name = "Первый экран при подключении не пересобран зря"
     if !kept.isEmpty, kept.isSubset(of: numbers(on: mainID)) { report(name, .ok, "окна прежние") }
     else if let was, let now, was != now { report(name, .ok, "пересобран по делу, экран изменился") }
@@ -338,6 +365,7 @@ func displayScenarios() -> CGDirectDisplayID? {
     // что программа сама записала о событиях экранов: по этому видно причину пересборки
     let own = ((try? String(contentsOfFile: outDir + "/приложение.log", encoding: .utf8)) ?? "").split(separator: "\n").filter { $0.hasPrefix("экраны ") || $0.hasPrefix("  было") || $0.hasPrefix("  стало") }
     print("    журнал программы:\n" + own.suffix(24).map { "      \($0)" }.joined(separator: "\n"))
+    for s in story { print("    " + s) }
     reconnect(first)
     guard let a = plug(1, "Test A", 1920, 1080) else { report("Второй экран для остальных сценариев", .bad, "не создался"); return nil }
     expect("Подключен другой второй экран")
