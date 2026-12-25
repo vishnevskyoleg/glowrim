@@ -120,16 +120,6 @@ enum DisplaySelection {
         all.first(where: \.hasNotch) ?? all.first(where: \.isMain) ?? all.first
     }
 
-    /// Человек включил или выключил один экран. Из режимов «все» и «только главный» переходим к выбранным,
-    /// остальные подключенные экраны остаются такими, какими он их видит. Выбор отключенных мониторов не трогаем.
-    static func set(_ id: String, on: Bool, all: [DisplayInfo], mode: DisplayMode, off: Set<String>) -> (mode: DisplayMode, off: Set<String>) {
-        let lit = Set(active(all, mode: mode, off: off).map(\.id))
-        var out = off
-        for d in all { if lit.contains(d.id) { out.remove(d.id) } else { out.insert(d.id) } }
-        if on { out.remove(id) } else { out.insert(id) }
-        return (.chosen, out)
-    }
-
     /// Имена для человека, ключ — id. Одинаковые мониторы получают номера слева направо, затем сверху вниз.
     static func titles(_ all: [DisplayInfo]) -> [String: String] {
         func base(_ d: DisplayInfo) -> String {
@@ -152,12 +142,5 @@ enum DisplaySelection {
         var out = names.merging(now) { $1 }
         for id in names.keys.sorted() where out.count > limit && now[id] == nil && !off.contains(id) { out[id] = nil }
         return out
-    }
-
-    /// Выключенные мониторы, которых сейчас нет: выбор хранится до следующего подключения.
-    static func offline(_ names: [String: String], connected: [DisplayInfo], off: Set<String>) -> [(id: String, title: String)] {
-        let here = Set(connected.map(\.id))
-        let away = off.subtracting(here).compactMap { id in names[id].map { (id: id, title: $0) } }
-        return away.sorted { ($0.title, $0.id) < ($1.title, $1.id) }
     }
 }
