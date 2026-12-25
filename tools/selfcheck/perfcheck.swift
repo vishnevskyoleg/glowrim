@@ -129,6 +129,7 @@ final class Stage {
                      Double(q.device.currentAllocatedSize - stages.reduce(0) { $0 + $1.tex.allocatedSize }) / 1048576))
         if let out { stages[0].png(out.appendingPathComponent("\(model)-\(Int(scale))x-dock\(opt("dock", "0"))-mode\(mi)-\(mode.rawValue).png")) }
     }
+    if let h = Double(opt("hold", "0")), h > 0 { print("  пауза, процесс \(getpid())"); fflush(stdout); Thread.sleep(forTimeInterval: h) }   // для vmmap и footprint
     if let c = Int(opt("cycles", "0")), c > 0 {
         gs.forEach { LightDriver.shared.remove(key: $0); $0.close() }
         for s in stages { s.r.layer = nil; s.host.sublayers = nil }
