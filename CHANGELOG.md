@@ -2,7 +2,9 @@
 
 All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] - Unreleased
+
+In testing. The list of changes is filled in as each part is merged.
 
 ## [1.0.1] - 2026-12-25
 
@@ -75,6 +77,6 @@ First public release.
 - English and Russian interface.
 - Universal app (Apple silicon and Intel), macOS 13 or later.
 
-[Unreleased]: https://github.com/vishnevskyoleg/glowrim/compare/v1.0.1...HEAD
+[1.1.0]: https://github.com/vishnevskyoleg/glowrim/compare/v1.0.1...mac-next
 [1.0.1]: https://github.com/vishnevskyoleg/glowrim/compare/v1.0...v1.0.1
 [1.0]: https://github.com/vishnevskyoleg/glowrim/releases/tag/v1.0
