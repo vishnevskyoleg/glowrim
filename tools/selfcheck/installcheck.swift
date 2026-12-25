@@ -41,8 +41,10 @@ MainActor.assumeIsolated {
     case "place": print(Place.of(bundle: URL(fileURLWithPath: a[2]))); exit(0)
     case "copy":
         func log(_ s: String) {
-            let h = FileHandle(forWritingAtPath: a[2])!; h.seekToEndOfFile()
-            h.write("\(AppName.version) \(ProcessInfo.processInfo.processIdentifier) \(s)\n".data(using: .utf8)!)
+            // O_APPEND: обе копии пишут одновременно, при отдельных «в конец» и «записать» одна строка ложилась поверх другой
+            let line = Array("\(AppName.version) \(ProcessInfo.processInfo.processIdentifier) \(s)\n".utf8), f = open(a[2], O_WRONLY | O_APPEND)
+            precondition(f >= 0 && write(f, line, line.count) == line.count, "журнал не записан")
+            close(f)
         }
         guard Copy.claim() else { log("уступила"); exit(0) }
         log("осталась")
