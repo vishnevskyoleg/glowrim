@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Фон под кадры из frames.sh и замеры просветов вдоль края.
-python3 tools/selfcheck/frames.py <папка с PNG> <папка для JPG>"""
+python3 tools/frames/frames.py <папка с PNG> <папка для JPG>"""
 import sys
 from pathlib import Path
 import numpy as np
