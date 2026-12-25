@@ -146,10 +146,11 @@ void App::build(bool force) {
     const ScreenChange diff = compare(before,screens);
     if (diff.add.empty() && diff.remove.empty() && before.size() == garlands_.size()) return;
     std::vector<std::unique_ptr<Garland>> fresh(screens.size());
-    for (auto [from,to] : diff.keep) fresh[std::size_t(to)] = std::move(garlands_[std::size_t(from)]);
     // New windows appear before the old ones go, so a change of model does not blink.
     for (int i : diff.add)
         fresh[std::size_t(i)] = std::make_unique<Garland>(instance_,window_,screens[std::size_t(i)],next,style(),art_);
+    // Nothing below throws: until here garlands_ is whole.
+    for (auto [from,to] : diff.keep) fresh[std::size_t(to)] = std::move(garlands_[std::size_t(from)]);
     const bool blink = !garlands_.empty();
     auto old = std::exchange(garlands_,std::move(fresh));
     built_ = next;
