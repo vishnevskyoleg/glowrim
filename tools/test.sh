@@ -81,7 +81,7 @@ for n in $NAMES; do
   if [ "$code" = 0 ] && ! grep -qE 'ИТОГ: ок|^ok |^ *ок ' "$RUN/$n.log"; then code=99; echo "ОШИБКА: проверка ничего не сообщила" >>"$RUN/$n.log"; fi
   if [ "$code" = 0 ]; then total="$(awk '/^Пройдено [0-9]+,/{t+=$2} END{if(t)print t}' "$RUN/$n.log")"
        printf 'ок    %-10s %3s с  проверок %s\n' "$n" "$sec" "${total:-$(grep -cE '^ *(ок|ok) ' "$RUN/$n.log")}"
-       grep -E '^ *не проверено' "$RUN/$n.log" | sed 's/^ */      /'
+       grep -E '^ *не проверено|, попытка [0-9]' "$RUN/$n.log" | sed 's/^ */      /'
   else FAILED=$((FAILED + 1)); printf 'СБОЙ  %-10s %3s с  код %s, журнал .build/test/%s.log\n' "$n" "$sec" "$code" "$n"
        grep -E '^ *СБОЙ|error:|ОШИБКА|ИТОГ' "$RUN/$n.log" | head -20 | sed 's/^/      /'
        if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::group::журнал $n"; tail -200 "$RUN/$n.log"; echo "::endgroup::"; fi

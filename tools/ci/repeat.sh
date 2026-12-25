@@ -8,6 +8,7 @@ for i in $(seq "$N"); do
   if OUTPUT="$(env -u GITHUB_STEP_SUMMARY -u GITHUB_ACTIONS tools/test.sh "$NAME" 2>&1)"; then R=ок; else R=СБОЙ; BAD=$((BAD + 1)); fi
   cp ".build/test/$NAME.log" "$KEEP/$NAME-$i.log" 2>/dev/null || true
   echo "$R  $NAME, повтор $i из $N"
+  grep -E ', попытка [0-9]' "$KEEP/$NAME-$i.log" 2>/dev/null || true      # шаг прошел не с первого раза: это видно и в зеленом прогоне
   if [ "$R" = СБОЙ ]; then echo "$OUTPUT"; echo "--- журнал повтора $i"; cat "$KEEP/$NAME-$i.log"; echo "--- конец журнала"; fi
 done
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$NAME подряд: сбоев $BAD из $N" >>"$GITHUB_STEP_SUMMARY"
