@@ -8,7 +8,8 @@ OUT=.build/installcheck
 # образ мог остаться подключенным после прерванной проверки
 [ ! -d "$OUT/mnt/A.app" ] || hdiutil detach "$OUT/mnt" -quiet || hdiutil detach "$OUT/mnt" -force -quiet || true
 rm -rf "$OUT"; mkdir -p "$OUT"
-ID=com.glowrim.installtest
+# свой у каждого запуска: копии из другой папки на том же Mac не считаются второй копией программы
+ID="com.glowrim.installtest.$(pwd | cksum | cut -d" " -f1).$$"
 MNT="$OUT/mnt"; SRV=""; PIDS=()
 cleanup() {
   [ -n "$SRV" ] && kill "$SRV" 2>/dev/null || true

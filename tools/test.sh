@@ -43,14 +43,27 @@ case "${1:-fast}" in
      for n in $NAMES; do all_names | grep -x "$n" >/dev/null || { echo "нет проверки «${n}», список: tools/test.sh list"; exit 64; }; done ;;
 esac
 
+# Два запуска одной проверки в одной папке портят друг другу сборку, поэтому второй ждет первого.
+take_lock() {
+  local lock="$LOGS/$1.lock"
+  until mkdir "$lock" 2>/dev/null; do
+    # владельца уже нет — блокировка осталась от прерванного запуска
+    if [ -s "$lock/pid" ] && ! kill -0 "$(cat "$lock/pid")" 2>/dev/null; then rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null; fi
+    sleep 0.3
+  done
+  echo $$ >"$lock/pid"
+}
 run_one() {
+  take_lock "$1"
   local t0=$SECONDS code=0
   # shellcheck disable=SC2046
   $(command_of "$1") >"$LOGS/$1.log" 2>&1 || code=$?
-  echo "$code $((SECONDS - t0))" >"$LOGS/$1.result"
+  cp "$LOGS/$1.log" "$RUN/$1.log"          # свой журнал и итог: второй запуск их не перепишет
+  echo "$code $((SECONDS - t0))" >"$RUN/$1.result"
+  rm -f "$LOGS/$1.lock/pid"; rmdir "$LOGS/$1.lock" 2>/dev/null || true
 }
+RUN="$(mktemp -d "$LOGS/run.XXXXXX")"; trap 'rm -rf "$RUN"' EXIT
 for n in $NAMES; do
-  rm -f "$LOGS/$n.result"
   while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.2; done
   run_one "$n" &
 done
@@ -58,19 +71,19 @@ wait
 
 FAILED=0
 for n in $NAMES; do
-  read -r code sec <"$LOGS/$n.result" 2>/dev/null || { code=255; sec=0; }
+  read -r code sec <"$RUN/$n.result" 2>/dev/null || { code=255; sec=0; }
   # проверка обязана вернуть код ошибки; строка «СБОЙ» или «ЗАМЕЧАНИЯ» в журнале при коде 0 тоже провал
-  if [ "$code" = 0 ] && grep -qE '^ *СБОЙ|ИТОГ: (сбоев|ЕСТЬ)' "$LOGS/$n.log"; then code=1; fi
+  if [ "$code" = 0 ] && grep -qE '^ *СБОЙ|ИТОГ: (сбоев|ЕСТЬ)' "$RUN/$n.log"; then code=1; fi
   # проверка, которая ничего не проверила (нет экрана, пустой список), успехом не считается
-  if [ "$code" = 0 ] && ! grep -qE 'ИТОГ: ок|^ok |^ *ок ' "$LOGS/$n.log"; then code=99; echo "ОШИБКА: проверка ничего не сообщила" >>"$LOGS/$n.log"; fi
-  if [ "$code" = 0 ]; then total="$(sed -n 's/^Пройдено \([0-9]*\),.*/\1/p' "$LOGS/$n.log")"
-       printf 'ок    %-10s %3s с  проверок %s\n' "$n" "$sec" "${total:-$(grep -cE '^ *(ок|ok) ' "$LOGS/$n.log")}"
+  if [ "$code" = 0 ] && ! grep -qE 'ИТОГ: ок|^ok |^ *ок ' "$RUN/$n.log"; then code=99; echo "ОШИБКА: проверка ничего не сообщила" >>"$RUN/$n.log"; fi
+  if [ "$code" = 0 ]; then total="$(sed -n 's/^Пройдено \([0-9]*\),.*/\1/p' "$RUN/$n.log")"
+       printf 'ок    %-10s %3s с  проверок %s\n' "$n" "$sec" "${total:-$(grep -cE '^ *(ок|ok) ' "$RUN/$n.log")}"
   else FAILED=$((FAILED + 1)); printf 'СБОЙ  %-10s %3s с  код %s, журнал .build/test/%s.log\n' "$n" "$sec" "$code" "$n"
-       grep -E '^ *СБОЙ|error:|ОШИБКА|ИТОГ' "$LOGS/$n.log" | head -20 | sed 's/^/      /'
-       if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::group::журнал $n"; tail -200 "$LOGS/$n.log"; echo "::endgroup::"; fi
+       grep -E '^ *СБОЙ|error:|ОШИБКА|ИТОГ' "$RUN/$n.log" | head -20 | sed 's/^/      /'
+       if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::group::журнал $n"; tail -200 "$RUN/$n.log"; echo "::endgroup::"; fi
   fi
 done
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  { echo "| Проверка | Код | Секунд |"; echo "|---|---|---|"; for n in $NAMES; do read -r c s <"$LOGS/$n.result" && echo "| $n | $c | $s |"; done; echo; } >>"$GITHUB_STEP_SUMMARY"
+  { echo "| Проверка | Код | Секунд |"; echo "|---|---|---|"; for n in $NAMES; do read -r c s <"$RUN/$n.result" && echo "| $n | $c | $s |"; done; echo; } >>"$GITHUB_STEP_SUMMARY"
 fi
 [ "$FAILED" = 0 ] && echo "ВСЕ ПРОШЛО" || { echo "НЕ ПРОШЛО: $FAILED"; exit 1; }

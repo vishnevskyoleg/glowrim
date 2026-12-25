@@ -32,7 +32,10 @@ for (name, m) in others {
     check("\(name): окна на прежнем месте после переезда пойманы", !p(panels(main) + panels(m).map { $0.offsetBy(dx: 37, dy: 53) }).isEmpty)
     for i in 0..<4 { var w = all; w.remove(at: 8 + i); check("\(name): пропавшая полоса \(i + 1) поймана", !p(w).isEmpty) }
 }
-check("широкий Dock внизу: без нижней полосы верно", PanelRules.problems(panels: panels(main).enumerated().filter { $0.offset != 3 }.map(\.element), monitors: [main], lit: [1]).isEmpty)
+let noBottom = panels(main).enumerated().filter { $0.offset != 3 }.map(\.element)
+check("Dock почти во всю ширину: без нижней полосы верно", PanelRules.problems(panels: noBottom, monitors: [main], lit: [1], dockLength: 1700).isEmpty)
+check("короткий Dock: пропавшая нижняя полоса поймана", !PanelRules.problems(panels: noBottom, monitors: [main], lit: [1], dockLength: 700).isEmpty)
+check("длина Dock неизвестна: пропавшая нижняя полоса поймана", !PanelRules.problems(panels: noBottom, monitors: [main], lit: [1]).isEmpty)
 check("окна отключенного экрана пойманы", !PanelRules.problems(panels: panels(main) + panels(others[0].1), monitors: [main], lit: [1]).isEmpty)
 print(bad == 0 ? "ИТОГ: ок" : "ИТОГ: сбоев \(bad)")
 exit(bad == 0 ? 0 : 1)
