@@ -28,7 +28,8 @@ enum Fake {
 @MainActor func waitDelivered(_ s: TimeInterval) {
     RunLoop.main.run(until: Date().addingTimeInterval(s))
     var done = false
-    DispatchQueue.main.async { done = true }
+    // таймером, а не сразу: просроченные дела со сроком раньше этого выполнятся до него
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.001) { done = true }
     let limit = Date().addingTimeInterval(20)
     while !done, Date() < limit { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
     if !done { Check.ok("главная очередь ответила за 20 с", false) }
