@@ -69,6 +69,12 @@ public static class Tray {
     }
     [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point pt);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    public static long RootAt(int x, int y) {
+        Dpi();
+        return GetAncestor(WindowFromPoint(new Point { X = x, Y = y }), 2).ToInt64();
+    }
     public static void Move(int x, int y) { Dpi(); SetCursorPos(x, y); }
     public static void Click(int x, int y, bool right) {
         Move(x, y); Thread.Sleep(150);
@@ -107,26 +113,15 @@ function Get-Buttons {
         foreach ($b in $w.FindAll('Descendants', $kind)) {
             $r = $b.Current.BoundingRectangle
             if ($b.Current.IsOffscreen -or $r.IsEmpty -or $r.Width -lt 1) { continue }
-            @{ owner = $w.Current.ProcessId; window = $w.Current.ClassName; name = $b.Current.Name; id = $b.Current.AutomationId; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
+            @{ root = $w.Current.NativeWindowHandle; window = $w.Current.ClassName; name = $b.Current.Name; id = $b.Current.AutomationId; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
         }
     }
 }
 # Explorer exposes a button before its flyout has reached the final position.
-# Hit-test the current pointer target, including a possible child of the button.
+# The XAML child at the pointer is not necessarily the UI Automation button.
+# Match its top-level HWND to the Explorer window that owns the current button bounds.
 function Test-IconPoint($button) {
-    try {
-        $point = [Windows.Point]::new($button.x, $button.y)
-        $node = [Windows.Automation.AutomationElement]::FromPoint($point)
-        for ($i = 0; $node -and $i -lt 6; $i++) {
-            $item = $node.Current
-            if ($item.ProcessId -ne $button.owner) { return $false }
-            if ($item.ControlType -eq [Windows.Automation.ControlType]::Button) {
-                return $item.Name -eq $button.name -and $item.IsEnabled -and -not $item.IsOffscreen -and $item.BoundingRectangle.Contains($point)
-            }
-            $node = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
-        }
-    } catch [Windows.Automation.ElementNotAvailableException] { return $false }
-    return $false
+    return $button.root -ne 0 -and [Tray]::RootAt($button.x, $button.y) -eq $button.root
 }
 function Press-GlowrimIcon([bool]$right) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -135,7 +130,7 @@ function Press-GlowrimIcon([bool]$right) {
         $buttons = @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' })
         if ($buttons.Count -eq 1) {
             $b = $buttons[0]
-            $key = "$($b.window) $($b.x),$($b.y)"
+            $key = "$($b.window) hwnd=$($b.root) $($b.x),$($b.y)"
             if ($last -ne $key) {
                 $last = $key
                 $trace += $key
@@ -149,6 +144,7 @@ function Press-GlowrimIcon([bool]$right) {
         } else { $last = '' }
         Start-Sleep -Milliseconds 60
     }
+    if ($b) { Write-Host "  Window at point: $([Tray]::RootAt($b.x, $b.y)), expected $($b.root)" }
     Save-Screen 'tray-no-target'
     throw "Нет устойчивой точки на значке Glowrim. $($trace -join ' -> ')"
 }
