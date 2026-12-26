@@ -1,73 +1,63 @@
 <p align="center">
-  <img src="docs/images/glowrim-logo.jpg" alt="Glowrim, written in Christmas lights" width="900">
+  <img src="docs/images/cover.jpg" alt="GLOWRIM in big red letters, a snowman with a red bucket on his head behind them" width="900">
 </p>
 
-<h3 align="center">Photoreal string lights around your screen. Clicks go straight through.</h3>
+<table align="left"><tr><td align="center">
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac.png" alt="Download Glowrim for Mac" width="390"></a><br>
+  <b>Glowrim.dmg, version 1.1.0</b><br>macOS 13+, Apple silicon and Intel
+</td></tr></table>
+<table align="left"><tr><td align="center">
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows.png" alt="Download Glowrim for Windows, beta" width="390"></a><br>
+  <b>Glowrim-Setup.exe, beta 0.2.0</b><br>Windows 11, Intel and AMD 64-bit
+</td></tr></table>
+<br clear="both">
 
 <p align="center">
-  Six garlands of fir, spruce and cedar. The one you pick runs around all your displays.<br>
-  No permissions. No tracking. Source available.
+  <img src="docs/images/laptop.jpg" alt="Drawing of a laptop on a desk at night with a glowing garland around its screen" width="640">
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center" width="50%">
-      <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-dark.png">
-          <img src="docs/images/download-light.png" alt="Download Glowrim for macOS" width="230">
-        </picture>
-      </a><br>
-      <sub>macOS 13+ · Apple silicon &amp; Intel<br>
-      Not notarized by Apple: <a href="#first-launch">you allow the first launch</a></sub>
-    </td>
-    <td align="center" width="50%">
-      <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/images/download-windows-dark.png">
-          <img src="docs/images/download-windows-light.png" alt="Download Glowrim for Windows, beta" width="230">
-        </picture>
-      </a><br>
-      <sub>Beta · Windows 11 · Intel &amp; AMD, 64-bit<br>
-      Not signed: <a href="#windows">Windows will probably warn you</a></sub>
-    </td>
-  </tr>
-</table>
+<h3 align="center">Add some Christmas spirit to your desktop</h3>
 
 <p align="center">
-  <b>What to click on the first launch:</b> <a href="#first-launch">Mac</a> · <a href="#windows">Windows</a><br>
-  <b>По-русски, что нажать при первом запуске:</b> <a href="#первый-запуск-на-mac">Mac</a> · <a href="#первый-запуск-на-windows">Windows</a>
+  Photoreal Christmas lights for your screen. Clicks go straight through.<br>
+  On your phone? Send yourself this page and open it on the computer.<br>
+  <a href="#по-русски"><b>По-русски</b></a>
 </p>
 
+### Your computer will try to talk you out of it
+
+Apple has not checked this app, and the Windows version has no digital signature. So expect a warning on the first launch:
+
+- **Mac:** click **Done**, then open **System Settings › Privacy & Security** and click **Open Anyway**. [All steps with pictures](#first-launch)
+- **Windows:** click **More info**, then **Run anyway**. [Check the file first](#windows)
+
+Go on only if you downloaded Glowrim from this page.
+
 <p align="center">
-  <sub>Both links always give the newest version. <a href="CHANGELOG.md">What's new in 1.1.0 for Mac</a></sub>
+  <img src="docs/images/film.webp" alt="Eight seconds of the Glowrim film: a snowman hangs lights on a laptop, and then the whole building lights up" width="760"><br>
+  <sub>The film and the pictures above are AI-generated. The garland on the laptop comes from the app. The snowman is not included in the download.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest"><img src="https://img.shields.io/github/v/release/vishnevskyoleg/glowrim?label=release&color=cc272b" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/macOS-13%2B-cc272b" alt="macOS 13+">
-  <img src="https://img.shields.io/badge/Windows%2011-beta-cc272b" alt="Windows 11, beta">
-  <a href="#license"><img src="https://img.shields.io/badge/license-noncommercial-cc272b" alt="PolyForm Noncommercial license for code, separate license for artwork"></a>
-</p>
-
-<p align="center">
-  <img src="docs/images/demo.gif" alt="Glowrim: photoreal Christmas lights around the edges of a Mac screen" width="640">
-</p>
-
-<p align="center">
+  <a href="#what-it-is">What it does</a> ·
   <a href="#six-garlands">Garlands</a> ·
   <a href="#first-launch">First launch on Mac</a> ·
   <a href="#windows">Windows</a> ·
-  <a href="#why-no-permissions">Privacy</a> ·
+  <a href="#privacy">Privacy</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="#по-русски">По-русски</a>
+  <a href="CHANGELOG.md">What's new</a>
 </p>
 
 ---
 
 ## What it is
 
-Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, snow-covered branches, with warm bulbs that glow, twinkle and chase each other. The bulbs light up the screen around them, and that glow dims and brightens with the bulbs. It sits on top of your windows but never gets in the way: every click, drag and scroll goes through it to the app underneath.
+Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, snow-covered branches, with warm bulbs that glow, twinkle and chase each other. The bulbs light up the screen around them, and that glow dims and brightens with the bulbs. It sits on top of your windows, and every click, drag and scroll goes through it to the app underneath.
+
+<p align="center">
+  <img src="docs/images/settings.png" alt="Glowrim settings: six garlands, eight light patterns, size, brightness, speed and edges" width="440"><br>
+  <sub>The settings window of Glowrim 1.1.0 for Mac.</sub>
+</p>
 
 - **6 photoreal garlands.** Detailed branches and warm bulbs, not cartoon lights.
 - **8 light modes, calm to bright.** Twinkle (default), Steady, Candle, Breathe, Wave, Sparks, Chase, Festive (six programs in a loop; after 10 minutes it softens by itself).
@@ -75,8 +65,8 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 - **Stays out of the way.** Clicks pass through. The garland turns translucent under the pointer, stops above the Dock, hides in full-screen apps and while Zoom, Teams or FaceTime is in front.
 - **Calmer while you type.** After about 3 seconds of typing the lights switch to Breathe, and about 10 seconds after your last key press your mode comes back. On by default; the switch is in Settings › Behavior.
 - **Respects Reduce Motion.** With Reduce Motion on, the lights stay steady.
-- **Several displays.** One garland on all of them: change the style, lights or size once and every screen follows, in step. A monitor you connect gets the garland by itself.
-- **Light on the battery.** Bulbs update 15 times a second instead of 120, and on battery or in Low Power Mode the app switches to a lighter energy saver mode by itself.
+- **Multiple displays.** One garland on all of them: change the style, lights or size once and every screen follows, in step. A monitor you connect gets the garland by itself.
+- **Easy on the battery.** Bulbs update 15 times a second instead of 120, and on battery or in Low Power Mode the app switches to a lighter energy saver mode by itself.
 - **Lives in the menu bar.** The menu shows whether the lights are on, hides them for an hour or until morning, and switches garlands. **⌃⌥⌘G** hides the garland, **⌃⌥⌘,** opens settings; you can pick other shortcuts in Settings › Behavior.
 - **Optional lights around the camera notch** on MacBooks that have one.
 - **English and Russian** interface.
@@ -100,6 +90,11 @@ This list describes the Mac app. The Windows beta has the same garlands and ligh
   </tr>
 </table>
 
+<p align="center">
+  <img src="docs/images/demo.gif" alt="The garlands from the app, one after another, on a drawn laptop" width="640"><br>
+  <sub>The garlands are from the app, the laptop is drawn.</sub>
+</p>
+
 ## Install
 
 These steps are for Mac. On Windows 11, go to [Windows](#windows).
@@ -118,24 +113,21 @@ Requirements: macOS 13 Ventura or later, Apple silicon or Intel (one universal a
 
 Glowrim is signed ad hoc but **not notarized by Apple**. macOS blocks such apps on the first launch. Apple has not checked this app for malware, so allow it only if you downloaded it from this repository. The code is here to read or build yourself. You allow each version once.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/first-launch-1.png" alt="Drag Glowrim to Applications"></td>
-    <td width="50%"><img src="docs/images/first-launch-2.png" alt="macOS dialog: click Done"></td>
-  </tr>
-  <tr>
-    <td><b>1.</b> Drag Glowrim to Applications and open it.</td>
-    <td><b>2.</b> macOS says it could not verify the app. Click <b>Done</b> (not Move to Trash). On macOS 13 and 14 the button may be <b>Cancel</b> or <b>OK</b>.</td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/first-launch-3.png" alt="Privacy and Security: Open Anyway"></td>
-    <td><img src="docs/images/first-launch-4.png" alt="Confirm with your password"></td>
-  </tr>
-  <tr>
-    <td><b>3.</b> Open <b>System Settings › Privacy &amp; Security</b>, scroll down to Security and click <b>Open Anyway</b>. The button shows up for about an hour after step 2.</td>
-    <td><b>4.</b> Click <b>Open Anyway</b> again and enter your Mac password. This version now opens like any other app. After you install an update, macOS asks again.</td>
-  </tr>
-</table>
+1. Drag Glowrim to Applications and open it.
+
+   <img src="docs/images/first-launch-1.png" alt="Drag Glowrim to Applications" width="480">
+
+2. macOS says it could not verify the app. Click **Done** (not Move to Trash). On macOS 13 and 14 the button may be **Cancel** or **OK**.
+
+   <img src="docs/images/first-launch-2.png" alt="macOS dialog: click Done" width="480">
+
+3. Open **System Settings › Privacy &amp; Security**, scroll down to Security and click **Open Anyway**. The button shows up for about an hour after step 2.
+
+   <img src="docs/images/first-launch-3.png" alt="Privacy and Security: Open Anyway" width="480">
+
+4. Click **Open Anyway** again and enter your Mac password. This version now opens like any other app. After you install an update, macOS asks again.
+
+   <img src="docs/images/first-launch-4.png" alt="Confirm with your password" width="480">
 
 <sub>The pictures are simplified diagrams; the real windows look slightly different on each macOS version.</sub>
 
@@ -144,7 +136,7 @@ Glowrim is signed ad hoc but **not notarized by Apple**. macOS blocks such apps 
 
 Open Glowrim from Applications once more and go back to Privacy &amp; Security. On a work Mac your administrator may have turned the button off: ask them.
 
-If the button still does not appear, this command removes the download mark from this one app, and macOS stops checking it. Use it only for a file whose checksum matches the `.sha256` on the release page:
+If the button still does not appear, this command removes the quarantine flag from this one app, and macOS stops checking it. Use it only for a file whose checksum matches the `.sha256` on the release page:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Glowrim.app
@@ -194,21 +186,21 @@ Most "decorate your Mac" apps ask for Accessibility or Screen Recording access. 
 
 <sub>Festivitas facts from festivitas.app, checked on 25 December 2026.</sub>
 
-Festivitas is the pick if you want lights on the Dock and menu bar and falling snow. Glowrim is for a photoreal garland framing the whole display.
+Pick Festivitas if you want lights on the Dock and menu bar and falling snow. Glowrim is for a photoreal garland framing the whole display.
 
 ## FAQ
 
 **Does it drain the battery?**
 The app updates the bulbs 15 times a second and stops when the garland is hidden or the display sleeps. On battery and in Low Power Mode Glowrim switches to a lighter mode automatically.
 
-**Does it work with several displays, the notch, Spaces?**
-Several displays: yes, the same garland is on every display, with one set of settings for all. Notch: the top garland hangs below the menu bar, so the notch and menu bar icons stay clear; an optional string of lights can follow the notch outline. Spaces: the garland is on every Space.
+**Does it work with multiple displays, the notch, Spaces?**
+Multiple displays: yes, the same garland is on every display, with one set of settings for all. Notch: the top garland hangs below the menu bar, so the notch and menu bar icons stay clear; an optional string of lights can follow the notch outline. Spaces: the garland is on every Space.
 
 **It covers something I need.**
 Move the pointer there: that part of the garland turns translucent. Or press ⌃⌥⌘G, or pick Hide for 1 hour / Hide until morning in the menu bar icon.
 
 **It stays over a full-screen app, or hides when it should not.**
-Press ⌃⌥⌘G to hide or show it. To stop hiding altogether, turn off **Hide in full-screen apps** in Settings › Behavior. Version 1.0.1 got borderless players, an always visible menu bar and displays with a shared Space wrong; this is fixed in 1.1.0. One case is left: after a borderless game that covered every display closes by itself, the garland can stay hidden until you click or switch apps.
+Press ⌃⌥⌘G to hide or show it. To stop hiding altogether, turn off **Hide in full-screen apps** in Settings › Behavior. Version 1.0.1 misjudged borderless players, an always-visible menu bar and displays that share a Space. Version 1.1.0 fixes this. One case is left: after a borderless game that covered every display closes by itself, the garland can stay hidden until you click or switch apps.
 
 **Will it show up in my screen share?**
 It hides while Zoom, Teams or FaceTime is the app in front. If you share from another app, press ⌃⌥⌘G.
@@ -223,7 +215,7 @@ Only one keeps running: the newer version, or the one in Applications if the ver
 Quit from the menu bar icon (⌘Q). To uninstall, first turn off **Launch at login** in Settings › Behavior (or remove Glowrim in System Settings › General › Login Items), then drag Glowrim from Applications to the Trash.
 
 **Are the garlands photos?**
-No. The branches are AI-generated images made under Oleg Vishnevsky's direction, then cut out and lit for the app. See [LICENSE-ART.md](LICENSE-ART.md).
+No. The branches are AI-generated images made under Oleg Vishnevsky's direction, then cut out and lit for the app. The cover, the laptop and the film on this page are drawn with AI too. See [LICENSE-ART.md](LICENSE-ART.md).
 
 **Can I use it at work, change it or sell it?**
 You can run the official app on a work computer, and change the code for noncommercial use. Selling it or building it into a paid product needs [written permission](COMMERCIAL.md).
@@ -246,7 +238,7 @@ open build/Glowrim.app
 ## Support
 
 - Bugs and ideas: [Issues](https://github.com/vishnevskyoleg/glowrim/issues/new/choose).
-- Get told about next season's version: **Watch › Custom › Releases** at the top of this page, and GitHub will email you when it is out.
+- Get notified about next season's version: **Watch › Custom › Releases** at the top of this page, and GitHub will email you when it is out.
 
 ## License
 
@@ -261,9 +253,20 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 ## По-русски
 
-**Glowrim** вешает фотореалистичную гирлянду по краям экрана. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов света, на всех мониторах одна и та же гирлянда. Исходный код открыт для просмотра, менять и распространять код можно в некоммерческих целях, для коммерческих нужно [письменное разрешение](COMMERCIAL.md).
+**Добавьте себе новогоднего настроения.** Glowrim вешает на экран фотореалистичную гирлянду. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов света. На Mac гирлянда одна на всех мониторах.
 
-**Скачать:** [для Mac](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg) (macOS 13+, Apple silicon и Intel) или [для Windows 11, бета](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe) (64-битный Intel или AMD). По этим ссылкам всегда последняя версия.
+**Скачать:**
+
+- **[Для Mac](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg):** файл Glowrim.dmg, версия 1.1.0, macOS 13 и новее, Apple silicon и Intel.
+- **[Для Windows](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe):** файл Glowrim-Setup.exe, версия 0.2.0, бета, Windows 11, Intel и AMD 64-bit.
+
+По этим ссылкам всегда последняя версия. Открыли с телефона? Отправьте страницу себе и откройте на компьютере.
+
+**При первом запуске компьютер будет отговаривать.** Apple эту программу не проверяла, у версии для Windows нет цифровой подписи. Что нажать: [на Mac](#первый-запуск-на-mac), [на Windows](#первый-запуск-на-windows).
+
+Обложку, ноутбук и ролик на этой странице сделал ИИ, гирлянда на экране ноутбука взята из программы. Снеговик в комплект не входит.
+
+Исходный код открыт для просмотра, менять и распространять код можно в некоммерческих целях, для коммерческих нужно [письменное разрешение](COMMERCIAL.md).
 
 ### Первый запуск на Mac
 
