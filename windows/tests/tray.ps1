@@ -67,8 +67,16 @@ public static class Tray {
         }
         return list.ToArray();
     }
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+    public static void Move(int x, int y) { Dpi(); SetCursorPos(x, y); }
     public static void Click(int x, int y, bool right) {
-        Dpi(); SetCursorPos(x, y); Thread.Sleep(150);
+        Move(x, y); Thread.Sleep(150);
+        PressAt(x, y, right);
+    }
+    public static void PressAt(int x, int y, bool right) {
+        Point p;
+        if (!GetCursorPos(out p) || p.X != x || p.Y != y) throw new InvalidOperationException("Pointer moved before click");
         mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero);
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, string l, uint f, uint ms, out IntPtr r);
@@ -99,9 +107,50 @@ function Get-Buttons {
         foreach ($b in $w.FindAll('Descendants', $kind)) {
             $r = $b.Current.BoundingRectangle
             if ($b.Current.IsOffscreen -or $r.IsEmpty -or $r.Width -lt 1) { continue }
-            @{ window = $w.Current.ClassName; name = $b.Current.Name; id = $b.Current.AutomationId; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
+            @{ owner = $w.Current.ProcessId; window = $w.Current.ClassName; name = $b.Current.Name; id = $b.Current.AutomationId; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
         }
     }
+}
+# Explorer exposes a button before its flyout has reached the final position.
+# Hit-test the current pointer target, including a possible child of the button.
+function Test-IconPoint($button) {
+    try {
+        $point = [Windows.Point]::new($button.x, $button.y)
+        $node = [Windows.Automation.AutomationElement]::FromPoint($point)
+        for ($i = 0; $node -and $i -lt 6; $i++) {
+            $item = $node.Current
+            if ($item.ProcessId -ne $button.owner) { return $false }
+            if ($item.ControlType -eq [Windows.Automation.ControlType]::Button) {
+                return $item.Name -eq $button.name -and $item.IsEnabled -and -not $item.IsOffscreen -and $item.BoundingRectangle.Contains($point)
+            }
+            $node = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
+        }
+    } catch [Windows.Automation.ElementNotAvailableException] { return $false }
+    return $false
+}
+function Press-GlowrimIcon([bool]$right) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $last = ''; $stableAt = 0; $trace = @()
+    while ($clock.ElapsedMilliseconds -lt 4000) {
+        $buttons = @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' })
+        if ($buttons.Count -eq 1) {
+            $b = $buttons[0]
+            $key = "$($b.window) $($b.x),$($b.y)"
+            if ($last -ne $key) {
+                $last = $key
+                $trace += $key
+                [Tray]::Move($b.x, $b.y)
+                $stableAt = $clock.ElapsedMilliseconds
+            } elseif ($clock.ElapsedMilliseconds - $stableAt -ge 200 -and (Test-IconPoint $b)) {
+                [Tray]::PressAt($b.x, $b.y, $right)
+                Write-Host "  Tray hit: $($trace -join ' -> '), right=$right"
+                return
+            }
+        } else { $last = '' }
+        Start-Sleep -Milliseconds 60
+    }
+    Save-Screen 'tray-no-target'
+    throw "Нет устойчивой точки на значке Glowrim. $($trace -join ' -> ')"
 }
 $script:how = ''
 function Open-Menu([bool]$right) {
@@ -116,13 +165,9 @@ function Open-Menu([bool]$right) {
         $arrow = @(Get-Buttons | Where-Object { $_.name -match 'hidden icons|скрытые значки' -or $_.id -eq 'SystemTrayIcon' -and $_.name -match 'Show|Hidden' })
         if (-not $arrow.Count) { throw 'ни значка Glowrim, ни стрелки скрытых значков на панели задач нет' }
         [Tray]::Click($arrow[0].x, $arrow[0].y, $false)
-        [void](Wait-For { $script:icon = @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' }); $script:icon.Count } 4000)
-        $icon = $script:icon
-        if (-not $icon.Count) { Save-Screen 'tray-no-icon'; throw 'под стрелкой значка Glowrim нет' }
         $script:how = 'значок под стрелкой'
-        Start-Sleep -Milliseconds 400
     }
-    [Tray]::Click($icon[0].x, $icon[0].y, $right)
+    Press-GlowrimIcon $right
     if (-not (Wait-For { [Tray]::MenuOpen($glow.Id) })) { Save-Screen 'tray-no-menu'; throw "нажатие на значок не открыло меню, $how" }
     Start-Sleep -Milliseconds 250
     return [Tray]::Menu($glow.Id)
