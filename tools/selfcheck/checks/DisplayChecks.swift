@@ -294,8 +294,22 @@ private func near(_ a: CGRect, _ b: CGRect) -> Bool {
     Check.ok("запуск программы без изменений Dock: окна те же", g.screens[0] === a1 && g.screens[1] === b1)
 
     // пачка событий: подключение третьего
-    t.now = [a, b, c]
-    for _ in 0..<8 { g.screensChanged(); t.wait(0.02) }
+    // Пересборка законна после 0,3 с тишины или через 1,5 с от начала пачки. Машина может замереть и сама создать такую паузу,
+    // поэтому паузы измеряем, а пачку у порога повторяем. Пересборка без паузы по-прежнему ошибка.
+    var calm = false
+    for _ in 0..<20 where !calm {
+        t.connect([a, b])
+        t.now = [a, b, c]
+        let clock = { ProcessInfo.processInfo.systemUptime }, start = clock()
+        var longest = 0.0
+        for _ in 0..<8 {
+            let sent = clock()
+            g.screensChanged(); t.wait(0.02)
+            longest = max(longest, clock() - sent)
+        }
+        calm = longest < 0.2 && clock() - start < 1.2
+    }
+    Check.ok("пачка событий прошла без пауз у порога", calm)
     Check.equal("пачка еще идет, пересборки не было", t.ids, ["A", "B"])
     t.wait(0.6)
     Check.equal("новый монитор получил гирлянду сам", t.ids, ["A", "B", "C"]); t.clean("третий")
