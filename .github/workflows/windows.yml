@@ -133,7 +133,10 @@ jobs:
           $version = (Get-Item windows/build/app/Glowrim.exe).VersionInfo.FileVersion
           python windows/package/build.py windows/build/app/Glowrim.exe $setup "out/Glowrim-Windows-Test-$version.zip"
           exit $LASTEXITCODE
+      - name: Esc during load on an isolated desktop
+        run: ./windows/tests/stop.ps1 -Package (Get-Item out/Glowrim-Windows-Test-*.zip) -Work "$env:RUNNER_TEMP/stop"
       - name: Unpack, read AGENT.md, run, take the result
+        if: ${{ !cancelled() }}
         run: ./windows/tests/package.ps1 -Package (Get-Item out/Glowrim-Windows-Test-*.zip) -Work "$env:RUNNER_TEMP/package" -Out out/check
       - name: Results in the summary
         if: always()

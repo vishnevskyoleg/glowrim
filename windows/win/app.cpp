@@ -144,6 +144,7 @@ LRESULT App::status(Status s) const {
     case Status::Screens: return LRESULT(garlands_.size());
     case Status::Ticking: return ticking_;
     case Status::ShownMode: return LRESULT(style().mode);
+    case Status::Eco: return decision_.eco;
     case Status::LightBackdrop: return built_ && built_->lightBackdrop;
     }
     return -1;
@@ -260,6 +261,7 @@ LRESULT App::message(UINT m, WPARAM w, LPARAM l) {
         if (settings_.backdrop == Backdrop::Auto && built_ && *built_ != look()) rebuild(false);
         break;
     }
+    if (m == msg::TestPower && start_.profile.empty()) return 0;
     LRESULT result = 0;
     for (Module* module : {static_cast<Module*>(displays_.get()),static_cast<Module*>(watch_.get()),static_cast<Module*>(calm_.get()),static_cast<Module*>(ui_.get())})
         if (module && module->message(m,w,l,result)) return result;

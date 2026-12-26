@@ -3,7 +3,7 @@
 # Ничего не отправляет в сеть. Пишет в папку Result рядом с Start-Test.cmd, итог это один ZIP.
 # Если путь к ней не подходит компилятору Windows, на время сборки создает папку GlowrimTest-… во временной и удаляет ее.
 # Настройки Windows не меняет. Настройки Glowrim, который уже стоит на компьютере, не читает и не меняет.
-param([switch]$Agent, [switch]$CheckFiles)
+param([switch]$Agent, [switch]$CheckFiles, [switch]$Video, [ValidateSet('all','finish','load','video')][string]$Selection = 'all')
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -13,11 +13,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $root 'Glowrim.exe'
 $setup = Join-Path $root 'Glowrim-Setup.exe'
 $result = Join-Path $root 'Result'
-$stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $zipName = "Glowrim-result-$stamp.zip"
 $progress = Join-Path $result 'progress.txt'
 $tmp = Join-Path $result 'tmp'       # сборка и тестовый профиль, удаляется
-$Out = Join-Path $result 'files'     # то, что войдет в ZIP, потом удаляется
+$Out = Join-Path $result ('files-' + [Guid]::NewGuid().ToString('N'))     # то, что войдет в ZIP, потом удаляется
 $Strict = $false
 $started = Get-Date
 $minutes = 13                        # после этого оставшиеся проверки помечаются «не проверено»
@@ -98,7 +98,7 @@ function Read-System {
     } catch { }
     try { Add-System 'Защита Defender в реальном времени' $(if ((Get-MpComputerStatus).RealTimeProtectionEnabled) { 'включена' } else { 'выключена или работает другая защита' }) } catch { }
     try {
-        $mark = @(Get-Item -LiteralPath $exe -Stream * | Where-Object { $_.Stream -eq 'Zone.Identifier' }).Count
+        $mark = [int][bool](Get-Content -LiteralPath $exe -Stream Zone.Identifier -ErrorAction SilentlyContinue | Where-Object { $_ -match '^ZoneId=[34]$' })
         $script:mark = $mark
         Add-System 'Пометка «файл из интернета»' $(if ($mark) { 'есть' } else { 'нет, SmartScreen мог не проверять файл' })
     } catch { }
@@ -217,7 +217,7 @@ function New-Report([string]$video) {
 # 45 МБ: предел, с которым файл проходит в обычные мессенджеры. Лишние снимки уходят первыми.
 function New-Zip {
     $limit = 45MB
-    $files = @(Get-ChildItem -LiteralPath $Out -File | Sort-Object { switch -Regex ($_.Name) { '^report' { 0 } 'txt$' { 1 } 'mp4$' { 2 } default { 3 } } }, Length)
+    $files = @(Get-ChildItem -LiteralPath $Out -File | Where-Object { $_.Name -notmatch '^Glowrim-video\.mp4\.[a-f0-9]{32}\.mp4$' } | Sort-Object { switch -Regex ($_.Name) { '^report' { 0 } 'txt$' { 1 } 'mp4$' { 2 } default { 3 } } }, Length)
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
     $path = Join-Path $result $zipName
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
@@ -277,12 +277,16 @@ try {
     $H::ProgressFile = $progress
     $H::Profile = Join-Path $tmp 'profile'
     $H::Dpi()
+    Add-System 'Экономия энергии до теста' ($H::PowerSaver())
     $n = 0; foreach ($m in $H::Monitors()) { $n++; Add-System "Экран $n" $m }
     if ($H::RemoteSession()) { Add-System 'Удаленный рабочий стол' 'да, цвет и частота кадров могут отличаться' }
     if (-not [Environment]::UserInteractive -or $n -eq 0) { Stop-Test 'Нет рабочего стола. Тест запускают из обычного сеанса Windows, не через SSH и не из службы' }
 
     $H::Open(); $opened = $true
-    $H::Wait(12, 'Начинаю тест Glowrim', "Займет около $minutes минут. Не трогай мышь и клавиатуру: курсор двигается сам и нажимает только в этом окне. Идет запись этого окна, без звука.")
+    Add-System 'Часть теста' $Selection
+    Add-System 'Питание при запуске' ([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus.ToString())
+    $label = @{ all = 'Все проверки'; finish = 'Новогодний свет, выход и установка'; video = 'Запись видео'; load = 'Нагрузка' }[$Selection]
+    $H::Wait(5, 'Начинаю тест Glowrim', "$label. Не трогай мышь и клавиатуру: курсор двигается сам и нажимает только в этом окне. Если включено видео, записывается только это окно, без звука.")
     $previous = $H::CloseRunning()
     if ($previous) { Write-Progress2 'Закрыл работавший Glowrim, после теста запущу его снова' }
     $deadline = $started.AddMinutes($minutes)
@@ -297,16 +301,25 @@ try {
         @('Окно настроек', 'Проверяю настройки', { Test-Settings }),
         @('Меню у часов', 'Проверяю меню', { Test-Menu }),
         @('Полный экран и скрытие', 'Проверяю полный экран', { Test-Hide }),
-        @('Видео', 'Записываю видео', { Save-Video (Join-Path $Out 'Glowrim-video.mp4') 28 }),
         @('Клики сквозь гирлянду', 'Проверяю клики', { [void]$H::Configure('model=2;mode=3;sign=0;edges=15;enabled=true'); Test-Input }),
-        @('Модели, свет и память', 'Проверяю смену моделей', { Test-Models }),
-        @('Нагрузка', 'Измеряю нагрузку', { Test-Load 25 1 }))) {
+        @('Модели, свет и память', 'Проверяю смену моделей', { Test-Models -FestiveOnly:($Selection -eq "finish") }),
+        @('Нагрузка', 'Измеряю нагрузку', { Test-Load 12 1 }))) {
+        if ($Selection -eq 'finish' -and $part[0] -ne 'Модели, свет и память') { continue }
+        if ($Selection -eq 'load' -and $part[0] -ne 'Нагрузка') { continue }
+        if ($Selection -eq 'video') { continue }
+        if ($H::Stopped -or $halt) { if ($H::Stopped) { Add-Row $part[0] $NONE $H::StopReason }; continue }
         $group = $part[0]
         if (-not $halt) { $H::Say($part[1], 'Не трогай мышь и клавиатуру. Esc останавливает тест.') }
         # Сбой одной части не мешает остальным.
-        try { & $part[2] } catch { if ($H::Stopped) { $halt = $H::StopReason } else { Add-Row $part[0] $NONE ('сбой самого теста: ' + (Get-Reason $_)) } }
+        try { & $part[2] } catch { if ($H::Stopped) { $halt = $H::StopReason; Add-Row $part[0] $NONE $halt } else { Add-Row $part[0] $NONE ('сбой самого теста: ' + (Get-Reason $_)) } }
+    }
+    if (($Video -or $Selection -eq "video") -and -not $H::Stopped -and -not $halt) {
+        $group = 'Видео'
+        try { Save-Video (Join-Path $Out 'Glowrim-video.mp4') 28 }
+        catch { if ($H::Stopped) { $halt = $H::StopReason } else { Add-Row 'Видео' $NONE ('сбой записи: ' + (Get-Reason $_)) } }
     }
     $deadline = $started.AddMinutes($minutes + 2)
+    if ($H::Stopped) { $halt = $H::StopReason }
     $group = 'Запуск'
     Step 'Выход' {
         $code = Invoke-Glowrim '--exit'; $gone = $H::EnsureGone(5000)
@@ -315,8 +328,10 @@ try {
     }
     $group = 'Установка'
     if ($H::ProcessAlive()) { [void]$H::Command(4); [void]$H::EnsureGone(5000) }
-    if (-not $halt) { $H::Say('Проверяю установку и удаление', 'Esc останавливает тест.') }
+    if ($Selection -in 'all','finish') {
+    if (-not $halt -and -not $H::Stopped) { $H::Say('Проверяю установку и удаление', 'Esc останавливает тест.') }
     if ($previous) { Add-Row 'Установка' $NONE 'На компьютере уже работал Glowrim, его не трогаем' } else { Test-Setup $setup }
+    }
     if ($H::Stopped) { $stop = $H::StopReason }
 } catch {
     if (-not $stop) { $stop = Get-Reason $_ }

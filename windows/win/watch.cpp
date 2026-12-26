@@ -236,8 +236,11 @@ SystemState VisibilityWatch::read(std::span<const Rect> screens, std::span<const
     if (own.testPower < 255) {
         s.onBattery = own.testPower <= 100;
         s.batteryPercent = int(std::min(own.testPower,100u));
+        // Synthetic power is available only in the isolated test profile.
+        s.energySaver = false;
+    } else {
+        s.energySaver = s.energySaver || own.saver;
     }
-    s.energySaver = s.energySaver || own.saver;
     BOOL on = TRUE;
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&on,0)) s.animations = on;
     const Settings& settings = host_.settings();

@@ -41,9 +41,9 @@ namespace GlowrimTest
             {
                 Harness.Checkpoint();
                 if (DateTime.UtcNow > end) return false;
-                Thread.Sleep(50);
+                Harness.Pause(50);
             }
-            Thread.Sleep(300);
+            Harness.Pause(300);
             return true;
         }
 
@@ -51,7 +51,7 @@ namespace GlowrimTest
         {
             // Вкладка рисуется не сразу: если под курсором была карточка, Glowrim сначала возвращает прежнюю гирлянду.
             IntPtr h = GetDlgItem(Find(), id);
-            for (int n = 0; n < 60 && h == IntPtr.Zero; n++) { Harness.Checkpoint(); Thread.Sleep(50); h = GetDlgItem(Find(), id); }
+            for (int n = 0; n < 60 && h == IntPtr.Zero; n++) { Harness.Checkpoint(); Harness.Pause(50); h = GetDlgItem(Find(), id); }
             if (h == IntPtr.Zero) throw new LostException("в окне нет элемента с номером " + id);
             return h;
         }
@@ -63,15 +63,15 @@ namespace GlowrimTest
         }
 
         public static bool Has(int id) { return GetDlgItem(Find(), id) != IntPtr.Zero; }
-        public static void Press(int id) { PostMessageW(Item(id), 0xF5, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(500); }
+        public static void Press(int id) { PostMessageW(Item(id), 0xF5, IntPtr.Zero, IntPtr.Zero); Harness.Pause(500); }
         // Открывает вкладку и ждет ее последний элемент. Возвращает миллисекунды, -1 если не дождались.
         public static int Turn(int tab, int last)
         {
             System.Diagnostics.Stopwatch t = System.Diagnostics.Stopwatch.StartNew();
             PostMessageW(Item(tab), 0xF5, IntPtr.Zero, IntPtr.Zero);
-            while (!Has(last)) { if (t.ElapsedMilliseconds > 4000) return -1; Thread.Sleep(10); }
+            while (!Has(last)) { if (t.ElapsedMilliseconds > 4000) return -1; Harness.Pause(10); }
             int took = (int)t.ElapsedMilliseconds;
-            Thread.Sleep(500); // дорисовывается
+            Harness.Pause(500); // дорисовывается
             return took;
         }
         public static int Lines(int id) { return Send(Item(id), 0x146, 0, IntPtr.Zero); }
@@ -83,7 +83,7 @@ namespace GlowrimTest
             IntPtr h = Item(id);
             Send(h, 0x14E, line, IntPtr.Zero);
             Send(Find(), 0x111, id | (1 << 16), h);
-            Thread.Sleep(500);
+            Harness.Pause(500);
         }
         public static void Slide(int id, int value)
         {
@@ -91,7 +91,7 @@ namespace GlowrimTest
             Send(h, 0x405, 1, new IntPtr(value));
             Send(Find(), 0x114, 4 | (value << 16), h);
             Send(Find(), 0x114, 8, h);
-            Thread.Sleep(500);
+            Harness.Pause(500);
         }
         public static void Close() { IntPtr h = Find(); if (h != IntPtr.Zero) PostMessageW(h, 0x10, IntPtr.Zero, IntPtr.Zero); Wait(false, 3000); }
         public static string Text(int id)
@@ -125,7 +125,7 @@ namespace GlowrimTest
             Native.RECT r;
             Native.GetWindowRect(Find(), out r);
             Harness.Tap((r.Left + r.Right) / 2, r.Top + 14);
-            Thread.Sleep(300);
+            Harness.Pause(300);
         }
         public static bool IsFront() { return Native.GetForegroundWindow() == Find(); }
         // Курсор на середину элемента или в угол окна теста, если номера нет.
@@ -145,7 +145,7 @@ namespace GlowrimTest
                 IntPtr h = Harness.OwnWindow(windowClass);
                 if (Harness.OnTop(h)) return true;
                 if (n == 8 && h != IntPtr.Zero) { Place(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); Place(h, new IntPtr(-2), 0, 0, 0, 0, 0x13); }
-                Harness.Checkpoint(); Thread.Sleep(100);
+                Harness.Checkpoint(); Harness.Pause(100);
             }
             return false;
         }
@@ -162,11 +162,11 @@ namespace GlowrimTest
         // Системный вопрос Glowrim поверх окна настроек: сброс, обновления.
         public static bool Asked(int milliseconds)
         {
-            for (int n = 0; n < milliseconds / 100; n++) { if (Harness.OwnWindow("#32770") != IntPtr.Zero) return true; Harness.Checkpoint(); Thread.Sleep(100); }
+            for (int n = 0; n < milliseconds / 100; n++) { if (Harness.OwnWindow("#32770") != IntPtr.Zero) return true; Harness.Checkpoint(); Harness.Pause(100); }
             return false;
         }
         // Кнопка вопроса по номеру: 100 подтвердить, 2 отменить.
-        public static void Answer(int button) { PostMessageW(Harness.OwnWindow("#32770"), 0x466, new IntPtr(button), IntPtr.Zero); Thread.Sleep(600); }
+        public static void Answer(int button) { PostMessageW(Harness.OwnWindow("#32770"), 0x466, new IntPtr(button), IntPtr.Zero); Harness.Pause(600); }
 
         // ---------- меню у часов ----------
 
@@ -185,8 +185,8 @@ namespace GlowrimTest
             Harness.Dpi();
             PostMessageW(Native.FindWindowW("Glowrim.Main", null), 0x8001, new IntPtr((y << 16) | (x & 0xFFFF)), new IntPtr((1 << 16) | 0x7B));
             DateTime end = DateTime.UtcNow.AddSeconds(4);
-            while (Harness.OwnWindow("#32768") == IntPtr.Zero) { if (DateTime.UtcNow > end) return false; Thread.Sleep(40); }
-            Thread.Sleep(400);
+            while (Harness.OwnWindow("#32768") == IntPtr.Zero) { if (DateTime.UtcNow > end) return false; Harness.Pause(40); }
+            Harness.Pause(400);
             return true;
         }
 
@@ -211,10 +211,10 @@ namespace GlowrimTest
             }
             return list.ToArray();
         }
-        public static void Pick(MenuLine l) { Harness.Tap(l.X, l.Y); Thread.Sleep(500); }
+        public static void Pick(MenuLine l) { Harness.Tap(l.X, l.Y); Harness.Pause(500); }
         public static void CloseMenu()
         {
-            for (int i = 0; i < 4 && Harness.OwnWindow("#32768") != IntPtr.Zero; i++) { Harness.Chord(0, 27); Thread.Sleep(200); }
+            for (int i = 0; i < 4 && Harness.OwnWindow("#32768") != IntPtr.Zero; i++) { Harness.Chord(0, 27); Harness.Pause(200); }
         }
     }
 }

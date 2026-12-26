@@ -101,6 +101,7 @@ namespace GlowrimTest
         static List<Frame> scene;
         static Thread thread;
         static volatile bool recording;
+        static bool captureTimedOut;
         static volatile string spoiled;
         static long length;     // длина принятого в миллисекундах
         static int width, height;
@@ -113,6 +114,8 @@ namespace GlowrimTest
         public static void Begin()
         {
             End();
+            Harness.Checkpoint();
+            if (thread != null) throw new InvalidOperationException("предыдущая запись не остановилась");
             if (width == 0)
             {
                 // Кодировщик Windows без видеокарты берет кадр до 1920x1088 и только четные стороны.
@@ -130,8 +133,18 @@ namespace GlowrimTest
         {
             if (thread == null) return "запись не шла";
             recording = false;
-            thread.Join();
+            if (!thread.Join(3000))
+            {
+                captureTimedOut = true;
+                return "запись не остановилась за 3 секунды";
+            }
             thread = null;
+            if (captureTimedOut)
+            {
+                captureTimedOut = false;
+                scene = null;
+                return "поздний фрагмент отброшен";
+            }
             if (spoiled == null && scene.Count < 3) spoiled = "кадров слишком мало";
             if (spoiled == null)
             {
@@ -197,17 +210,28 @@ namespace GlowrimTest
         {
             if (film.Count == 0) return "ни одного куска записи не принято";
             string problem = null;
+            string staged = path + "." + Guid.NewGuid().ToString("N") + ".mp4";
             Thread t = new Thread(delegate()
             {
-                try { Encode(path, megabytes); }
+                try { Encode(staged, megabytes); }
                 catch (DllNotFoundException) { problem = "в этой Windows нет Media Foundation"; }
                 catch (Exception e) { problem = "кодировщик Windows вернул ошибку " + e.GetType().Name + " 0x" + Marshal.GetHRForException(e).ToString("X8"); }
             });
             t.SetApartmentState(ApartmentState.MTA);
             t.IsBackground = true;
             t.Start();
-            if (!t.Join(240000)) problem = "кодировщик не закончил за 4 минуты";
-            if (problem != null) try { File.Delete(path); } catch (Exception) { }
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (!t.Join(100))
+            {
+                if (Harness.Stopped) { problem = "запись отменена"; break; }
+                if (wait.ElapsedMilliseconds >= 240000) { problem = "кодировщик не закончил за 4 минуты"; break; }
+            }
+            if (problem == null)
+            {
+                try { File.Move(staged, path); }
+                catch (Exception e) { problem = "не удалось сохранить видео: " + e.GetType().Name; }
+            }
+            if (problem != null && !t.IsAlive) try { File.Delete(staged); } catch (Exception) { }
             return problem;
         }
 

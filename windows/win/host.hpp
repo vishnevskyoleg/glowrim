@@ -35,7 +35,7 @@ enum class Command : UINT { None = 0, Steady, Twinkle, Hide, Exit, Show, Setting
 // Show, Hide: lParam 1 lights the lamps one after another or puts them out so. For the switch in the window.
 // Answers for tests. State: 1 steady, 2 any animated mode, 3 all displays hidden.
 enum class Status : UINT { State = 0, Frames, Skipped, Overlays, Lamps, Model, Mode, Reason, Screens, Ticking,
-                           ShownMode, LightBackdrop };
+                           ShownMode, LightBackdrop, Eco };
 
 // Implemented by App. Modules get a reference and never see each other.
 struct Host {
