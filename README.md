@@ -5,17 +5,18 @@
 <h1 align="center">Add some Christmas spirit to your desktop</h1>
 
 <p align="center">
-  An app that hangs photoreal Christmas lights around your screen. Clicks go straight through.<br>
+  An app that hangs photoreal Christmas lights around your screen.<br>
+  Clicks go straight through.<br>
   <a href="#по-русски"><b>По-русски</b></a> · <a href="https://glowrim.lovelyfriendly.com/">Website</a>
 </p>
 
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac.png" alt="Download Glowrim for Mac" width="390"></a><br>
-  <b>Glowrim.dmg, version 1.1.0</b><br>macOS 13+, Apple silicon and Intel
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><b>Glowrim.dmg, version 1.1.0</b></a><br>macOS 13+, Apple silicon and Intel
 </td></tr></table>
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows.png" alt="Download Glowrim for Windows, beta" width="390"></a><br>
-  <b>Glowrim-Setup.exe, beta 0.2.0</b><br>Windows 11, Intel and AMD 64-bit
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><b>Glowrim-Setup.exe, beta 0.2.0</b></a><br>Windows 11, Intel and AMD 64-bit
 </td></tr></table>
 <br clear="both">
 
@@ -272,11 +273,11 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac-ru.png" alt="Скачать Glowrim для Mac" width="390"></a><br>
-  <b>Glowrim.dmg, версия 1.1.0</b><br>macOS 13 и новее, Apple silicon и Intel
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><b>Glowrim.dmg, версия 1.1.0</b></a><br>macOS 13 и новее, Apple silicon и Intel
 </td></tr></table>
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows-ru.png" alt="Скачать Glowrim для Windows, бета" width="390"></a><br>
-  <b>Glowrim-Setup.exe, бета 0.2.0</b><br>Windows 11, Intel и AMD 64-bit
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><b>Glowrim-Setup.exe, бета 0.2.0</b></a><br>Windows 11, Intel и AMD 64-bit
 </td></tr></table>
 <br clear="both">
 
