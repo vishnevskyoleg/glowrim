@@ -2,6 +2,13 @@
   <img src="docs/images/cover.jpg" alt="GLOWRIM in big red letters, a snowman with a red bucket on his head behind them" width="900">
 </p>
 
+<h1 align="center">Add some Christmas spirit to your desktop</h1>
+
+<p align="center">
+  An app that hangs photoreal Christmas lights around your screen. Clicks go straight through.<br>
+  <a href="#по-русски"><b>По-русски</b></a> · <a href="https://glowrim.lovelyfriendly.com/">Website</a>
+</p>
+
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac.png" alt="Download Glowrim for Mac" width="390"></a><br>
   <b>Glowrim.dmg, version 1.1.0</b><br>macOS 13+, Apple silicon and Intel
@@ -13,18 +20,16 @@
 <br clear="both">
 
 <p align="center">
-  <img src="docs/images/laptop.jpg" alt="Drawing of a laptop on a desk at night with a glowing garland around its screen" width="640">
+  <b>Windows is a beta:</b> tested on one Windows 11 laptop so far. <a href="#windows">See the results</a><br>
+  <b>Check before you run:</b> <a href="Sources/Warmwire">Mac code</a> · <a href="windows">Windows code</a> · checksums for <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest">Mac</a> and <a href="https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest">Windows</a> · build it for <a href="#build-from-source">Mac</a> or <a href="windows/README.md#build">Windows</a>
 </p>
-
-<h3 align="center">Add some Christmas spirit to your desktop</h3>
 
 <p align="center">
-  Photoreal Christmas lights for your screen. Clicks go straight through.<br>
-  On your phone? Send yourself this page and open it on the computer.<br>
-  <a href="#по-русски"><b>По-русски</b></a>
+  <img src="docs/images/laptop.jpg" alt="Drawing of a laptop on a desk at night with a glowing garland around its screen" width="640"><br>
+  <sub>On your phone? Send yourself this page and open it on the computer.</sub>
 </p>
 
-### Your computer will try to talk you out of it
+## Your computer will try to talk you out of it
 
 Apple has not checked this app, and the Windows version has no digital signature. So expect a warning on the first launch:
 
@@ -34,7 +39,10 @@ Apple has not checked this app, and the Windows version has no digital signature
 Go on only if you downloaded Glowrim from this page.
 
 <p align="center">
-  <img src="docs/images/film.webp" alt="Eight seconds of the Glowrim film: a snowman hangs lights on a laptop, and then the whole building lights up" width="760"><br>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/film-still.jpg">
+    <img src="docs/images/film.webp" alt="Eight seconds of the Glowrim film: a snowman hangs lights on a laptop, and then the whole building lights up" width="760">
+  </picture><br>
   <sub>The film and the pictures above are AI-generated. The garland on the laptop comes from the app. The snowman is not included in the download.</sub>
 </p>
 
@@ -55,7 +63,7 @@ Go on only if you downloaded Glowrim from this page.
 Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, snow-covered branches, with warm bulbs that glow, twinkle and chase each other. The bulbs light up the screen around them, and that glow dims and brightens with the bulbs. It sits on top of your windows, and every click, drag and scroll goes through it to the app underneath.
 
 <p align="center">
-  <img src="docs/images/settings.png" alt="Glowrim settings: six garlands, eight light patterns, size, brightness, speed and edges" width="440"><br>
+  <img src="docs/images/settings.webp" alt="Glowrim settings: six garlands, eight light patterns, size, brightness, speed and edges" width="440"><br>
   <sub>The settings window of Glowrim 1.1.0 for Mac.</sub>
 </p>
 
@@ -91,7 +99,10 @@ This list describes the Mac app. The Windows beta has the same garlands and ligh
 </table>
 
 <p align="center">
-  <img src="docs/images/demo.gif" alt="The garlands from the app, one after another, on a drawn laptop" width="640"><br>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-still.jpg">
+    <img src="docs/images/demo.webp" alt="The garlands from the app, one after another, on a drawn laptop" width="640">
+  </picture><br>
   <sub>The garlands are from the app, the laptop is drawn.</sub>
 </p>
 
@@ -147,7 +158,11 @@ Then open Glowrim again.
 
 ## Windows
 
-Glowrim for Windows 11 is a beta. It runs its tests on Windows Server in GitHub Actions; **nobody has tried this version on an ordinary Windows 11 PC yet.** You need a 64-bit Intel or AMD processor.
+Glowrim for Windows 11 is a beta. You need a 64-bit Intel or AMD processor. GitHub Actions tests it on Windows Server, and on 26 December 2026 we ran version 0.2.0 on one Windows 11 laptop with one Full HD display. Out of 64 checks:
+
+- **48 passed.** All six garlands were drawn correctly, and all 1,000 clicks, scrolls and drags went through the garland to the window underneath.
+- **7 failed,** all on frame rate: the lights ran at about 10 frames a second, and the test needs at least 12.
+- **9 gave no answer.** Near the end the tester said it froze and stopped the test. We do not know the cause yet. So installing, updating and removing were not tested on that laptop. There was no second display, and the SmartScreen warning was not tested either.
 
 1. Download **[Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe)**. If the browser holds the file back, open its list of downloads and choose Keep.
 2. Glowrim has no digital signature, so check the file before you run it. Open PowerShell from the Start menu, paste `Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"` and compare the result with the SHA-256 on the [release page](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). If the sums differ, delete the file.
@@ -253,14 +268,23 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 ## По-русски
 
-**Добавьте себе новогоднего настроения.** Glowrim вешает на экран фотореалистичную гирлянду. Клики проходят насквозь, разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». 6 гирлянд, 8 режимов света. На Mac гирлянда одна на всех мониторах.
+**Добавьте себе новогоднего настроения.** Glowrim вешает на экран фотореалистичную гирлянду, клики проходят насквозь. 6 гирлянд, 8 режимов света. Разрешений не просит, в сеть выходит только по кнопке «Проверить обновления». [Сайт на русском](https://glowrim.lovelyfriendly.com/ru/)
 
-**Скачать:**
+<table align="left"><tr><td align="center">
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac-ru.png" alt="Скачать Glowrim для Mac" width="390"></a><br>
+  <b>Glowrim.dmg, версия 1.1.0</b><br>macOS 13 и новее, Apple silicon и Intel
+</td></tr></table>
+<table align="left"><tr><td align="center">
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows-ru.png" alt="Скачать Glowrim для Windows, бета" width="390"></a><br>
+  <b>Glowrim-Setup.exe, бета 0.2.0</b><br>Windows 11, Intel и AMD 64-bit
+</td></tr></table>
+<br clear="both">
 
-- **[Для Mac](https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg):** файл Glowrim.dmg, версия 1.1.0, macOS 13 и новее, Apple silicon и Intel.
-- **[Для Windows](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe):** файл Glowrim-Setup.exe, версия 0.2.0, бета, Windows 11, Intel и AMD 64-bit.
+**Для Windows пока бета:** ее проверили на одном ноутбуке с Windows 11. [Что получилось](#первый-запуск-на-windows)
 
-По этим ссылкам всегда последняя версия. Открыли с телефона? Отправьте страницу себе и откройте на компьютере.
+**Проверьте до запуска:** [код для Mac](Sources/Warmwire) · [код для Windows](windows) · контрольные суммы [для Mac](https://github.com/vishnevskyoleg/glowrim/releases/latest) и [для Windows](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest) · собрать самому [для Mac](#build-from-source) или [для Windows](windows/README.md#build)
+
+Кнопки всегда качают последнюю версию. Открыли с телефона? Отправьте страницу себе и откройте на компьютере.
 
 **При первом запуске компьютер будет отговаривать.** Apple эту программу не проверяла, у версии для Windows нет цифровой подписи. Что нажать: [на Mac](#первый-запуск-на-mac), [на Windows](#первый-запуск-на-windows).
 
@@ -283,7 +307,13 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 ### Первый запуск на Windows
 
-Это бета. На обычном ПК с Windows 11 эту версию еще никто не запускал, тесты идут на Windows Server в GitHub Actions. Цифровой подписи у программы нет, поэтому предупредить могут и браузер, и Windows.
+Это бета. GitHub Actions проверяет ее на Windows Server, а 26 декабря 2026 года версию 0.2.0 запустили на ноутбуке с Windows 11 и одним экраном Full HD. Всего 64 проверки:
+
+- **48 прошли.** Все шесть гирлянд нарисованы правильно, все 1000 кликов, прокруток и перетаскиваний дошли до окна под гирляндой.
+- **7 не прошли,** все из-за частоты кадров: огоньки давали примерно 10 кадров в секунду, а тест требует не меньше 12.
+- **9 остались без ответа.** Ближе к концу тестировщик сказал, что все зависло, и остановил тест. Причину пока не знаем. Поэтому установку, обновление и удаление на этом ноутбуке не проверили. Второго экрана не было, предупреждение SmartScreen тоже не проверили.
+
+Цифровой подписи у программы нет, поэтому предупредить могут и браузер, и Windows.
 
 1. Скачайте [Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe). Если браузер придержал файл, откройте список загрузок, нажмите «…» рядом с ним и выберите, что его нужно сохранить.
 2. Проверьте файл. Откройте PowerShell из меню «Пуск», вставьте `Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"` и сравните ответ с суммой SHA-256 на [странице выпуска](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). Суммы разные: удалите файл.

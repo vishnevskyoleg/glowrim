@@ -2,7 +2,7 @@
 
 A photoreal garland along the edges of every display on Windows 11. Clicks, drags and scrolling go through it to the window underneath. [По-русски](#по-русски)
 
-**Not tested on an ordinary Windows 11 PC yet.** [GitHub Actions](../.github/workflows/windows.yml) builds and tests it on Windows Server with a virtual display.
+**Tested on one Windows 11 laptop so far:** 48 of 64 checks passed, [here are the results](../README.md#windows). [GitHub Actions](../.github/workflows/windows.yml) builds and tests it on Windows Server with a virtual display.
 
 ## What it does
 
@@ -98,7 +98,7 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 
 ## По-русски
 
-Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. На обычном ПК с Windows 11 программу еще не проверяли, только на Windows Server в GitHub Actions.
+Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. Пока ее проверили на одном ноутбуке с Windows 11: прошли 48 проверок из 64, [подробности здесь](../README.md#первый-запуск-на-windows). Еще она проходит тесты на Windows Server в GitHub Actions.
 
 **Установка.** Скачайте [Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe), пароль администратора не нужен. Или распакуйте [Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip) в отдельную папку и запустите `Glowrim.exe`.
 
