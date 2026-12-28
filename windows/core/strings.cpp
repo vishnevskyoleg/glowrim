@@ -1,10 +1,12 @@
 #include "core/strings.hpp"
+#include <array>
 
 namespace glow {
 namespace {
 constexpr LanguageInfo known[] = {
     {Language::Russian,"ru","Русский","Segoe UI"},
     {Language::English,"en","English","Segoe UI"},
+    {Language::Kazakh,"kk","Қазақша","Segoe UI"},
 };
 
 constexpr const char* table[][2] = {
@@ -145,6 +147,26 @@ constexpr const char* table[][2] = {
 };
 static_assert(std::size(table) == std::size_t(Text::Count));
 
+// The other languages have a file each in core/languages.
+struct Line { Text id; const char* words; };
+using Lines = std::array<const char*,std::size_t(Text::Count)>;
+// In the order of Text. A text that is missing or written twice stops the compiler here.
+template<std::size_t N> consteval Lines sorted(const Line (&lines)[N]) {
+    static_assert(N == std::size_t(Text::Count));
+    Lines out{};
+    for (const Line& l : lines) {
+        if (out[std::size_t(l.id)]) throw "written twice";
+        out[std::size_t(l.id)] = l.words;
+    }
+    return out;
+}
+// more languages
+constexpr Line kazakh[] = {
+#include "core/languages/kk.inc"
+};
+constexpr Lines more[] = {sorted(kazakh)};
+// end of more languages
+
 constexpr Text plus(Text first, int n) { return Text(int(first)+n); }
 // Shuffle, number 7 on Mac, is not offered.
 constexpr int row(Mode m) { return m == Mode::Festive ? 7 : int(m); }
@@ -156,12 +178,15 @@ const LanguageInfo& languageInfo(Language l) {
     return known[1];
 }
 Language languageOf(std::string_view tag) {
-    const std::string_view base = tag.substr(0,tag.find_first_of("-_"));
-    for (const auto& i : known) if (base == i.tag) return i.id;
+    const auto base = [](std::string_view s) { return s.substr(0,s.find_first_of("-_")); };
+    for (const auto& i : known) if (base(tag) == base(i.tag)) return i.id;
     return Language::English;
 }
 
-const char* text(Text id, Language l) { return table[std::size_t(id)][l == Language::Russian]; }
+const char* text(Text id, Language l) {
+    const std::size_t n = std::size_t(id);
+    return l > Language::English ? more[std::size_t(l)-std::size_t(Language::English)-1][n] : table[n][l == Language::Russian];
+}
 std::string text(Text id, Language l, std::string_view value) {
     std::string s = text(id,l);
     if (const auto at = s.find("%@"); at != s.npos) return s.replace(at,2,value);

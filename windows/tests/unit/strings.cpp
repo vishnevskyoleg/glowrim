@@ -104,6 +104,7 @@ int main(int argc, char** argv) {
         CHECK(int(l.id) == i+1 && &languageInfo(l.id) == &l && languageOf(l.tag) == l.id && *l.name && *l.font);
     }
     CHECK(languageOf("ru-RU") == Language::Russian && languageOf("en-GB") == Language::English && languageOf("ru") == Language::Russian);
+    CHECK(languageOf("kk-KZ") == Language::Kazakh && text(Text::UntilTime,Language::Kazakh,"16:30") == "16:30 уақытына дейін");
     CHECK(languageOf("") == Language::English && languageOf("fi-FI") == Language::English && languageOf("rus") == Language::English);
     CHECK(text(Text::HiddenUntil,Language::English,"16:30") == "Hidden until 16:30");
     CHECK(text(Text::UpdateOwn,Language::English,"0.2.0").starts_with("You have 0.2.0. "));

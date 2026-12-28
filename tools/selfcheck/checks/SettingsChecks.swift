@@ -201,7 +201,7 @@ private func wordChecks() {
         Check.equal("\(l.rawValue): место вставки", words.filter { $0.key.contains("%@") != $0.value.contains("%@") && !open.contains($0.key) }.map(\.key).sorted(), [])
     }
     Check.equal("буква «ё»", Loc.en.keys.filter { $0.lowercased().contains("\u{451}") }.sorted(), [])
-    for (tag, want) in [("ru-RU", Language.russian), ("ru", .russian), ("en-GB", .english)] {
+    for (tag, want) in [("ru-RU", Language.russian), ("ru", .russian), ("en-GB", .english), ("kk-KZ", .kazakh)] {
         Check.ok("язык системы \(tag)", Language(tag: tag) == want)
     }
     Check.ok("языка нет: английский", Language(tag: "fi-FI") == nil && Language(tag: "") == nil)

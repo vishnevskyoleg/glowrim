@@ -6,5 +6,5 @@
 
 - [ ] `./build.sh` builds
 - [ ] No new permissions or network calls
-- [ ] New interface strings have English and Russian
+- [ ] New interface strings are in every language
 - [ ] Artwork untouched (see LICENSE-ART.md)

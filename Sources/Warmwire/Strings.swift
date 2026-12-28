@@ -7,7 +7,7 @@ import Foundation
 
 /// Языки программы. Те же коды стоят в CFBundleLocalizations (build.sh).
 enum Language: String, CaseIterable {
-    case russian = "ru", english = "en"
+    case russian = "ru", english = "en", kazakh = "kk"
 
     /// Язык по коду системы: «ru-RU», «zh-Hant-TW». nil — такого языка нет.
     init?(tag: String) {
@@ -21,6 +21,7 @@ enum Language: String, CaseIterable {
         switch self {
         case .russian: return [:]
         case .english: return Loc.en
+        case .kazakh: return Loc.kk
         }
     }
 }
@@ -188,5 +189,5 @@ func L(_ s: String) -> String { Loc.word(s) }
 func LF(_ s: String, _ arg: String) -> String { L(s).replacingOccurrences(of: "%@", with: arg) }
 
 /// То же со значением: время, версия. Обычно оно идет после строки, но в казахском или японском «до 16:30» —
-/// это «16:30 дейін» и «16:30まで»: там место значения в переводе отмечено %@.
+/// это «16:30 уақытына дейін» и «16:30まで»: там место значения в переводе отмечено %@.
 func LV(_ s: String, _ value: String) -> String { Loc.join(L(s), value) }

@@ -50,8 +50,8 @@ enum class Thickness { Slim = 0, Medium, Lush };
 enum class Speed { Slow = 0, Normal, Fast };
 enum class Sign { None = 0, Marquee, Neon, Wire };
 enum class Backdrop { Auto = 0, Dark, Light };
-enum class Language { Auto = 0, Russian, English }; // new ones go to the end, strings.cpp lists them in the same order
-inline constexpr Language lastLanguage = Language::English;
+enum class Language { Auto = 0, Russian, English, Kazakh };
+inline constexpr Language lastLanguage = Language::Kazakh; // new ones go to the end, strings.cpp lists them in the same order
 enum Edge : unsigned { EdgeTop = 1, EdgeRight = 2, EdgeBottom = 4, EdgeLeft = 8, EdgeAll = 15 };
 
 inline constexpr Mode orderedModes[] = {Mode::Twinkle, Mode::Steady, Mode::Candle, Mode::Breathe,

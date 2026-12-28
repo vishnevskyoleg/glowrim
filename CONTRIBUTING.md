@@ -29,7 +29,7 @@ These are the rules Glowrim is built by. They also help if you change it for you
 - **No network calls** except Check for Updates, and only when the user clicks it.
 - **Mind the load.** The garland runs all day. Measure CPU and WindowServer before and after a change that touches `Blink.swift` or `Garland.swift` (`tools/cpu.sh`).
 - **Artwork has its own license.** The garland images are under [LICENSE-ART.md](LICENSE-ART.md), not under the code license.
-- **Texts in both languages.** Every new interface string goes through `L("…")` with an English entry in `Settings.swift`.
+- **Texts in every language.** Every new interface string goes through `L("…")` with an entry in `Strings.swift` (English) and in every `Strings.<language>.swift`. On Windows it is a line in `core/strings.cpp` and in every file of `core/languages`; the build stops if one is missing.
 
 ## Pull requests
 
