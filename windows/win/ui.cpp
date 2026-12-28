@@ -30,22 +30,13 @@ constexpr const wchar_t* links[] = {L"https://github.com/vishnevskyoleg/glowrim/
                                     L"https://github.com/vishnevskyoleg/glowrim/blob/main/LICENSE",
                                     L"https://lovelyfriendly.com/"};
 
-std::string narrow(std::wstring_view s) {
-    std::string out(std::size_t(WideCharToMultiByte(CP_UTF8,0,s.data(),int(s.size()),nullptr,0,nullptr,nullptr)),'\0');
-    WideCharToMultiByte(CP_UTF8,0,s.data(),int(s.size()),out.data(),int(out.size()),nullptr,nullptr);
-    return out;
+// The scale of the display with the clock. The system one is that of the main display at sign-in.
+UINT barDpi() {
+    const HWND bar = FindWindowW(L"Shell_TrayWnd",nullptr);
+    const UINT dpi = bar ? GetDpiForWindow(bar) : 0;
+    return dpi ? dpi : GetDpiForSystem();
 }
-// "16:30" the way the person set it in Windows.
-std::string clock(std::int64_t unix) {
-    ULARGE_INTEGER ticks;
-    ticks.QuadPart = ULONGLONG(unix+11644473600)*10000000;
-    const FILETIME file{ticks.LowPart,ticks.HighPart};
-    SYSTEMTIME utc{}, local{};
-    wchar_t out[32]{};
-    if (!FileTimeToSystemTime(&file,&utc) || !SystemTimeToTzSpecificLocalTime(nullptr,&utc,&local)) return {};
-    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT,TIME_NOSECONDS,&local,nullptr,out,ARRAYSIZE(out));
-    return narrow(out);
-}
+
 struct Menu {
     HMENU handle = CreatePopupMenu();
     ~Menu() { if (handle) DestroyMenu(handle); }
@@ -73,7 +64,7 @@ struct Ui::State : UiActions {
     NOTIFYICONDATAW icon{};
     UINT taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     Shortcut toggle{1}, open{2};
-    bool launchFailed = false, menuOpen = false;
+    bool launchFailed = false, launchOffer = true, menuOpen = false;
     std::string number = ownVersion();
     std::unique_ptr<ResourceArt> art;
     std::array<std::unique_ptr<Image>,6> previews;
@@ -87,7 +78,7 @@ struct Ui::State : UiActions {
         const bool ru = host.russian();
         const Settings& s = host.settings();
         if (!s.enabled) return text(Text::LightsOff,ru);
-        if (paused()) return text(Text::HiddenUntil,ru)+std::string(" ")+clock(s.hiddenUntil);
+        if (paused()) return text(Text::HiddenUntil,ru)+std::string(" ")+clockTime(s.hiddenUntil);
         switch (host.decision().reason) {
         case Reason::None: return text(Text::LightsOn,ru);
         case Reason::Call: return text(Text::HiddenCall,ru);
@@ -103,12 +94,14 @@ struct Ui::State : UiActions {
         f.russian = host.russian();
         f.hidden = !f.settings.enabled || paused();
         f.status = status();
+        f.saveFailed = !host.saved();
         f.version = number;
         f.hotkeyTaken = toggle.taken;
         f.settingsHotkeyTaken = open.taken;
-        if (calm()) f.calmUntil = clock(f.settings.calmUntil);
+        if (calm()) f.calmUntil = clockTime(f.settings.calmUntil);
         f.launchFailed = launchFailed;
-        f.launchTemporary = launchFailed && fromTemporaryFolder();
+        f.launchOffer = launchOffer;
+        f.launchTemporary = (launchFailed || page == Page::Welcome) && fromTemporaryFolder();
         return f;
     }
     void changeSettings(const Settings& s) override {
@@ -124,6 +117,17 @@ struct Ui::State : UiActions {
         Settings s = host.settings();
         s.calmUntil = std::time(nullptr)+glow::calmOnBattery;
         changeSettings(s);
+    }
+    void offerLaunch(bool on) override { launchOffer = on; }
+    bool finishWelcome() override {
+        if (fromTemporaryFolder()) return true; // the box was gray
+        Settings s = host.settings();
+        s.autostart = launchOffer;
+        launchFailed = false;
+        changeSettings(s);
+        // The second Done closes the window: what Windows refused once is not asked again.
+        if (launchFailed) launchOffer = false;
+        return !launchFailed;
     }
     void checkUpdates(HWND from) override { glow::checkUpdates(from,host.russian()); }
     void tryOut(int item) override {
@@ -185,7 +189,8 @@ struct Ui::State : UiActions {
     // "Battery below 20%", once, like the panel on Mac.
     void hint() {
         if (battery && battery->open()) {
-            if (!host.decision().lowBattery) battery.reset();
+            // Not at once: this may run inside a click in that very window.
+            if (!host.decision().lowBattery) battery->close();
             return;
         }
         const Settings& s = host.settings();
@@ -201,7 +206,8 @@ struct Ui::State : UiActions {
         // TaskbarCreated also arrives after a DPI change, when the old icon is still there.
         Shell_NotifyIconW(NIM_DELETE,&icon);
         HICON sharp = nullptr;
-        if (SUCCEEDED(LoadIconMetric(host.instance(),MAKEINTRESOURCEW(1),LIM_SMALL,&sharp))) {
+        const int side = GetSystemMetricsForDpi(SM_CXSMICON,barDpi());
+        if (SUCCEEDED(LoadIconWithScaleDown(host.instance(),MAKEINTRESOURCEW(1),side,side,&sharp))) {
             if (icon.hIcon) DestroyIcon(icon.hIcon);
             icon.hIcon = sharp;
         }
@@ -226,18 +232,19 @@ void Ui::State::menu(POINT at) {
     Menu m, look, pattern;
     if (!m.handle || !look.handle || !pattern.handle) return;
     auto t = [ru](Text id) { return std::string(text(id,ru)); };
-    auto until = [&](Text name, std::int64_t time) { return t(name)+" ("+t(Text::UntilTime)+" "+clock(time)+")"; };
+    auto until = [&](Text name, std::int64_t time) { return t(name)+" ("+t(Text::UntilTime)+" "+clockTime(time)+")"; };
 
     m.add(0,status(),false,MF_GRAYED);
     m.line();
     std::string main = t(hidden ? Text::Show : Text::Hide);
     if (toggle.registered) main += "\t"+keyName(toggle.asked);
     m.add(UINT(hidden ? Command::Show : Command::Hide),main);
-    m.add(UINT(Command::PauseHour),until(Text::HideHour,now+3600));
-    m.add(UINT(Command::PauseMorning),until(Text::HideMorning,nextMorning(now)));
-    m.add(UINT(id::CalmHour),calm() ? t(Text::CalmUntil)+" "+clock(s.calmUntil) : t(Text::CalmHour),calm());
+    const UINT nothing = s.enabled ? 0u : UINT(MF_GRAYED); // the garland is off, there is nothing to hide for a while
+    m.add(UINT(Command::PauseHour),until(Text::HideHour,now+3600),false,nothing);
+    m.add(UINT(Command::PauseMorning),until(Text::HideMorning,nextMorning(now)),false,nothing);
+    m.add(UINT(id::CalmHour),calm() ? t(Text::CalmUntil)+" "+clockTime(s.calmUntil) : t(Text::CalmHour),calm());
     m.line();
-    const UINT dpi = GetDpiForSystem();
+    const UINT dpi = barDpi();
     for (const ModelInfo& info : models()) {
         const int i = int(info.model);
         look.add(UINT(id::Model+i),title(info.model,ru),s.model == info.model);
@@ -271,12 +278,8 @@ void Ui::State::menu(POINT at) {
 
     if (c >= id::Model && c < id::Mode+9) {
         Settings next = host.settings();
-        if (applyItem(next,c,1)) {
-            // A new look nobody sees would be a surprise, so choosing it lights the garland.
-            next.enabled = true;
-            next.hiddenUntil = 0;
-            changeSettings(next);
-        }
+        // As on Mac, a hidden garland stays hidden: the choice is seen when it is shown again.
+        if (applyItem(next,c,1)) changeSettings(next);
     } else if (c == id::Releases) follow(host.window(),c);
     else if (c == id::Updates) checkUpdates(host.window());
     else if (c == id::CalmHour) calmHour();
@@ -295,6 +298,8 @@ Ui::Ui(Host& host) : host_(host), state_(std::make_unique<State>(host)) {
     icon.uFlags = NIF_ICON|NIF_TIP|NIF_SHOWTIP|NIF_MESSAGE;
     icon.uCallbackMessage = msg::Tray;
     lstrcpynW(icon.szTip,L"Glowrim",ARRAYSIZE(icon.szTip));
+    // Started as administrator, Glowrim would not hear that Explorer has restarted and would lose its icon.
+    if (state_->taskbarCreated) ChangeWindowMessageFilterEx(host.window(),state_->taskbarCreated,MSGFLT_ALLOW,nullptr);
     state_->addIcon();
     state_->hotkeys(true);
 }
@@ -347,6 +352,8 @@ void Ui::welcome() {
     auto& window = state_->welcome;
     if (!window || !window->open()) {
         window.reset();
+        state_->launchFailed = false;
+        state_->launchOffer = true;
         window = std::make_unique<UiWindow>(host_,*state_,Page::Welcome);
     }
     window->show();

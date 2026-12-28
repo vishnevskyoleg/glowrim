@@ -57,7 +57,7 @@ if ($done.Count) {
     $size = (Get-Item -LiteralPath $file).Length / 1MB
     if ($size -gt 45) { $problems += 'итоговый архив {0:N1} МБ' -f $size }
     $inside = Join-Path $Out 'inside'; Expand-Archive -LiteralPath $file -DestinationPath $inside -Force
-    foreach ($need in 'report.html', 'report.json', 'journal.txt', 'Glowrim-video.mp4') { if (-not (Test-Path -LiteralPath "$inside/$need")) { $problems += "в архиве нет $need" } }
+    foreach ($need in 'report.html', 'report.json', 'journal.txt') { if (-not (Test-Path -LiteralPath "$inside/$need")) { $problems += "в архиве нет $need" } }
     foreach ($f in Get-ChildItem -LiteralPath $inside -Include '*.html', '*.json', '*.txt' -Recurse) {
         $t = [IO.File]::ReadAllText($f.FullName)
         foreach ($secret in $env:USERNAME, $env:COMPUTERNAME, 'Мои загрузки') { if ($secret -and $t.Contains($secret, [StringComparison]::OrdinalIgnoreCase)) { $problems += "$($f.Name): попало личное" } }
@@ -68,6 +68,10 @@ if ($done.Count) {
     if ($pages.Count -ne 6) { $problems += "разных снимков настроек $($pages.Count) вместо 6" }
     $summary += ', архив {0:N1} МБ' -f $size
     $data = [IO.File]::ReadAllText("$inside/report.json") | ConvertFrom-Json
+    if (Test-Path -LiteralPath "$inside/Glowrim-video.mp4") { $problems += 'Видео записалось без запроса' }
+    foreach ($check in 'Режим festive','Питание от батареи','Выход','Установка','Автозапуск','Обновление поверх работающей','Удаление') {
+        if (@($data.checks | Where-Object { $_.name -eq $check -and $_.status -eq 'прошло' }).Count -ne 1) { $problems += "Нет успешной проверки: $check" }
+    }
     $rows = @($data.checks | ForEach-Object { "| $($_.group) | $($_.name) | $($_.status) | $($_.detail -replace '\|', '/') |" })
 }
 if (@(Get-Process Glowrim -ErrorAction SilentlyContinue).Count) { $problems += 'Glowrim остался запущен' }

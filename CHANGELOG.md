@@ -2,6 +2,53 @@
 
 All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## [Windows 0.2.1] - 2026-12-28
+
+Only for Windows. The Mac version stays 1.1.0.
+
+### Added
+- Falling snow: light, moderate or heavy. Light snow is on at first, also after an update. The switch is in Settings › Lights. It moves up to 30 times a second, slower if the computer is busy, and 10 times a second on battery.
+- Settings tell you when Windows did not save your choice.
+- Glowrim says so if its window did not open, or if a copy that is already running does not answer.
+- Ctrl+Tab and Ctrl+Page Up or Page Down switch the tabs in Settings.
+- The garland also hides while the current Webex app is in front.
+
+### Changed
+- The welcome window offers start at sign-in with the box ticked. Nothing is set until you click Done. In a temporary folder the box is gray and a line says why.
+- Check for updates tells apart no internet, a GitHub limit and an unclear answer. With a limit it says when to try again, if GitHub gave the time.
+- Hide for 1 hour and Hide until morning are gray in the tray menu while the garland is off.
+- Settings explain when Calmer while I type switches the light and when your pattern returns. The reset says that it also changes shortcuts and language.
+- The tray icon and menu match the scale of the display with the taskbar.
+
+### Fixed
+- A read-only settings file no longer blocks saving.
+- An error in one part no longer closes the whole app.
+- The low battery question goes away when you plug in the charger.
+- Choosing a garland or a pattern in the tray menu no longer lights a hidden garland.
+
+### Known limits
+- No digital signature, so SmartScreen may warn you.
+- What is tested and what is not: [windows/README.md](windows/README.md#tested).
+
+<details>
+<summary>По-русски</summary>
+
+- Падает снег: слабый, умеренный или сильный. Сначала включен слабый, в том числе после обновления. Переключатель в «Настройки › Гирлянда». Обновляется до 30 раз в секунду, на занятом компьютере реже, на батарее 10.
+- Настройки сообщают, если Windows не сохранила выбор. Пометка «Только чтение» на файле настроек больше не мешает.
+- Glowrim пишет, если его окно не открылось или уже запущенная копия не отвечает.
+- Ctrl+Tab и Ctrl+Page Up или Page Down переключают вкладки настроек.
+- Гирлянда прячется и тогда, когда впереди новый Webex.
+- В приветствии сразу стоит галочка запуска при входе. Включается он только после «Готово». Из временной папки галочка серая, рядом написано почему.
+- «Проверить обновления» различает, что случилось: нет интернета, GitHub ограничил число проверок или ответ непонятен. При ограничении пишет, когда повторить, если GitHub назвал время.
+- Пока гирлянда выключена, пункты «Спрятать на 1 час» и «Спрятать до утра» в меню у часов серые.
+- В настройках написано, когда «Потише, пока печатаю» меняет свет и когда возвращается ваш режим. Сброс предупреждает, что вернет и клавиши с языком.
+- Значок у часов и меню держат масштаб того монитора, где панель задач.
+- Ошибка в одной части больше не закрывает всю программу.
+- Вопрос о низком заряде уходит, когда подключили зарядку.
+- Выбор вида или мигания в меню у часов больше не зажигает спрятанную гирлянду.
+- Цифровой подписи нет, SmartScreen может показать предупреждение. Что проверено и что нет: [windows/README.md](windows/README.md#проверено).
+</details>
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
@@ -76,12 +123,12 @@ All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelo
 
 </details>
 
-### Windows 0.2.0, beta
+### Windows 0.2.0
 
 Glowrim for Windows has its own version numbers. See [windows/README.md](windows/README.md).
 
 #### Added
-- The garland runs along all edges of every display, at the scale set in Windows. Betas 0.1.x had one branch in a corner.
+- The garland runs along all edges of every display, at the scale set in Windows. Versions 0.1.x had one branch in a corner.
 - All six garlands and eight light modes of the Mac app, three sizes, three speeds, brightness, a choice of edges.
 - One garland on all displays, with shared settings. A new display gets it by itself.
 - An optional sign: marquee letters, neon or wire.
@@ -94,7 +141,7 @@ Glowrim for Windows has its own version numbers. See [windows/README.md](windows
 
 #### Known limits
 - No digital signature, so SmartScreen may warn you.
-- Tested on Windows Server in GitHub Actions. We're testing it on an ordinary PC and still finishing it.
+- Tested on Windows Server in GitHub Actions.
 
 <details>
 <summary>По-русски</summary>
@@ -108,7 +155,7 @@ Glowrim for Windows has its own version numbers. See [windows/README.md](windows
 - «Проверить обновления»: запрос к GitHub только по нажатию, уходит только номер версии Glowrim.
 - Автозапуск сначала выключен.
 - Установщик без прав администратора, ZIP без установки остается.
-- Цифровой подписи нет, SmartScreen может показать предупреждение. Проверяем на обычном ПК и дорабатываем.
+- Цифровой подписи нет, SmartScreen может показать предупреждение.
 </details>
 
 ## [1.0.1] - 2026-12-25

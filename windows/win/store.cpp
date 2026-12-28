@@ -70,6 +70,10 @@ public:
             f.close();
             if (!written) { DeleteFileW(draft.c_str()); return false; }
         }
+        // A "read-only" tick, often left by a copy from a disc or a backup, would lose every choice without a word.
+        const DWORD kind = GetFileAttributesW(target.c_str());
+        if (kind != INVALID_FILE_ATTRIBUTES && (kind & FILE_ATTRIBUTE_READONLY))
+            SetFileAttributesW(target.c_str(),kind & ~DWORD(FILE_ATTRIBUTE_READONLY));
         const DWORD moved = patient([&]() -> DWORD {
             return MoveFileExW(draft.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)
                 ? ERROR_SUCCESS : GetLastError();

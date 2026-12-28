@@ -5,6 +5,7 @@
 
 namespace glow {
 namespace {
+constexpr wchar_t notFullScreen[] = L"NonRudeHWND";
 // The lowest taskbar that is above normal windows, one per display. An auto-hidden taskbar slides
 // over the garland, as the Dock does on Mac.
 HWND taskbar() {
@@ -45,14 +46,19 @@ LRESULT CALLBACK Overlay::proc(HWND window, UINT m, WPARAM w, LPARAM l) noexcept
     return DefWindowProcW(window,m,w,l);
 }
 
-Overlay::Overlay(HINSTANCE instance, HWND owner, Rect rect) : rect_(rect) {
-    static const ATOM registered = [&] {
+Overlay::Overlay(HINSTANCE instance, HWND owner, Rect rect, bool snow) : rect_(rect) {
+    // The display-sized field is separate from the branch strips used for geometry.
+    const auto registerOverlay = [&](const wchar_t* name) {
         WNDCLASSW wc{};
         wc.hInstance = instance;
         wc.lpfnWndProc = proc;
-        wc.lpszClassName = overlayClass;
+        wc.lpszClassName = name;
         return RegisterClassW(&wc);
-    }();
+    };
+    static const ATOM strips = registerOverlay(overlayClass);
+    static ATOM field = 0;
+    if (snow && !field) field = registerOverlay(L"Glowrim.Snow");
+    const ATOM registered = snow ? field : strips;
     if (rect.empty()) throw std::runtime_error("empty overlay");
     BITMAPINFO info{};
     info.bmiHeader = {sizeof(BITMAPINFOHEADER),rect.w,-rect.h,1,32,BI_RGB,0,0,0,0,0};
@@ -62,7 +68,7 @@ Overlay::Overlay(HINSTANCE instance, HWND owner, Rect rect) : rect_(rect) {
     if (bitmap_) old_ = SelectObject(dc_,bitmap_);
     pixels_ = static_cast<Pixel*>(data);
     if (registered && old_) window_ = CreateWindowExW(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST,
-        overlayClass,L"",WS_POPUP,rect.x,rect.y,rect.w,rect.h,owner,nullptr,instance,nullptr);
+        MAKEINTATOM(registered),L"",WS_POPUP,rect.x,rect.y,rect.w,rect.h,owner,nullptr,instance,nullptr);
     if (!window_) {
         if (old_) SelectObject(dc_,old_);
         if (bitmap_) DeleteObject(bitmap_);
@@ -70,9 +76,13 @@ Overlay::Overlay(HINSTANCE instance, HWND owner, Rect rect) : rect_(rect) {
         throw std::runtime_error("no overlay window");
     }
     SetWindowLongPtrW(window_,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
+    // The snow is as large as the display. Without this mark the shell may take it for a full-screen program,
+    // lower the taskbar and hold back notifications. Documented at ITaskbarList2::MarkFullscreenWindow.
+    SetPropW(window_,notFullScreen,HANDLE(INT_PTR(1)));
 }
 Overlay::~Overlay() {
     SetWindowLongPtrW(window_,GWLP_USERDATA,0);
+    RemovePropW(window_,notFullScreen);
     DestroyWindow(window_);
     if (old_) SelectObject(dc_,old_);
     if (bitmap_) DeleteObject(bitmap_);
@@ -93,8 +103,15 @@ bool Overlay::present(Rect dirty, double opacity) {
     info.prcDirty = alpha == alpha_ ? &part : nullptr;
     GdiFlush();
     if (!UpdateLayeredWindowIndirect(window_,&info)) { alpha_ = -1; return false; }
+    sent_ += info.prcDirty ? 4.*dirty.w*dirty.h : 4.*rect_.w*rect_.h;
+    ++calls_;
     alpha_ = alpha;
     return true;
+}
+bool Overlay::present(std::span<const Rect> parts, double opacity) {
+    if (parts.empty() || int(std::lround(std::clamp(opacity,0.,1.)*255)) != alpha_)
+        return present(parts.empty() ? Rect{} : Rect{0,0,rect_.w,rect_.h},opacity);
+    return std::ranges::all_of(parts,[&](Rect r) { return present(r,opacity); });
 }
 void Overlay::show(bool visible) {
     visible_ = visible;

@@ -19,6 +19,7 @@ public:
     bool message(UINT, WPARAM, LPARAM, LRESULT&) override;
     void updated() override; // starts and stops the timers
     Mode shown() const;
+    bool typing() const { return typing_.typing(); }
 private:
     enum : UINT_PTR { Look = timer::Settings, HourEnd };
     Host& host_;

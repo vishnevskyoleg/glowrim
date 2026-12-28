@@ -33,6 +33,48 @@ Garland::Garland(HINSTANCE instance, HWND owner, const ScreenSpec& screen, const
     lastCursor_.resize(overlays_.size());
 }
 
+void Garland::snow(HINSTANCE instance, HWND owner, ArtSource& art, int level, bool eco, double t, bool instant) noexcept {
+    if (level < 0) {
+        if (falling_) snowFade_.set(0,t,.4);
+        falling_ = false;
+        if (instant) sky_.reset();
+        return;
+    }
+    if (t < snowRetry_) return;
+    try {
+        const auto& r = screen_.bounds;
+        if (!snow_ || snowLevel_ != level) {
+            snow_ = std::make_unique<Snow>(r.w,r.h,screen_.scale,screen_.index,level,eco,art.load(980));
+            snowLevel_ = level;
+            sky_.reset(); // the old flakes are still in its picture
+        } else if (snowEco_ != eco) snow_->setEco(eco);
+        snowEco_ = eco;
+        if (!sky_) {
+            sky_ = std::make_unique<Overlay>(instance,owner,r,true);
+            send_ = SendChoice();
+            if (!falling_) snowFade_ = Fade(0);
+        }
+        if (!falling_) snowFade_.set(1,t,instant ? 0 : .6);
+        falling_ = true;
+    } catch (...) {
+        // An optional full-display bitmap may not fit. Keep the lights usable.
+        sky_.reset();
+        falling_ = false;
+        snowRetry_ = t+30;
+    }
+}
+
+void Garland::adoptSnow(Garland& before) noexcept {
+    snow_ = std::move(before.snow_);
+    sky_ = std::move(before.sky_);
+    snowFade_ = before.snowFade_;
+    falling_ = before.falling_;
+    snowLevel_ = before.snowLevel_;
+    snowEco_ = before.snowEco_;
+    snowRetry_ = before.snowRetry_;
+    send_ = before.send_;
+}
+
 bool Garland::atEdge(POINT c) const {
     const Rect& w = screen_.work;
     if (!w.contains(int(c.x),int(c.y))) return false;
@@ -59,7 +101,31 @@ void Garland::slide(bool up, double t, bool instant) {
     if ((up_.target() > 0) != up) up_.set(up,t,instant || !wanted() ? 0 : .35);
 }
 
-bool Garland::frame(double t, double lightTime, double brightness, const POINT* cursor) {
+bool Garland::frame(double t, double lightTime, double brightness, const POINT* cursor, bool lights) {
+    if (sky_ && !falling_ && snowFade_.done(t)) sky_.reset(); // 8 MB on Full HD and 33 MB on 4K go back to Windows
+    if (sky_ && snow_) {
+        const double began = seconds();
+        const Rect changed = snow_->draw(sky_->pixels(),lightTime);
+        // Below 4K the whole picture is small enough. While the snow fades Windows wants all of it anyway.
+        const auto pixels = std::int64_t(sky_->rect().w)*sky_->rect().h;
+        const bool choice = (pixels >= 6'000'000 || forceParts > 0) && snowFade_.done(t) && !snow_->changes().empty();
+        const bool cut = choice && (forceParts < 0 ? send_.parts() : forceParts > 0);
+        const double bytes = sky_->sent(), drawn = seconds();
+        const auto calls = sky_->calls();
+        bool shown = cut && sky_->present(parts_.split(snow_->changes(),32,pixels/128),snowFade_.at(t));
+        const bool refused = cut && !shown;
+        if (refused) send_.refused(); // the same frame goes whole at once, the snow does not blink
+        if (!shown) shown = sky_->present(changed,snowFade_.at(t));
+        const double sent = seconds();
+        snowSent_ += sky_->sent()-bytes;
+        snowCalls_ = sky_->calls()-calls;
+        if (choice && shown && !refused && forceParts < 0) send_.took(sent-drawn);
+        if (shown) {
+            if (!sky_->visible()) sky_->show(true);
+        } else sky_->show(false);
+        snowCost_ = sent-began;
+    } else snowCost_ = 0;
+    if (!lights) return true;
     if (leaveAt_ && t >= leaveAt_) { leaveAt_ = 0; fade_.set(0,t,.2); }
     const double opacity = fade_.at(t);
     if (!wanted_ && !leaveAt_ && fade_.done(t)) {

@@ -15,11 +15,6 @@ Settings Vault::load(std::int64_t now) {
     saved_.reset();
     original_.clear();
     const auto read = disk_.read(file,original_);
-    if (read == Disk::Read::Missing) {
-        original_.clear();
-        result_ = Load::FirstRun;
-        return {};
-    }
     if (read == Disk::Read::Ok) {
         const ParseResult r = parse(original_);
         if (r.ok) {
@@ -29,13 +24,15 @@ Settings Vault::load(std::int64_t now) {
             return settle(r.settings,now);
         }
         rescue_ = Rescue::Broken;
-    } else rescue_ = Rescue::Unreadable;
+    } else if (read == Disk::Read::Failed) rescue_ = Rescue::Unreadable;
+    // A power cut can leave the main file absent after rescue() moved it aside.
+
     std::string text;
     if (disk_.read(previous,text) == Disk::Read::Ok) {
         const ParseResult r = parse(text);
         if (r.ok) { result_ = Load::Restored; return settle(r.settings,now); }
     }
-    result_ = Load::Defaults;
+    result_ = read == Disk::Read::Missing ? Load::FirstRun : Load::Defaults;
     return {};
 }
 
@@ -64,9 +61,13 @@ bool Vault::save(const Settings& wanted) {
     if (rescue_ != Rescue::None) {
         if (!rescue()) return false;
         rescue_ = Rescue::None;
-    } else if (saved_ && !original_.empty()) disk_.replace(previous,original_); // a spare, may fail
-    original_.clear();
+        original_.clear(); // a rescued file must never become the previous good copy
+    } else if (saved_ && !original_.empty() && disk_.replace(previous,original_)) {
+        original_.clear();
+    }
+    // If both writes failed, keep the original for the next attempt.
     if (!disk_.replace(file,serialize(s))) return false;
+    original_.clear();
     saved_ = s;
     return true;
 }

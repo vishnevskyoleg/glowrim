@@ -8,7 +8,7 @@ namespace glow {
 class Overlay {
 public:
     // rect is in virtual desktop pixels. Throws std::runtime_error. Created hidden.
-    Overlay(HINSTANCE instance, HWND owner, Rect rect);
+    Overlay(HINSTANCE instance, HWND owner, Rect rect, bool snow = false);
     ~Overlay();
     Overlay(const Overlay&) = delete;
     Overlay& operator=(const Overlay&) = delete;
@@ -17,6 +17,10 @@ public:
     // Sends the changed rectangle to Windows. An empty rectangle only updates the opacity.
     // False means Windows refused and the whole window must be sent again later.
     bool present(Rect dirty, double opacity);
+    // The same with several rectangles. Goes as one whole picture when the opacity changes.
+    bool present(std::span<const Rect> parts, double opacity);
+    double sent() const { return sent_; }         // bytes given to Windows so far
+    std::size_t calls() const { return calls_; }  // in so many pieces
     void show(bool visible); // above normal windows and below the taskbar, without activation
     bool visible() const { return visible_; }
     Rect rect() const { return rect_; }
@@ -31,6 +35,8 @@ private:
     Pixel* pixels_{};
     int alpha_ = -1;
     bool visible_ = false;
+    double sent_ = 0;
+    std::size_t calls_ = 0;
 };
 
 // Displays, DPI, taskbar. Waits for a burst of changes to end, then posts msg::Displays.

@@ -1,6 +1,6 @@
 """Собирает архив автотеста: полная версия, установщик, тест и инструкции.
 
-python3 windows/package/build.py <Glowrim.exe> <Glowrim-Setup.exe> <куда.zip>
+python3 windows/package/build.py <Glowrim.exe> <Glowrim-Setup.exe или -> <куда.zip>
 """
 import hashlib
 import re
@@ -44,15 +44,15 @@ files = {
     "CLAUDE.md": text("AGENT.md"),
     "Start-Test.cmd": text("Start-Test.cmd", bom=False),
     "Glowrim.exe": exe.read_bytes(),
-    "Glowrim-Setup.exe": setup.read_bytes(),
+    **({} if str(setup) == "-" else {"Glowrim-Setup.exe": setup.read_bytes()}),
     **{f"test/{n}": text(f"test/{n}") for n in ("Test.ps1", "Checks.ps1", "Harness.cs", "Pixels.cs", "Window.cs", "Video.cs")},
     **{f"license/{n}": text(f"license/{n}") for n in ("LICENSE", "NOTICE", "LICENSE-ART.md", "COMMERCIAL.md", "TRADEMARKS.md")},
 }
 files["SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(d).hexdigest()}  {n}\r\n" for n, d in files.items()).encode()
 target.parent.mkdir(parents=True, exist_ok=True)
-with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+with zipfile.ZipFile(target, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for name, data in files.items():
-        info = zipfile.ZipInfo(name, (2026, 12, 26, 9, 0, 0))
+        info = zipfile.ZipInfo(name, (2026, 12, 28, 9, 0, 0))
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = 0o644 << 16
         z.writestr(info, data)

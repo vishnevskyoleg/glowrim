@@ -12,6 +12,7 @@ Add-Type -Namespace GlowrimTest -Name Win -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr after, string c, string t);
 [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint param, out int value, uint flags);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
@@ -28,8 +29,8 @@ Add-Type -Namespace GlowrimTest -Name Win -MemberDefinition @'
 $folder = Join-Path $Out 'profile'
 [void](New-Item -ItemType Directory -Force -Path $folder)
 $file = Join-Path $folder 'settings.json'
-function Save-Settings([int]$sign = 0, [string]$language = 'en', [int]$displays = 0, [int]$edges = 15, [string]$hide = 'true', [string]$more = '') {
-    [IO.File]::WriteAllText($file, "{`"app`":`"Glowrim`",`"format`":1,$(if ($more -notlike '*"model"*') { '"model":2,' })$(if ($more -notlike '*"mode"*') { '"mode":1,' })`"dimAtCursor`":false,`"hideInFullScreen`":$hide,`"sign`":$sign,`"language`":$(if ($language -eq 'ru') { 1 } else { 2 }),`"displays`":$displays,`"displaysOff`":`"SOMETHING-ELSE`",`"edges`":$edges,`"welcomed`":true$more}")
+function Save-Settings([int]$sign = 0, [string]$language = 'en', [int]$displays = 0, [int]$edges = 15, [string]$hide = 'true', [string]$more = '', [string]$snow = 'false') {
+    [IO.File]::WriteAllText($file, "{`"app`":`"Glowrim`",`"format`":1,$(if ($more -notlike '*"model"*') { '"model":2,' })$(if ($more -notlike '*"mode"*') { '"mode":1,' })`"snow`":$snow,`"dimAtCursor`":false,`"hideInFullScreen`":$hide,`"sign`":$sign,`"language`":$(if ($language -eq 'ru') { 1 } else { 2 }),`"displays`":$displays,`"displaysOff`":`"SOMETHING-ELSE`",`"edges`":$edges,`"welcomed`":true$more}")
 }
 Save-Settings
 $rows = @(); $script:failed = 0; $script:main = [IntPtr]::Zero
@@ -157,6 +158,74 @@ try {
     $form.FormBorderStyle = 'None'; $form.StartPosition = 'Manual'; $form.BackColor = 'DimGray'; $form.Text = 'Glowrim test window'
     $low = New-Object Drawing.Rectangle $work.X, ($work.Y + 80), $work.Width, ($work.Height - 80)
     $form.Bounds = $low; $form.Show(); $form.Bounds = $low; Raise $form
+
+    Step 'Snow follows the motion preference, ignores clicks and releases its windows' {
+        function Snow-Windows {
+            $h = [IntPtr]::Zero
+            while (($h = [GlowrimTest.Win]::FindWindowExW([IntPtr]::Zero, $h, 'Glowrim.Snow', $null)) -ne [IntPtr]::Zero) {
+                if ([GlowrimTest.Win]::GetWindow($h, 4) -eq $script:main) { $h }
+            }
+        }
+        $motion = 1
+        if (-not [GlowrimTest.Win]::SystemParametersInfoW(0x1042, 0, [ref]$motion, 0)) { throw 'Cannot read motion preference' }
+        $expected = if ($motion -and -not [Windows.Forms.SystemInformation]::TerminalServerSession) { $screens.Count } else { 0 }
+        if ($env:GITHUB_ACTIONS -eq 'true' -and $expected -lt 1) { throw 'Snow needs an animated local runner desktop' }
+        function Expect-Snow([int]$count) {
+            $wait = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                Wait-Pumping 100
+                $fields = @(Snow-Windows)
+                if ($fields.Count -eq $count -and -not @($fields | Where-Object { -not [GlowrimTest.Win]::IsWindowVisible($_) }).Count) { return }
+            } while ($wait.ElapsedMilliseconds -lt 6000)
+            throw "Expected $count visible snow windows, found $($fields.Count) handles"
+        }
+        try {
+            Set-Garland @{ snow = 'true'; hide = 'false'; more = ',"calmWhileTyping":false' }
+            $fields = @(Snow-Windows)
+            if ($fields.Count -ne $expected) { throw "Snow windows: $($fields.Count), expected $expected" }
+            foreach ($h in $fields) {
+                $style = [GlowrimTest.Win]::GetWindowLongW($h, -20)
+                if (($style -band 0x080800A8) -ne 0x080800A8 -or -not [GlowrimTest.Win]::IsWindowVisible($h)) { throw 'Bad snow window style or visibility' }
+            }
+            $p = New-Object GlowrimTest.Win+Drawing_Point
+            $p.X = $low.X + $low.Width / 2; $p.Y = $low.Y + $low.Height / 2
+            if ([GlowrimTest.Win]::WindowFromPoint($p) -ne $form.Handle) { throw 'Snow blocked a click' }
+            if ($expected) {
+                try {
+                    foreach ($power in 65, 101) {
+                        if ((Send 0x801E $power) -ne 1) { throw 'Power simulation unavailable' }
+                        Expect-Snow $expected
+                        if ((Ask 12) -ne [int]($power -le 100)) { throw "Wrong power state $power" }
+                        if (@(Snow-Windows | Where-Object { $fields -notcontains $_ }).Count) { throw 'Power switch replaced the snow window' }
+                    }
+                } finally { [void](Send 0x801E 255) }
+                Tell 3
+                Expect-Snow 0
+                Wait-Pumping 1200
+                if (Ask 9) { throw 'Animation timer still running while hidden' }
+                Tell 5
+                Expect-Snow $expected
+                # Send simulated sleep and session notifications only to this test instance.
+                foreach ($pair in @(0x218, 4, 18), @(0x2B1, 7, 8)) {
+                    [void](Send $pair[0] $pair[1])
+                    try { Expect-Snow 0 } finally { [void](Send $pair[0] $pair[2]) }
+                    Expect-Snow $expected
+                }
+                try {
+                    foreach ($n in 2, 3, 1) {
+                        if ((Send 0x801F $n) -ne 1 -or -not (Wait-Count $n)) { throw "Display count $n" }
+                        Expect-Snow $n
+                    }
+                } finally {
+                    [void](Send 0x801F 0)
+                    if (-not (Wait-Count $screens.Count)) { throw 'Display restore failed' }
+                }
+                Expect-Snow $expected
+            }
+        } finally { Set-Garland @{} }
+        if (@(Snow-Windows).Count) { throw 'Snow window left behind' }
+        "Snow windows: $expected, then zero"
+    }
 
     # Width of the letters without the border is 26% of the free area, the window is a little wider.
     foreach ($case in @(@('marquee', 1, 'en'), @('neon', 2, 'en'), @('wire-en', 3, 'en'), @('wire-ru', 3, 'ru'))) {

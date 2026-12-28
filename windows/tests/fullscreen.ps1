@@ -21,7 +21,7 @@ $folder = Join-Path $Out 'profile'
 [void](New-Item -ItemType Directory -Force -Path $folder)
 $file = Join-Path $folder 'settings.json'
 function Save-Settings([string]$hide) {
-    [IO.File]::WriteAllText($file, "{`"app`":`"Glowrim`",`"format`":1,`"model`":2,`"mode`":3,`"dimAtCursor`":false,`"hideInFullScreen`":$hide,`"welcomed`":true}")
+    [IO.File]::WriteAllText($file, "{`"app`":`"Glowrim`",`"format`":1,`"model`":2,`"mode`":3,`"snow`":false,`"dimAtCursor`":false,`"hideInFullScreen`":$hide,`"welcomed`":true}")
 }
 Save-Settings 'true'
 $rows = @(); $script:failed = 0; $script:main = [IntPtr]::Zero

@@ -42,6 +42,9 @@ struct Decision {
 };
 Decision decide(const Settings& settings, const SystemState& state);
 
+// A negative level destroys the snow surface, even during a light fade.
+int snowLevel(const Settings& settings, const Decision& decision, std::size_t display, std::int64_t now, bool typing);
+
 inline constexpr int lowBatteryPercent = 20;
 inline constexpr std::int64_t calmOnBattery = 3*3600; // seconds, the answer "Turn on" to the hint
 // Whether to offer the calm light. Once in a lifetime of the settings, and only if it changes something.
