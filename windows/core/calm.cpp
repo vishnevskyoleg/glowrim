@@ -4,7 +4,8 @@
 namespace glow {
 bool callProgram(std::wstring_view path) {
     // The same programs as on Mac. Teams has three names: the new one, the old one and the one built into Windows 11.
-    static constexpr std::wstring_view names[] = {L"zoom.exe", L"ms-teams.exe", L"teams.exe", L"msteams.exe", L"atmgr.exe"};
+    // Webex has two: the meeting window and the app.
+    static constexpr std::wstring_view names[] = {L"zoom.exe", L"ms-teams.exe", L"teams.exe", L"msteams.exe", L"atmgr.exe", L"ciscocollabhost.exe"};
     if (const auto slash = path.find_last_of(L"\\/"); slash != path.npos) path.remove_prefix(slash+1);
     return std::ranges::any_of(names,[&](std::wstring_view name) {
         return std::ranges::equal(name,path,{},{},[](wchar_t c) { return c >= L'A' && c <= L'Z' ? wchar_t(c+32) : c; });

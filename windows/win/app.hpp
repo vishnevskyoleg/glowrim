@@ -1,5 +1,6 @@
 #pragma once
 // The main loop: owns the modules, applies settings and decisions, draws frames.
+#include "core/pace.hpp"
 #include "win/art.hpp"
 #include "win/calm.hpp"
 #include "win/garland.hpp"
@@ -28,6 +29,8 @@ private:
     void command(Command c, LPARAM number = 0) override;
     const Decision& decision() const override { return decision_; }
     bool russian() const override;
+    bool saved() const override { return saveFailures_ < 2; }
+    Rect litDisplay() const override;
     void preview(std::optional<Model> model, std::optional<Mode> mode) override;
 
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM) noexcept;
@@ -41,7 +44,9 @@ private:
     void build(bool force);
     void decideAgain();        // visibility
     void wake();               // draw now and start the frame timer
-    void tick();
+    void tick() noexcept;      // a frame that failed is drawn again a bit later
+    void draw();
+    void repair() noexcept;    // after a failure in the middle of a change
     void schedule(double after);
     void updated();
 
@@ -63,10 +68,12 @@ private:
     std::optional<Mode> previewMode_;
     bool wave_ = false;        // the next decision comes from the switch in the window
     bool ticking_ = false, first_ = true, instant_ = false;
-    int failures_ = 0;
-    double next_ = 0;
+    int failures_ = 0, saveFailures_ = 0;
+    double next_ = 0, lightsAt_ = 0; // the next frame, the next frame of the lamps
+    SnowPace pace_;
+    double testCost_ = 0;           // msg::TestSnow
     bool slow_ = false;             // the next frame is steadyStep away
     std::optional<double> frozen_; // light time stopped by a test
-    DWORD frames_ = 0, skipped_ = 0;
+    DWORD frames_ = 0, skipped_ = 0, snowFrames_ = 0;
 };
 }

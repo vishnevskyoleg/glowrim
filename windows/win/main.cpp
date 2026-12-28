@@ -104,6 +104,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             int result = 3;
             for (int i = 0; i < 50 && (result = forward(c,title)) == 3; ++i) Sleep(100);
             if (single) CloseHandle(single);
+            // Started by hand, nothing on the screen, no reason given: the person would click again and again.
+            if (result && start.command == Command::None && !start.background && start.profile.empty()) {
+                const bool ru = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN;
+                MessageBoxW(nullptr,wide(text(Text::NoAnswer,ru)).c_str(),L"Glowrim",MB_OK|MB_ICONWARNING|MB_SETFOREGROUND);
+            }
             return result;
         }
         if (start.profile.empty()) closeOldBeta();

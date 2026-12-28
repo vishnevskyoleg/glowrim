@@ -110,6 +110,7 @@ def generate(out):
     write_icon(icon)
     rc.append(f'1 ICON "{icon.as_posix()}"')
     (out / "models.inc").write_text("\n".join(code) + "\n", encoding="utf8")
+    rc.append(f'980 RCDATA "{(resources / "flakes3.png").as_posix()}"')
     (out / "resources.rc").write_text("\n".join(rc) + "\n", encoding="utf8")
 
 

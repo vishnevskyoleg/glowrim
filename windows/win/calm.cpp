@@ -38,7 +38,7 @@ void CalmWatch::updated() {
     // The hour may end while the PC sleeps. This call then comes before the timer and stops it.
     if (std::exchange(hour_,left > 0) && left <= 0) PostMessageW(window,msg::Calm,0,0);
     // Nobody sees the difference: no reason to wake up every second.
-    const bool useful = s.calmWhileTyping && left <= 0 && s.mode != Mode::Breathe && !d.reduceMotion
+    const bool useful = s.calmWhileTyping && left <= 0 && (s.mode != Mode::Breathe || s.snow) && !d.reduceMotion
         && std::ranges::find(d.visible,true) != d.visible.end();
     if (useful == looking_) return;
     if (useful) looking_ = SetCoalescableTimer(window,Look,1000,nullptr,200) != 0;

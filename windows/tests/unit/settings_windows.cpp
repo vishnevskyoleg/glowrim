@@ -55,6 +55,11 @@ static void files(const fs::path& folder) {
     CloseHandle(h);
     CHECK(text(file) == before);
     CHECK(blind.save(s) && Store(folder).load() == s && text(folder/L"settings.broken-2.json") == before);
+    // A "read-only" tick on the file must not cost the person every choice.
+    CHECK(SetFileAttributesW(file.c_str(),FILE_ATTRIBUTE_READONLY));
+    Store next(folder);
+    CHECK(next.load() == s && next.save(other) && Store(folder).load() == other);
+    CHECK(!(GetFileAttributesW(file.c_str()) & FILE_ATTRIBUTE_READONLY));
 }
 
 static void autostart() {
@@ -97,6 +102,7 @@ static void autostart() {
 
 int main() {
     const fs::path root = fs::temp_directory_path()/(L"Glowrim settings "+std::to_wstring(GetCurrentProcessId()));
+    { std::error_code old; fs::remove_all(root,old); } // left by a run that was cut off
     files(root/L"Папка с пробелом");
     autostart();
     std::error_code error;

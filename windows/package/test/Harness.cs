@@ -308,6 +308,7 @@ namespace GlowrimTest
         static Rectangle work;     // место тестового окна
         static MonitorData[] screens = new MonitorData[0];
         static int current;        // экран, на котором стоит окно теста
+        static readonly object stopLock = new object();
         static volatile string stop;
         static volatile bool escEnabled = true, done;
         static Native.POINT startCursor, lastCursor;
@@ -324,7 +325,36 @@ namespace GlowrimTest
 
         // ---------- окно теста ----------
 
-        public static void RequestStop(string why) { if (stop == null) stop = why; }
+        public static void RequestStop(string why)
+        {
+            lock (stopLock) { if (stop != null) return; stop = why; }
+            try
+            {
+                pad.BeginInvoke((MethodInvoker)delegate {
+                    if (stop == null) return;
+                    if (big != null) big.Hide();
+                    pad.PanelVisible(true);
+                    pad.TopMost = true;
+                    pad.Page(why, "Проверки остановлены. Закрываю тестовые окна и сохраняю отчет.", new string[0], false);
+                    pad.Update();
+                    Log("Остановка показана");
+                });
+            }
+            catch (InvalidOperationException) { }
+            Log(why);
+        }
+
+        public static void Pause(int milliseconds)
+        {
+            var clock = Stopwatch.StartNew();
+            for (;;)
+            {
+                Check();
+                int left = milliseconds - (int)clock.ElapsedMilliseconds;
+                if (left <= 0) return;
+                Thread.Sleep(Math.Min(50, left));
+            }
+        }
         public static void EscStops(bool on) { escEnabled = on; }
         internal static void Escape() { if (escEnabled) RequestStop("Тест остановлен клавишей Esc"); }
         public static bool Stopped { get { return stop != null; } }
@@ -333,6 +363,12 @@ namespace GlowrimTest
         public static void Checkpoint() { Check(); }
         static void Check() { if (stop != null) throw new StoppedException(stop); }
 
+        [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus([Out] byte[] state);
+        public static string PowerSaver()
+        {
+            byte[] state = new byte[12];
+            return GetSystemPowerStatus(state) ? (state[3] == 1 ? "включена" : "выключена") : "неизвестно";
+        }
         public static void Dpi() { try { Native.SetThreadDpiAwarenessContext(PerMonitorV2); } catch (EntryPointNotFoundException) { } }
 
         public static int WorkWidth { get { return work.Width; } }
@@ -478,7 +514,8 @@ namespace GlowrimTest
 
         public static void Say(string head, string text)
         {
-            Ui(delegate { pad.Page(head, text, new string[0], false); });
+            Check();
+            Ui(delegate { if (!Stopped) pad.Page(head, text, new string[0], false); });
             Log(head + ". " + text.Replace("\r\n", " "));
         }
 
@@ -553,7 +590,8 @@ namespace GlowrimTest
         {
             DateTime end = DateTime.UtcNow.AddSeconds(seconds);
             string last = null;
-            Ui(delegate { pad.Page(head, text, new string[0], false); });
+            Check();
+            Ui(delegate { if (!Stopped) pad.Page(head, text, new string[0], false); });
             Log(head);
             while (true)
             {
@@ -587,7 +625,11 @@ namespace GlowrimTest
                     {
                         path = p.MainModule.FileName;
                         Native.SendMessageTimeoutW(h, ControlMessage, new IntPtr(4), IntPtr.Zero, 2, 5000, out answer);
-                        if (!p.WaitForExit(6000)) throw new ObstructedException("Glowrim уже запущен и не закрылся по просьбе теста");
+                        for (int i = 0; !p.WaitForExit(100); i++)
+                        {
+                            if (Stopped) return path;
+                            if (i >= 59) throw new ObstructedException("Glowrim уже запущен и не закрылся по просьбе теста");
+                        }
                     }
                 }
                 catch (ArgumentException) { }
@@ -600,6 +642,7 @@ namespace GlowrimTest
         // срабатывают как обычно. Предупреждение тест не закрывает и не нажимает.
         public static LaunchResult Launch(string exe, string args, int waitStart, int waitExit, bool keep)
         {
+            Check();
             LaunchResult r = new LaunchResult();
             Process p = null;
             Thread t = new Thread(delegate()
@@ -853,7 +896,7 @@ namespace GlowrimTest
         public static void Store(string changes)
         {
             if (chosen.Count == 0)
-                foreach (string d in "welcomed=true;language=1;dimAtCursor=false;enabled=true;brightness=1;hotkeyKey=0".Split(';')) Remember(d);
+                foreach (string d in "welcomed=true;language=1;snow=false;dimAtCursor=false;enabled=true;brightness=1;hotkeyKey=0".Split(';')) Remember(d);
             foreach (string c in changes.Split(';')) Remember(c);
             StringBuilder b = new StringBuilder("{\n  \"app\": \"Glowrim\",\n  \"format\": 1");
             foreach (KeyValuePair<string, string> c in chosen) b.Append(",\n  \"" + c.Key + "\": " + c.Value);
@@ -865,7 +908,7 @@ namespace GlowrimTest
         // То же и сразу в работающую программу. Glowrim сам сохраняет файл через 0,4 с после команды, поэтому сначала ждем.
         public static bool Configure(string changes)
         {
-            Thread.Sleep(500);
+            Pause(500);
             Store(changes);
             return Command(10);
         }
@@ -894,9 +937,11 @@ namespace GlowrimTest
         public static bool Command(int c) { return Command(c, 0); }
         public static bool Command(int c, int value)
         {
+            if (c != 4) Check();
             Native.AllowSetForegroundWindow(glowPid); // человек нажал бы сам, и Windows отдала бы окну Glowrim первое место
             bool ok = Message(ControlMessage, c, value) == 1;
-            Thread.Sleep(350);
+            if (c == 4) return ok;
+            Pause(350);
             Settle();
             return ok;
         }
@@ -906,7 +951,7 @@ namespace GlowrimTest
         // msg::TestPower: заряд от 0 до 100 без зарядки, 101 зарядка, 255 настоящее состояние.
         // Подставные мониторы, только в тестовом профиле: 0 настоящие, 1-3 части экрана, 4 один экран 3840x2160 с масштабом 200%.
         public static bool Displays(int number) { bool ok = Message(0x801F, number, 0) == 1; Settle(); return ok; }
-        public static bool Battery(int percent) { bool ok = Message(0x801E, percent, 0) != -1; Settle(); return ok; }
+        public static bool Battery(int percent) { bool ok = Message(0x801E, percent, 0) == 1; Settle(); return ok; }
         public static bool Freeze(bool on) { return Command(13, on ? 1 : 0); }
 
         public static Usage Measure()
@@ -940,7 +985,9 @@ namespace GlowrimTest
                 using (Process p = Process.GetProcessById(glowPid))
                 {
                     if (!string.Equals(p.ProcessName, "Glowrim", StringComparison.OrdinalIgnoreCase)) return true;
-                    if (p.WaitForExit(milliseconds)) return true;
+                    var clock = Stopwatch.StartNew();
+                    do { if (p.WaitForExit(100)) return true; }
+                    while (!Stopped && clock.ElapsedMilliseconds < milliseconds);
                     p.Kill();
                     p.WaitForExit(3000);
                     return false;
@@ -1142,7 +1189,7 @@ namespace GlowrimTest
         public static int[][] Series(int height, int count, int delay)
         {
             int[][] r = new int[count][];
-            for (int i = 0; i < count; i++) { r[i] = Grab(work.Width, Math.Min(height, work.Height)); Thread.Sleep(delay); }
+            for (int i = 0; i < count; i++) { r[i] = Grab(work.Width, Math.Min(height, work.Height)); Pause(delay); }
             return r;
         }
 
@@ -1231,7 +1278,7 @@ namespace GlowrimTest
             Send(Mouse(0, x, y, 0));
             Native.GetCursorPos(out lastCursor);
             cursorKnown = true;
-            Thread.Sleep(60);
+            Pause(60);
         }
         internal static void Tap(int x, int y)
         {
@@ -1247,6 +1294,7 @@ namespace GlowrimTest
         // Сочетание клавиш. modifiers как в Windows: 1 Alt, 2 Ctrl, 4 Shift. Нажатия получает активное окно теста.
         public static void Chord(int modifiers, int key)
         {
+            Check();
             List<Native.INPUT> list = new List<Native.INPUT>();
             ushort[] codes = { 0x12, 0x11, 0x10 };
             bool esc = escEnabled;
@@ -1283,7 +1331,7 @@ namespace GlowrimTest
                     UserMoves++;
                     if (UserMoves > 40) throw new ObstructedException("Во время теста мышь двигал человек");
                     lastCursor = now;
-                    Thread.Sleep(700);
+                    Pause(700);
                     continue;
                 }
                 IntPtr f = Native.GetForegroundWindow();
@@ -1303,7 +1351,7 @@ namespace GlowrimTest
             watchFocus = false;
             Log("Вперед вышло другое окно, возвращаю окно теста");
             Ui(delegate { pad.TopMost = true; pad.Activate(); });
-            Thread.Sleep(2500);
+            Pause(2500);
             Check();
             Ui(delegate { pad.TopMost = false; pad.Activate(); });
             Thread.Sleep(300);
@@ -1357,7 +1405,7 @@ namespace GlowrimTest
                 }
                 Native.GetCursorPos(out lastCursor);
                 cursorKnown = true;
-                Thread.Sleep(30); // серия должна захватить много кадров мерцания
+                if (n % 10 == 9) Pause(30); // Await confirms each event individually.
                 if (ok)
                 {
                     r.Received++;

@@ -133,7 +133,10 @@ jobs:
           $version = (Get-Item windows/build/app/Glowrim.exe).VersionInfo.FileVersion
           python windows/package/build.py windows/build/app/Glowrim.exe $setup "out/Glowrim-Windows-Test-$version.zip"
           exit $LASTEXITCODE
+      - name: Esc during load on an isolated desktop
+        run: ./windows/tests/stop.ps1 -Package (Get-Item out/Glowrim-Windows-Test-*.zip) -Work "$env:RUNNER_TEMP/stop"
       - name: Unpack, read AGENT.md, run, take the result
+        if: ${{ !cancelled() }}
         run: ./windows/tests/package.ps1 -Package (Get-Item out/Glowrim-Windows-Test-*.zip) -Work "$env:RUNNER_TEMP/package" -Out out/check
       - name: Results in the summary
         if: always()
@@ -168,6 +171,8 @@ jobs:
           python -m pip install --quiet --disable-pip-version-check numpy==2.0.2 pillow==11.3.0
           if ($LASTEXITCODE) { exit 1 }
           python windows/tests/support/raw_art.py windows/build/app/resources.rc windows/build/art
+          if ($LASTEXITCODE) { exit 1 }
+          windows/build/app/snow_test.exe windows/build/art windows/build/snow
           if ($LASTEXITCODE) { exit 1 }
           $bad = 0
           $cases = @(0, 1920, 1080, 1), @(1, 1920, 1080, 1.25), @(2, 1920, 1080, 1), @(3, 2560, 1440, 1.5), @(4, 1080, 1920, 1.75), @(5, 3840, 2160, 2)

@@ -212,7 +212,8 @@ try {
                     Click $w ($id.Model + 1); Expect 5 1
                     [Ui]::Key(13)
                     if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'Enter does not press Done' }
-                    "$n named controls, a click changes the model, Enter closes"
+                    if (-not (Read-File).autostart) { throw 'the ticked box did nothing after Done' }
+                    "$n named controls, a click changes the model, Enter closes, start at sign-in is on"
                 }
                 Stop-Glow
             }
@@ -220,6 +221,22 @@ try {
     }
     Set-ItemProperty $textKey TextScaleFactor 100 -Type DWord
     Set-ItemProperty $themeKey AppsUseLightTheme 1 -Type DWord
+
+    # A test profile keeps the choice in its file and leaves the Run key alone.
+    foreach ($way in @(@{n='closed without Done'; tick=$false; key=27}, @{n='the box cleared, then Done'; tick=$true; key=13})) {
+        Step "First start, $($way.n): start at sign-in stays off" {
+            Start-Glow 2 $false @()
+            $w = Get-Window; $box = Find-Control $w $id.Autostart
+            if ((Send $box 0xF0) -ne 1) { throw 'the box is not ticked at first' }   # BM_GETCHECK
+            if ($way.tick) { Click $w $id.Autostart; if ((Send $box 0xF0) -ne 0) { throw 'a click does not clear the box' } }
+            if ((Read-File).autostart) { throw 'written before Done' }
+            [Ui]::Key($way.key)
+            if (-not (Wait-For { [Ui]::Window($script:glow.Id) -eq [IntPtr]::Zero })) { throw 'not closed' }
+            if ((Read-File).autostart) { throw 'start at sign-in is on' }
+            'off'
+        }
+        Stop-Glow
+    }
 
     Start-Glow 2 $true @('--settings')
     $w = Get-Window

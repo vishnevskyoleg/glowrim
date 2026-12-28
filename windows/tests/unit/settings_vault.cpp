@@ -73,6 +73,38 @@ int main() {
         CHECK(v.save(second) && Vault(d).load(now) == second); // the same copy tries again
     }
     CHECK(sawOld && sawNew);
+    // The first attempt could not write either file. Retry must still keep the old choice.
+    {
+        Memory d;
+        d.main() = serialize(first);
+        Vault v(d);
+        v.load(now);
+        d.stepsLeft = 0;
+        CHECK(!v.save(second));
+        d.stepsLeft = -1;
+        CHECK(v.save(second));
+        d.main() = "broken";
+        CHECK(Vault(d).load(now) == first);
+    }
+    // A cut after moving an unreadable file aside leaves only the previous good file.
+    for (int steps = 1; steps <= 3; ++steps) {
+        Memory d;
+        Settings old = first;
+        old.welcomed = true;
+        old.enabled = false;
+        d.files[std::string(Vault::previous)] = serialize(old);
+        d.main() = "locked";
+        d.unreadable = true;
+        Vault v(d);
+        CHECK(v.load(now) == old);
+        d.stepsLeft = steps;
+        CHECK(!v.save(second) && !d.files.contains(Vault::file));
+        d.stepsLeft = -1;
+        Vault next(d);
+        CHECK(next.load(now) == old && next.result() == Vault::Load::Restored);
+        CHECK(next.save(old) && Vault(d).load(now) == old);
+        CHECK(d.files["settings.broken-1.json"] == "locked");
+    }
     // Broken and foreign files are kept, byte for byte.
     for (const std::string& bad : {std::string("{\"app\":\"Glowrim\",\"mo"),std::string("[Other]\nx=1\n"),std::string(300,'\0')}) {
         Memory d;

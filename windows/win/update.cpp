@@ -1,6 +1,7 @@
 #include "win/update.hpp"
-#include "core/update.hpp"
+#include "win/host.hpp"
 #include <commctrl.h>
+#include <ctime>
 #include <memory>
 #include <shellapi.h>
 #include <thread>
@@ -9,12 +10,6 @@ namespace glow {
 namespace {
 constexpr wchar_t windowName[] = L"Glowrim.Update";
 constexpr UINT ready = WM_APP + 1; // lParam is an Answer, the window owns it
-
-std::wstring wideText(std::string_view s) {
-    std::wstring out(std::size_t(MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),nullptr,0)),L'\0');
-    MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),out.data(),int(out.size()));
-    return out;
-}
 }
 std::string ownVersion() {
     const HRSRC found = FindResourceW(nullptr,MAKEINTRESOURCEW(1),MAKEINTRESOURCEW(16)); // RT_VERSION
@@ -43,10 +38,10 @@ struct Check {
 
     void show(const Answer& answer) {
         const std::string own = ownVersion();
-        const Update u = findUpdate(answer.status,answer.text,own);
-        const UpdateText t = updateText(u,own,russian);
-        const std::wstring title = wideText(t.title), details = wideText(t.details),
-                           open = wideText(t.open), later = wideText(notNow[russian]);
+        const Update u = findUpdate(answer,own,std::time(nullptr));
+        const UpdateText t = updateText(u,own,russian,u.until ? clockTime(u.until) : std::string());
+        const std::wstring title = wide(t.title), details = wide(t.details),
+                           open = wide(t.open), later = wide(notNow[russian]);
         const TASKDIALOG_BUTTON buttons[] = {{IDYES,open.c_str()},{IDCANCEL,later.c_str()}};
         TASKDIALOGCONFIG c{};
         c.cbSize = sizeof(c);
@@ -63,7 +58,7 @@ struct Check {
         c.pfCallback = opened;
         int pressed = 0;
         if (FAILED(TaskDialogIndirect(&c,&pressed,nullptr,nullptr)) || pressed != IDYES) return;
-        const std::wstring page = wideText(u.kind == Update::Available ? std::string_view(u.page) : releasesPage);
+        const std::wstring page = wide(u.kind == Update::Available ? std::string_view(u.page) : releasesPage);
         if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",page.c_str(),nullptr,nullptr,SW_SHOWNORMAL)) > 32) return;
         const std::wstring sorry = (russian ? L"Windows не открыла браузер. Адрес страницы:\n"
                                             : L"Windows did not open the browser. The page address:\n")+page;
@@ -100,7 +95,7 @@ void checkUpdates(HWND from, bool russian) {
     };
     try {
         // Nobody waits for this thread. If Glowrim exits first, Windows ends the thread with it.
-        std::thread([finish,version = wideText(ownVersion())] {
+        std::thread([finish,version = wide(ownVersion())] {
             auto answer = std::make_unique<Answer>();
             try {
                 *answer = download({L"api.github.com",L"/repos/vishnevskyoleg/glowrim/releases?per_page=100",

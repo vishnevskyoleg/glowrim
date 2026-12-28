@@ -13,7 +13,7 @@ enum class Style { Body, Strong, Title, Secondary, Error, Small };
 namespace id {
 enum : int { Tab = 100, Toggle = 110, Status, Model = 200, Mode = 300, Size = 400, Brightness, Speed, Edges,
              Backdrop = 405, Sign, FullScreen, Calls, CalmTyping, DimAtCursor, Autostart, Hotkey, SettingsHotkey,
-             Language, CalmHour, Updates, Releases, Source, License, Reset, Done, CalmYes, CalmNo, AuthorSite,
+             Language, CalmHour, Updates, Releases, Source, License, Reset, Done, CalmYes, CalmNo, AuthorSite, Snow, Snowfall,
              Label = 1000 };
 }
 
@@ -27,6 +27,7 @@ struct Item {
     bool first = false;               // starts a group for the arrow keys
     bool right = false;               // text goes to the right edge
     bool main = false;                // the default button
+    bool disabled = false;            // a check box that cannot work here
     int value = 0;                    // slider position or selected line, -1 is none
     std::vector<std::string> lines;   // of a combo box
 };
@@ -39,12 +40,14 @@ struct FormState {
     Page page = Page::Garland;
     Settings settings;
     bool russian = false;
+    bool saveFailed = false;          // said instead of the status until the file can be written
     bool hidden = false;              // nothing is lit now: the button offers to show
     std::string status;               // "Hidden until 16:30"
     std::string version;
     std::string calmUntil;            // "16:30" while it is calmer for an hour
     bool hotkeyTaken = false, settingsHotkeyTaken = false, launchFailed = false;
-    bool launchTemporary = false; // why it failed: the EXE runs from a temporary folder
+    bool launchTemporary = false; // the EXE runs from a temporary folder: why it failed, or why it is not offered
+    bool launchOffer = true;      // the box in the welcome window, ticked as on Mac. Done makes it real
 };
 struct Extent { int w = 0, h = 0; };
 // Pixels at the wanted scale. maxWidth 0 is one line.

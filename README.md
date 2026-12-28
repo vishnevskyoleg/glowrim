@@ -7,13 +7,13 @@
   <b>Glowrim.dmg, version 1.1.0</b><br>macOS 13+, Apple silicon and Intel
 </td></tr></table>
 <table align="left"><tr><td align="center">
-  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows.png" alt="Download Glowrim for Windows, beta" width="390"></a><br>
-  <b>Glowrim-Setup.exe, beta 0.2.0</b><br>Windows 11, Intel and AMD 64-bit
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows.png" alt="Download Glowrim for Windows" width="390"></a><br>
+  <b>Glowrim-Setup.exe, version 0.2.1</b><br>Windows 11, Intel and AMD 64-bit
 </td></tr></table>
 <br clear="both">
 
 <p align="center">
-  <b>Windows 11: beta.</b> We're testing it on an ordinary PC and still finishing it. <a href="#windows">More about it</a><br>
+  <b>New in Glowrim for Windows:</b> falling snow. <a href="#windows">What is tested and what is not</a><br>
   <a href="https://glowrim.lovelyfriendly.com/">Website</a> · Code: <a href="Sources/Warmwire">Mac</a>, <a href="windows">Windows</a>
 </p>
 
@@ -79,7 +79,7 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 - **Optional lights around the camera notch** on MacBooks that have one.
 - **English and Russian** interface.
 
-This list describes the Mac app. The Windows beta has the same garlands and light modes; the differences are [below](#windows).
+This list describes the Mac app. The Windows version has the same garlands and light modes, and falling snow; the differences are [below](#windows).
 
 ## Six garlands
 
@@ -158,7 +158,7 @@ Then open Glowrim again.
 
 ## Windows
 
-Glowrim for Windows 11 is a beta. You need a 64-bit Intel or AMD processor. GitHub Actions tests it on Windows Server. We're testing it on an ordinary PC and still finishing it.
+You need 64-bit Windows 11 on an Intel or AMD processor. We checked Glowrim on a Windows 11 laptop with an NVIDIA graphics card and one 1920×1080 display at 100% scale. The build we checked differs from 0.2.1 only in its version number. What is not tested yet is in the [Windows README](windows/README.md#tested).
 
 1. Download **[Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe)**. If the browser holds the file back, open its list of downloads and choose Keep.
 2. Glowrim has no digital signature, so check the file before you run it. Open PowerShell from the Start menu, paste `Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"` and compare the result with the SHA-256 on the [release page](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). If the sums differ, delete the file.
@@ -168,6 +168,8 @@ Glowrim for Windows 11 is a beta. You need a 64-bit Intel or AMD processor. GitH
 No installation wanted? Unpack **[Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip)** and run `Glowrim.exe`.
 
 If Smart App Control or your antivirus blocks Glowrim, leave the protection on and skip this version.
+
+**Falling snow** comes in three levels and is on at first, also after an update from 0.2.0. Turn it off in Settings › Lights.
 
 Lights around the camera notch exist only on Mac. Updating, removing and building are in [windows/README.md](windows/README.md).
 
@@ -271,12 +273,12 @@ Glowrim is source available: you can read, change and share it for noncommercial
   <b>Glowrim.dmg, версия 1.1.0</b><br>macOS 13 и новее, Apple silicon и Intel
 </td></tr></table>
 <table align="left"><tr><td align="center">
-  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows-ru.png" alt="Скачать Glowrim для Windows, бета" width="390"></a><br>
-  <b>Glowrim-Setup.exe, бета 0.2.0</b><br>Windows 11, Intel и AMD 64-bit
+  <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows-ru.png" alt="Скачать Glowrim для Windows" width="390"></a><br>
+  <b>Glowrim-Setup.exe, версия 0.2.1</b><br>Windows 11, Intel и AMD 64-bit
 </td></tr></table>
 <br clear="both">
 
-**Windows 11: бета,** проверяем на обычном ПК и дорабатываем. [Подробнее](#первый-запуск-на-windows)
+**Новое в версии для Windows:** падает снег. [Что проверено и что нет](windows/README.md#проверено)
 
 [Сайт](https://glowrim.lovelyfriendly.com/ru/) · код [для Mac](Sources/Warmwire) и [для Windows](windows)
 
@@ -303,12 +305,14 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 ### Первый запуск на Windows
 
-Это бета. GitHub Actions проверяет ее на Windows Server, а мы проверяем на обычном ПК и дорабатываем. Цифровой подписи у программы нет, поэтому предупредить могут и браузер, и Windows.
+Цифровой подписи у программы нет, поэтому предупредить могут и браузер, и Windows.
 
 1. Скачайте [Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe). Если браузер придержал файл, откройте список загрузок, нажмите «…» рядом с ним и выберите, что его нужно сохранить.
 2. Проверьте файл. Откройте PowerShell из меню «Пуск», вставьте `Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"` и сравните ответ с суммой SHA-256 на [странице выпуска](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). Суммы разные: удалите файл.
 3. Запустите его. Если SmartScreen напишет «Система Windows защитила ваш компьютер», нажмите «Подробнее» и «Выполнить в любом случае». Пароль администратора не нужен.
 4. Значок появится у часов, иногда он спрятан под стрелкой.
+
+Снег сначала включен, в том числе после обновления с 0.2.0. Выключается в «Настройки › Гирлянда».
 
 Если Glowrim блокирует антивирус или «Интеллектуальное управление приложениями», защиту не отключайте, эту версию лучше пропустить. Обновление, откат и удаление описаны [здесь](windows/README.md#по-русски).
 

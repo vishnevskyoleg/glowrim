@@ -64,9 +64,12 @@ UiWindow::UiWindow(Host& host, UiActions& actions, Page page) : host_(host), act
     wc.hIcon = LoadIconW(host.instance(),MAKEINTRESOURCEW(1));
     if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) throw std::runtime_error("no settings window class");
     // Starts on the display with the pointer, so the right scale is known from the first moment.
-    // The hint is always on the main one.
+    // The hint goes where the garland is lit: a film on the main display must not get it.
     POINT at{};
-    if (!hint()) {
+    if (hint()) {
+        const Rect lit = host.litDisplay();
+        if (!lit.empty()) { const Rect born = birthplace(lit); at = {born.x,born.y}; }
+    } else {
         GetCursorPos(&at);
         const RECT work = workArea(MonitorFromPoint(at,MONITOR_DEFAULTTONEAREST));
         const Rect born = birthplace({int(work.left),int(work.top),int(work.right-work.left),int(work.bottom-work.top)});
@@ -126,6 +129,7 @@ void UiWindow::refresh() {
     if (pending_ || !window_) return;
     pending_ = PostMessageW(window_,refreshMessage,0,0) != 0;
 }
+void UiWindow::close() { if (window_) PostMessageW(window_,WM_CLOSE,0,0); }
 void UiWindow::page(Page p) {
     if (page_ == p || page_ > Page::About) return;
     KillTimer(window_,hoverTimer);
@@ -303,11 +307,13 @@ void UiWindow::create(const Item& i, HWND after) {
 void UiWindow::update(Control& c, const Item& i, bool fresh) {
     const Item old = std::exchange(c.item,i);
     if (!fresh) setText(c.window,caption(i));
+    if ((IsWindowEnabled(c.window) == 0) != i.disabled) EnableWindow(c.window,!i.disabled);
     switch (i.kind) {
     case Kind::Tab: case Kind::Card: case Kind::Tile: case Kind::Check:
         if ((SendMessageW(c.window,BM_GETCHECK,0,0) == BST_CHECKED) != i.on) SendMessageW(c.window,BM_SETCHECK,i.on ? BST_CHECKED : BST_UNCHECKED,0);
         break;
     case Kind::Combo:
+        if (i.id == id::Snowfall) EnableWindow(c.window,host_.settings().snow);
         // Never under the hands of the person: an open list is refreshed after it closes.
         if (!fresh && dropped(c.window)) { c.item.lines = old.lines; break; }
         if (SendMessageW(c.window,CB_GETITEMHEIGHT,WPARAM(-1),0) != i.rect.h-px(6)) {
@@ -410,11 +416,11 @@ LRESULT UiWindow::draw(const NMCUSTOMDRAW& d) {
         const int size = px(16), left = px(4), top = (h-size)/2;
         RECT mark{left,top,left+size,top+size};
         if (const HTHEME t = buttonTheme(d.hdr.hwndFrom,UINT(std::lround(96*scale_)))) {
-            const int state = (on ? CBS_CHECKEDNORMAL : CBS_UNCHECKEDNORMAL)+(pressed ? 2 : hot ? 1 : 0);
+            const int state = (on ? CBS_CHECKEDNORMAL : CBS_UNCHECKEDNORMAL)+(i->disabled ? 3 : pressed ? 2 : hot ? 1 : 0);
             DrawThemeBackground(t,dc,BP_CHECKBOX,state,&mark,nullptr);
             CloseThemeData(t);
-        } else DrawFrameControl(dc,&mark,DFC_BUTTON,DFCS_BUTTONCHECK|(on ? DFCS_CHECKED : 0u));
-        say(i->text,{left+size+px(8),0,w,h},Style::Body,theme_.text,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+        } else DrawFrameControl(dc,&mark,DFC_BUTTON,DFCS_BUTTONCHECK|(on ? DFCS_CHECKED : 0u)|(i->disabled ? DFCS_INACTIVE : 0u));
+        say(i->text,{left+size+px(8),0,w,h},Style::Body,i->disabled ? theme_.secondary : theme_.text,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
     }
     BitBlt(d.hdc,0,0,w,h,dc,0,0,SRCCOPY);
     return CDRF_SKIPDEFAULT;
@@ -458,13 +464,19 @@ void UiWindow::click(int number, HWND from) {
     case id::Updates: actions_.checkUpdates(window_); return;
     case id::CalmHour: actions_.calmHour(); refresh(); return;
     case id::CalmYes: actions_.calmOnBattery(); PostMessageW(window_,WM_CLOSE,0,0); return;
-    case id::Done: case id::CalmNo: PostMessageW(window_,WM_CLOSE,0,0); return;
+    case id::Done: if (!actions_.finishWelcome()) { refresh(); return; } [[fallthrough]];
+    case id::CalmNo: PostMessageW(window_,WM_CLOSE,0,0); return;
     }
     const Item* i = item(from);
     if (!i) return;
     const int value = i->kind == Kind::Check ? int(SendMessageW(from,BM_GETCHECK,0,0) == BST_CHECKED)
                     : i->kind == Kind::Combo ? int(SendMessageW(from,CB_GETCURSEL,0,0))
                     : i->kind == Kind::Slider ? int(SendMessageW(from,TBM_GETPOS,0,0)) : 1;
+    if (page_ == Page::Welcome && number == id::Autostart) {
+        actions_.offerLaunch(value != 0);
+        refresh();
+        return;
+    }
     Settings s = host_.settings();
     if (applyItem(s,number,value)) actions_.changeSettings(s);
     hover(0,false); // after the choice: the garland that was tried stays and is not built again
@@ -498,6 +510,16 @@ bool UiWindow::message(MSG& m) {
             if (target) SendMessageW(target,BM_CLICK,0,0);
             return true;
         }
+    }
+    // Ctrl+Tab and Ctrl+Page Down turn the pages, as in other settings windows.
+    if (m.message == WM_KEYDOWN && page_ <= Page::About && GetKeyState(VK_CONTROL) < 0
+        && (m.wParam == VK_TAB || m.wParam == VK_NEXT || m.wParam == VK_PRIOR)) {
+        const bool back = m.wParam == VK_PRIOR || (m.wParam == VK_TAB && GetKeyState(VK_SHIFT) < 0);
+        const int next = (int(page_)+(back ? 2 : 1))%3;
+        page(Page(next));
+        if (const HWND tab = control(id::Tab+next)) SetFocus(tab);
+        SendMessageW(window_,WM_CHANGEUISTATE,MAKEWPARAM(UIS_CLEAR,UISF_HIDEFOCUS),0); // the keyboard is in use: show where it is
+        return true;
     }
     const HWND before = GetFocus();
     const bool taken = IsDialogMessageW(window_,&m) != 0;

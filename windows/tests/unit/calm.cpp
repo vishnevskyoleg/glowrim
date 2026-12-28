@@ -7,7 +7,7 @@ using namespace glow;
 static void calls() {
     for (const wchar_t* yes : {L"C:\\Users\\Иван\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe",L"C:\\Program Files\\Zoom\\bin\\ZOOM.EXE",
             L"C:\\Program Files\\WindowsApps\\MSTeams_24_x64__8wekyb3d8bbwe\\ms-teams.exe",
-            L"C:\\Users\\a\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe",L"msteams.exe",L"D:/x/atmgr.exe"}) CHECK(callProgram(yes));
+            L"C:\\Users\\a\\AppData\\Local\\Microsoft\\Teams\\current\\Teams.exe",L"msteams.exe",L"C:\\Program Files\\Cisco Spark\\CiscoCollabHost.exe",L"D:/x/atmgr.exe"}) CHECK(callProgram(yes));
     for (const wchar_t* no : {L"",L"C:\\Zoom.exe\\notepad.exe",L"C:\\Zoom\\bin\\ZoomIt.exe",L"C:\\ZoomIt64.exe",L"chrome.exe",
             L"C:\\Teams\\",L"myteams.exe",L"zoom.exe.bak"}) CHECK(!callProgram(no));
 }

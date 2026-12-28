@@ -16,6 +16,8 @@ struct UiActions {
     virtual void calmHour() = 0;                // on, or off if it is on
     virtual void calmOnBattery() = 0;
     virtual void checkUpdates(HWND from) = 0;
+    virtual void offerLaunch(bool on) = 0;      // the box in the welcome window, nothing is written yet
+    virtual bool finishWelcome() = 0;           // Done. False: Windows refused, the window says why
     // Shows a model or a mode without choosing it. 0 goes back to the settings.
     virtual void tryOut(int item) = 0;
 };
@@ -28,6 +30,7 @@ public:
     UiWindow& operator=(const UiWindow&) = delete;
     bool open() const { return window_ != nullptr; }
     void show();            // in front of other windows
+    void close();           // later in this turn of the message loop, safe from its own buttons
     void refresh();         // later in this turn of the message loop
     void page(Page p);
     bool message(MSG& m);   // keyboard and wheel, before TranslateMessage

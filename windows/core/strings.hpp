@@ -6,7 +6,7 @@ namespace glow {
 enum class Text {
     LightsOn, LightsOff, HiddenUntil, HiddenFullScreen, Show, Hide, HideHour, HideMorning, SettingsMenu,
     Releases, AboutMenu, Exit, SettingsTitle, WelcomeTitle, PageGarland, PageBehavior, PageAbout, Look,
-    Pattern, Size, Brightness, Speed, Edges, Backdrop, SizeSlim, SizeMedium, SizeLush,
+    Pattern, Size, Snow, SnowLight, SnowModerate, SnowHeavy, Brightness, Speed, Edges, Backdrop, SizeSlim, SizeMedium, SizeLush,
     SpeedSlow, SpeedNormal, SpeedFast, EdgesAll, EdgesTop, EdgesBottom,
     BackdropAuto, BackdropDark, BackdropLight, WhenToHide, HideInFullScreen, DimAtCursor, Launch,
     LaunchAtLogin, LaunchFailed, LaunchTemporary, Hotkey, HotkeyWhat, HotkeyNone, HotkeyTaken, Language, LanguageAuto,
@@ -14,7 +14,8 @@ enum class Text {
     ResetAsk, ResetDetails, Cancel, LinkFailed, WelcomeHead, WelcomeLine, WelcomeWhere, WelcomeKeys,
     WelcomeNoKeys, Done, HiddenLocked, UntilTime, DrawError,
     CalmHour, CalmUntil, Sign, SignNone, SignMarquee, SignNeon, SignWire,
-    HideOnCalls, CallsNote, CalmWhileTyping, HotkeySettings, HiddenCall, CheckUpdates, LowBattery, LowBatteryAsk, CalmYes, CalmNo, SignNote, AuthorSite,
+    HideOnCalls, CallsNote, CalmWhileTyping, HotkeySettings, HiddenCall, CheckUpdates, LowBattery, LowBatteryAsk, CalmYes, CalmNo, SignNote, AuthorSite, CalmTypingNote,
+    SaveFailed, WindowError, NoAnswer,
     Count
 };
 // system is the Windows UI language, used when Settings::language is Auto.

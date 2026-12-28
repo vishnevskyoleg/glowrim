@@ -11,6 +11,8 @@ struct Hotkey {
 struct Settings {
     Model model = Model::Spruce;
     Mode mode = Mode::Twinkle;
+    bool snow = true;
+    int snowfall = 0; // light, moderate, heavy
     double brightness = .85;              // 0.3 to 1
     Thickness thickness = Thickness::Medium;
     Speed speed = Speed::Normal;

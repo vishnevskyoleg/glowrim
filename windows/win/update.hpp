@@ -1,6 +1,6 @@
 #pragma once
 // "Check for updates": the only network request of the program, only after a click.
-#include <string>
+#include "core/update.hpp"
 #include <windows.h>
 
 namespace glow {
@@ -10,7 +10,6 @@ void checkUpdates(HWND from, bool russian);
 std::string ownVersion(); // from the properties of this EXE
 
 struct Address { const wchar_t* host; const wchar_t* path; WORD port; bool secure; };
-struct Answer { int status = 0; std::string text; }; // status 0: no answer, or it is too long
 // Blocks for at most about a minute. Sends the version of Glowrim and nothing about the person or the PC.
 Answer download(const Address& from, const std::wstring& version);
 }

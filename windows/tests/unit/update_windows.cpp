@@ -88,7 +88,20 @@ int main() {
     {
         Server s([](SOCKET c) { say(c,"HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"); });
         const Answer a = s.ask();
-        CHECK(a.status == 403 && findUpdate(a.status,a.text,"0.2.0").kind == Update::Failed);
+        CHECK(a.status == 403 && !a.offline && !a.remaining && !a.retryAfter && !a.reset);
+        CHECK(findUpdate(a,"0.2.0",1000).kind == Update::Broken);
+    }
+    {
+        Server s([](SOCKET c) { say(c,"HTTP/1.1 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 1600\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"); });
+        const Answer a = s.ask();
+        CHECK(a.remaining == 0 && a.reset == 1600 && !a.retryAfter);
+        const Update u = findUpdate(a,"0.2.0",1000);
+        CHECK(u.kind == Update::Limited && u.until == 1600);
+    }
+    {
+        Server s([](SOCKET c) { say(c,"HTTP/1.1 429 Slow down\r\nRetry-After: 60\r\nX-RateLimit-Reset: soon\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); });
+        const Answer a = s.ask();
+        CHECK(a.retryAfter == 60 && !a.reset && findUpdate(a,"0.2.0",1000).until == 1060);
     }
     {
         Server s([](SOCKET c) { say(c,"HTTP/1.1 401 No\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); });
@@ -98,7 +111,7 @@ int main() {
     }
     {
         Server s([](SOCKET c) { say(c,"HTTP/1.1 200 OK\r\nContent-Length: 500\r\nConnection: close\r\n\r\n[]"); });
-        CHECK(findUpdate(200,s.ask().text,"0.2.0").kind == Update::Failed); // cut in the middle
+        CHECK(findUpdate(s.ask(),"0.2.0",0).kind != Update::Latest); // cut in the middle
     }
     {
         Server s([](SOCKET c) { say(c,"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"+std::string(9*1024*1024,' ')); });
@@ -108,15 +121,18 @@ int main() {
         Server s([](SOCKET) {});
         CHECK(s.ask().status == 0);
     }
-    CHECK(download({L"no-such-host.invalid",L"/",443,true},L"0.2.0").status == 0);
+    for (const Address& nowhere : {Address{L"no-such-host.invalid",L"/",443,true},Address{L"127.0.0.1",L"/",1,false}}) {
+        const Answer a = download(nowhere,L"0.2.0"); // no such address, nobody behind the port
+        CHECK(a.status == 0 && a.offline && findUpdate(a,"0.2.0",0).kind == Update::Offline);
+    }
 
     // GitHub itself. It limits requests from shared addresses, and that is not our mistake.
     const Answer a = download({L"api.github.com",L"/repos/vishnevskyoleg/glowrim/releases?per_page=100",443,true},L"0.2.0");
     std::printf("GitHub: status %d, %zu bytes\n",a.status,a.text.size());
     CHECK(a.status == 200 || a.status == 403 || a.status == 429);
     if (a.status == 200) {
-        CHECK(findUpdate(a.status,a.text,"0.0.1").kind != Update::Failed);
-        CHECK(findUpdate(a.status,a.text,"9999").kind == Update::Latest);
+        CHECK(findUpdate(a,"0.0.1",0).kind != Update::Broken);
+        CHECK(findUpdate(a,"9999",0).kind == Update::Latest);
     }
     WSACleanup();
     return DONE("update_windows");

@@ -45,6 +45,14 @@ def check(build, exe=None):
     pieces = {f.name.removesuffix("-base.png") for f in files if f.name.endswith("-base.png") and not f.name.startswith("sign-")}
     want = {f"{p}-{layer}.png" for p in pieces for layer in LAYERS}
     want |= {f"sign-{s}-{layer}.png" for s in ("marquee-en", "neon-en", "wire-en", "wire-ru") for layer in ("base", "light")}
+    want.add("flakes3.png")
+    atlas = re.findall(r'^980 RCDATA "([^"]+)"', rc, re.MULTILINE)
+    if len(atlas) != 1 or Path(atlas[0]).name != "flakes3.png":
+        raise ValueError("Expected snow atlas at resource 980")
+    with Image.open(atlas[0]) as image:
+        low, high = image.convert("RGBA").getchannel("A").getextrema()
+        if image.size != (192, 192) or low != 0 or high == 0:
+            raise ValueError("Invalid snow atlas size or transparency")
     if len(pieces) < 18 or {f.name for f in files if f.suffix == ".png"} != want or sum(f.suffix == ".jpg" for f in files) != 6:
         raise ValueError(f"Incomplete artwork: {len(pieces)} pieces, {len(files)} files")
     check_cover({f.name.removesuffix("-base.png"): f for f in files if f.name.endswith("-base.png") and not f.name.startswith("sign-")})
