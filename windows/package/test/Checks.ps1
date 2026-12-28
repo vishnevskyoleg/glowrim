@@ -375,7 +375,11 @@ function Test-Load([int]$Seconds, [int]$Rounds) {
         Step 'Память в мерцании' {
             $first = @($runs | Where-Object { $_.name -eq 'Мерцание' })[0]; $last = @($runs | Where-Object { $_.name -like 'Мерцание*' })[-1]
             $text = 'собственная память {0:N1} и {1:N1} МБ в начале и в конце, рабочий набор {2:N1} МБ, отказов нарисовать {3}' -f $first.mb, $last.mb, $last.ws, $last.skipped
-            Need ($last.mb - $first.mb -le 5 -and $last.ws -le 250) $text
+            # Снег держит один кадр на весь экран, это не рост. Рост ищем между кругами одного и того же режима.
+            $frame = if ($last.name -like '*снег*') { $m.Width * $m.Height * 4 / 1MB } else { 0 }; $grow = 0.0
+            foreach ($g in @($runs | Where-Object { $_.name -like 'Мерцание*' } | Group-Object { $_.name })) { $grow = [Math]::Max($grow, $g.Group[-1].mb - $g.Group[0].mb) }
+            $text += ', рост между кругами {0:N1} МБ, кадр снега {1:N1} МБ' -f $grow, $frame
+            Need ($grow -le 5 -and $last.mb - $first.mb -le 5 + $frame -and $last.ws -le 250) $text
             $text
         }
     } finally { [void]$H::Battery(255); if (-not $H::Stopped) { [void]$H::Configure('snow=false') } }

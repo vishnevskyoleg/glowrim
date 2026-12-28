@@ -35,6 +35,8 @@ We checked the app on a Windows 11 laptop with an NVIDIA graphics card, one 1920
 - real sleep and real work on battery: on the laptop both were only simulated;
 - full-screen games, a whole day of work.
 
+**Known issue in 0.2.1:** in Settings › Lights a screen reader does not say the name of the snow level list.
+
 [GitHub Actions](../.github/workflows/windows.yml) builds this code with MSVC and tests it on Windows Server. The files on the release page are a separate build of the same code, made with LLVM-MinGW.
 
 ## Privacy
@@ -132,6 +134,8 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 - настоящие звонки в Zoom и Teams;
 - настоящий сон и работа от батареи: на ноутбуке их только имитировали;
 - игры во весь экран, работа целый день.
+
+**Известная ошибка 0.2.1:** в «Настройки › Гирлянда» экранный диктор не называет список уровней снега.
 
 GitHub Actions собирает этот код в MSVC и проверяет на Windows Server. Файлы на странице выпуска собраны из того же кода отдельно, в LLVM-MinGW.
 

@@ -28,6 +28,7 @@ Only for Windows. The Mac version stays 1.1.0.
 
 ### Known limits
 - No digital signature, so SmartScreen may warn you.
+- In Settings › Lights a screen reader does not say the name of the snow level list.
 - What is tested and what is not: [windows/README.md](windows/README.md#tested).
 
 <details>
@@ -46,6 +47,7 @@ Only for Windows. The Mac version stays 1.1.0.
 - Ошибка в одной части больше не закрывает всю программу.
 - Вопрос о низком заряде уходит, когда подключили зарядку.
 - Выбор вида или мигания в меню у часов больше не зажигает спрятанную гирлянду.
+- В «Настройки › Гирлянда» экранный диктор не называет список уровней снега.
 - Цифровой подписи нет, SmartScreen может показать предупреждение. Что проверено и что нет: [windows/README.md](windows/README.md#проверено).
 </details>
 
