@@ -15,7 +15,7 @@ import ServiceManagement
     let plist = (try? PropertyListSerialization.propertyList(from: Data(body.utf8), format: nil)) as? [String: Any]
     Check.ok("Info.plist из build.sh читается", plist?["CFBundleIdentifier"] != nil)
     let languages = plist?["CFBundleLocalizations"] as? [String] ?? []
-    Check.equal("Info.plist: языки программы", languages.sorted(), ["en", "ru"])
+    Check.equal("Info.plist: языки программы", languages.sorted(), Language.allCases.map(\.rawValue).sorted())
     Check.equal("русский Mac: системные надписи русские", Bundle.preferredLocalizations(from: languages, forPreferences: ["ru-RU", "en-US"]).first, "ru")
     Check.equal("новая версия по-английски", Loc.en["Доступна версия"].map { $0 + " 1.2.0" }, "New version available: 1.2.0")
 }

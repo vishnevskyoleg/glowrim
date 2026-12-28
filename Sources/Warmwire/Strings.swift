@@ -1,12 +1,48 @@
 import Foundation
 
-// MARK: - Локализация (русский / английский по языку системы; -testLang en для проверки)
+// MARK: - Локализация: язык системы или выбранный для Glowrim в «Системных настройках», -testLang <язык> для проверки
+//
+// Ключ — русская строка. У каждого языка свой словарь: здесь английский, остальные в Strings.<язык>.swift.
+// Нет перевода или нет языка — английский.
+
+/// Языки программы. Те же коды стоят в CFBundleLocalizations (build.sh).
+enum Language: String, CaseIterable {
+    case russian = "ru", english = "en"
+
+    /// Язык по коду системы: «ru-RU», «zh-Hant-TW». nil — такого языка нет.
+    init?(tag: String) {
+        let base = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map { $0.lowercased() } ?? ""
+        guard let l = Language(rawValue: base) else { return nil }
+        self = l
+    }
+
+    /// Переводы по русским строкам. У русского их нет: ключ и есть строка.
+    var words: [String: String] {
+        switch self {
+        case .russian: return [:]
+        case .english: return Loc.en
+        }
+    }
+}
 
 enum Loc {
-    static let english: Bool = {
-        if let t = UserDefaults.standard.string(forKey: "testLang") { return t == "en" }
-        return !(Locale.preferredLanguages.first ?? "ru").hasPrefix("ru")
+    static let language: Language = {
+        if let t = UserDefaults.standard.string(forKey: "testLang") { return Language(tag: t) ?? .english }
+        return Language(tag: Locale.preferredLanguages.first ?? "ru") ?? .english
     }()
+    private static let words = language.words
+
+    /// Строка на языке программы.
+    static func word(_ s: String) -> String { word(s, language, words) }
+    static func word(_ s: String, _ l: Language) -> String { word(s, l, l.words) }
+    private static func word(_ s: String, _ l: Language, _ words: [String: String]) -> String {
+        l == .russian ? s : words[s] ?? en[s] ?? s
+    }
+
+    static func join(_ text: String, _ value: String) -> String {
+        text.contains("%@") ? text.replacingOccurrences(of: "%@", with: value) : text + " " + value
+    }
+
     static let en: [String: String] = [
         "Ровный свет": "Steady",
         "Дыхание": "Breathe",
@@ -138,13 +174,19 @@ enum Loc {
         "Спрятать и показать: %@.": "Hide and show: %@.",
         "Значок Glowrim не поместился в строку меню, поэтому он стоит в Dock. Оттуда же открываются настройки.": "The Glowrim icon didn't fit in the menu bar, so it is in the Dock. Click it to open Settings.",
         "Спрятана: впереди программа для звонков": "Hidden: a call app is in front",
+        "Не получилось: %@": "Failed: %@",
+        "Разрешите Glowrim в «Системных настройках»: «Основные» › «Объекты входа».": "Allow Glowrim in System Settings › General › Login Items.",
+        "GitHub ограничивает число проверок из одной сети. Повторите после %@ или откройте страницу выпуска.": "GitHub limits how many checks one network can make. Try again after %@ or open the release page.",
+        "GitHub ограничивает число проверок из одной сети. Повторите позже или откройте страницу выпуска.": "GitHub limits how many checks one network can make. Try again later or open the release page.",
+        "От GitHub не пришло нужного ответа. Повторите позже или откройте страницу выпуска.": "No usable answer from GitHub. Try again later or open the release page.",
     ]
 }
 
-func L(_ s: String) -> String {
-    guard Loc.english else { return s }
-    return Loc.en[s] ?? s
-}
+func L(_ s: String) -> String { Loc.word(s) }
 
 /// То же со вставкой: клавиши, имя экрана. Место вставки в строке — %@.
 func LF(_ s: String, _ arg: String) -> String { L(s).replacingOccurrences(of: "%@", with: arg) }
+
+/// То же со значением: время, версия. Обычно оно идет после строки, но в казахском или японском «до 16:30» —
+/// это «16:30 дейін» и «16:30まで»: там место значения в переводе отмечено %@.
+func LV(_ s: String, _ value: String) -> String { Loc.join(L(s), value) }

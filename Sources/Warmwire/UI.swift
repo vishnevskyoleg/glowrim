@@ -226,7 +226,7 @@ struct CalmButton: View {
         let on = settings.calmUntil.map { $0 > Date() } ?? false
         Toggle(isOn: Binding(get: { on }, set: { settings.calmUntil = $0 ? Date().addingTimeInterval(3600) : nil })) {
             if on, let c = settings.calmUntil {
-                Text("\(L("Потише на час")) · \(L("до")) \(c.formatted(date: .omitted, time: .shortened))")
+                Text("\(L("Потише на час")) · \(LV("до", c.formatted(date: .omitted, time: .shortened)))")
             } else {
                 Text(L("Потише на час"))
             }
@@ -384,7 +384,7 @@ struct AboutTab: View {
                     Image(nsImage: Icons.appIcon(size: 64)).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(AppName.value).font(.title3.weight(.semibold))
-                        Text("\(L("Версия")) \(AppName.version)").foregroundStyle(Brand.quiet)
+                        Text(LV("Версия", AppName.version)).foregroundStyle(Brand.quiet)
                         Text(L("Бесплатно, исходный код открыт для просмотра. Без разрешений и без аналитики.")).font(.caption).foregroundStyle(Brand.quiet)
                     }
                 }
@@ -775,10 +775,10 @@ final class MenuBuilder: NSObject, NSMenuDelegate, NSMenuItemValidation {
         on.keyEquivalentModifierMask = settings.toggleKey.menuModifiers
         menu.addItem(on)
         let hourEnd = Date().addingTimeInterval(3600)
-        menu.addItem(item("\(L("Спрятать на 1 час")) (\(L("до")) \(time(hourEnd)))", #selector(hideHour)))
-        menu.addItem(item("\(L("Спрятать до утра")) (\(L("до")) \(time(MenuBuilder.nextMorning())))", #selector(hideMorning)))
+        menu.addItem(item("\(L("Спрятать на 1 час")) (\(LV("до", time(hourEnd))))", #selector(hideHour)))
+        menu.addItem(item("\(L("Спрятать до утра")) (\(LV("до", time(MenuBuilder.nextMorning()))))", #selector(hideMorning)))
         let calmOn = settings.calmUntil.map { $0 > Date() } ?? false
-        let calm = item(calmOn ? "\(L("Потише на час")) (\(L("до")) \(time(settings.calmUntil!)))" : L("Потише на час"), #selector(calmHour))
+        let calm = item(calmOn ? "\(L("Потише на час")) (\(LV("до", time(settings.calmUntil!))))" : L("Потише на час"), #selector(calmHour))
         calm.state = calmOn ? .on : .off
         menu.addItem(calm)
         menu.addItem(.separator())

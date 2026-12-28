@@ -19,7 +19,7 @@ enum SignStyle: Int, CaseIterable, Identifiable {
         case .none: return nil
         case .marquee: return "marquee-en"
         case .neon: return "neon-en"
-        case .wire: return Loc.english ? "wire-en" : "wire-ru"
+        case .wire: return Loc.language == .russian ? "wire-ru" : "wire-en"
         }
     }
 }

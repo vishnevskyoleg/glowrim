@@ -171,13 +171,12 @@ enum LoginItem {
         } catch {
             // запись запрещена в Системных настройках: подсказка ниже полезнее текста ошибки
             if !(on && service.status == .requiresApproval) {
-                return (Loc.english ? "Failed: " : "Не получилось: ") + error.localizedDescription
+                return LF("Не получилось: %@", error.localizedDescription)
             }
         }
         remember(on)
         if on && service.status == .requiresApproval {
-            return Loc.english ? "Allow Glowrim in System Settings › General › Login Items."
-                               : "Разрешите Glowrim в «Системных настройках»: «Основные» › «Объекты входа»."
+            return L("Разрешите Glowrim в «Системных настройках»: «Основные» › «Объекты входа».")
         }
         return nil
     }

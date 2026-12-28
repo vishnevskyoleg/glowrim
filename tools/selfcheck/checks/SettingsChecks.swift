@@ -175,11 +175,11 @@ private func placementChecks() {
     Check.ok("значок в Dock: в меню виден, окна закрыты", !AppDelegate.needsDockIcon(chosen: false, menuIconVisible: true, windowOpen: false))
 }
 
-/// Каждая русская строка интерфейса есть в английском словаре, «ё» нет. Исходники читаются из текущей папки.
+/// Каждая русская строка интерфейса есть в словаре каждого языка, «ё» нет. Исходники читаются из текущей папки.
 private func wordChecks() {
     let dir = "Sources/Warmwire/"
     guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir) else { Check.ok("исходники найдены", false); return }
-    let literal = try! NSRegularExpression(pattern: "\\bLF?\\(\"((?:[^\"\\\\]|\\\\.)*)\"")
+    let literal = try! NSRegularExpression(pattern: "\\bL[FV]?\\(\"((?:[^\"\\\\]|\\\\.)*)\"")
     let list = try! NSRegularExpression(pattern: "\\bL\\(\\[([^\\]]*)\\]"), quoted = try! NSRegularExpression(pattern: "\"([^\"]*)\"")
     var used = Set(Assets().models.map(\.title))
     for f in files where f.hasSuffix(".swift") {
@@ -192,9 +192,20 @@ private func wordChecks() {
         }
     }
     Check.ok("строки интерфейса найдены", used.count > 100)
-    Check.equal("строки без перевода", used.filter { Loc.en[$0] == nil }.sorted(), [])
+    /// После этих строк идет время или версия (LV): перевод может поставить значение внутрь.
+    let open: Set = ["до", "Спрятана до", "Доступна версия", "Версия"]
+    for l in Language.allCases where l != .russian {
+        let words = l.words
+        Check.equal("\(l.rawValue): строки без перевода", used.filter { (words[$0] ?? "").isEmpty }.sorted(), [])
+        Check.equal("\(l.rawValue): лишние строки", words.keys.filter { Loc.en[$0] == nil }.sorted(), [])
+        Check.equal("\(l.rawValue): место вставки", words.filter { $0.key.contains("%@") != $0.value.contains("%@") && !open.contains($0.key) }.map(\.key).sorted(), [])
+    }
     Check.equal("буква «ё»", Loc.en.keys.filter { $0.lowercased().contains("\u{451}") }.sorted(), [])
-    Check.equal("место вставки есть в обоих языках", Loc.en.filter { $0.key.contains("%@") != $0.value.contains("%@") }.map(\.key), [])
+    for (tag, want) in [("ru-RU", Language.russian), ("ru", .russian), ("en-GB", .english)] {
+        Check.ok("язык системы \(tag)", Language(tag: tag) == want)
+    }
+    Check.ok("языка нет: английский", Language(tag: "fi-FI") == nil && Language(tag: "") == nil)
+    Check.ok("время после строки", Loc.join("until", "16:30") == "until 16:30" && Loc.join("%@ дейін", "16:30") == "16:30 дейін")
 }
 
 /// Контроллер подписан на питание Mac и, как в программе, живет до выхода.

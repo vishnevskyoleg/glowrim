@@ -15,7 +15,7 @@ enum Updates {
     }
 
     static func read(code: Int, headers: [AnyHashable: Any], data: Data?, error: Error?, installed: String,
-                     english: Bool = Loc.english, now: Date = Date()) -> Answer {
+                     english: Bool = Loc.language != .russian, now: Date = Date()) -> Answer {
         if let e = error as? URLError {
             switch e.code {
             case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
@@ -50,7 +50,7 @@ enum Updates {
         return u
     }
 
-    /// Текст выпуска для окна: половина на нужном языке, без разметки и коротко.
+    /// Текст выпуска для окна: русская половина или английская, она же для остальных языков, без разметки и коротко.
     static func notes(_ body: String, english: Bool) -> String {
         let all = body.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var lines = all
@@ -113,7 +113,7 @@ enum Updates {
             a.informativeText = "Glowrim \(AppName.version)"
             open = nil
         case .available(let version, let notes, let page):
-            a.messageText = "\(L("Доступна версия")) \(version)"
+            a.messageText = LV("Доступна версия", version)
             a.informativeText = notes
             open = page
             button = L("Скачать")
@@ -121,12 +121,10 @@ enum Updates {
             a.informativeText = L("Проверьте подключение к интернету. Последняя версия всегда есть на GitHub.")
         case .limited(let until):
             let time = until.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) }
-            a.informativeText = Loc.english
-                ? "GitHub limits how many checks one network can make. Try again \(time.map { "after \($0)" } ?? "later") or open the release page."
-                : "GitHub ограничивает число проверок из одной сети. Повторите \(time.map { "после \($0)" } ?? "позже") или откройте страницу выпуска."
+            a.informativeText = time.map { LF("GitHub ограничивает число проверок из одной сети. Повторите после %@ или откройте страницу выпуска.", $0) }
+                ?? L("GitHub ограничивает число проверок из одной сети. Повторите позже или откройте страницу выпуска.")
         case .broken:
-            a.informativeText = Loc.english ? "No usable answer from GitHub. Try again later or open the release page."
-                                            : "От GitHub не пришло нужного ответа. Повторите позже или откройте страницу выпуска."
+            a.informativeText = L("От GitHub не пришло нужного ответа. Повторите позже или откройте страницу выпуска.")
         }
         if open != nil {
             a.addButton(withTitle: button)

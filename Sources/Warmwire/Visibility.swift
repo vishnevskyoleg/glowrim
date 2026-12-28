@@ -413,7 +413,7 @@ extension GarlandController {
 
         let text: String?
         switch d.reason {
-        case .until(let u)?: reason = .until(u); text = "\(L("Спрятана до")) \(u.formatted(date: .omitted, time: .shortened))"
+        case .until(let u)?: reason = .until(u); text = LV("Спрятана до", u.formatted(date: .omitted, time: .shortened))
         case .call?: reason = .call; text = L("Спрятана: впереди программа для звонков")
         case .fullScreen?: reason = .fullScreen; text = L("Спрятана: полноэкранное приложение")
         case .off?, .away?, nil: reason = nil; text = nil
