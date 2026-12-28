@@ -14,7 +14,7 @@ A photoreal garland along the edges of every display on Windows 11. Clicks, drag
 - Fewer frames on battery, and an offer to switch to a calm pattern when it is below 20%.
 - A tray icon next to the clock: garland, light mode, calmer for an hour, hide for an hour or until morning, settings, exit. Windows 11 may keep the icon under the arrow.
 - **Ctrl+Alt+G** hides and shows the lights, **Ctrl+Alt+,** opens the settings. You can change both or turn them off.
-- English and Russian.
+- 12 languages: English, Russian, Kazakh, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Japanese, Simplified and Traditional Chinese. Glowrim follows the language of Windows, or pick one in Settings › Behavior.
 - Start at sign-in is off until you turn it on in Settings.
 - No administrator rights. It goes online only when you choose Check for updates, see [Privacy](#privacy).
 

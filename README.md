@@ -69,7 +69,7 @@ Glowrim hangs a garland along the edges of every display: fir, spruce, cedar, sn
 - **Easy on the battery.** Bulbs update 15 times a second instead of 120, and on battery or in Low Power Mode the app switches to a lighter energy saver mode by itself.
 - **Lives in the menu bar.** The menu shows whether the lights are on, hides them for an hour or until morning, and switches garlands. **⌃⌥⌘G** hides the garland, **⌃⌥⌘,** opens settings; you can pick other shortcuts in Settings › Behavior.
 - **Optional lights around the camera notch** on MacBooks that have one.
-- **English and Russian** interface.
+- **12 languages.** English, Russian, Kazakh, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Japanese, Simplified and Traditional Chinese. Glowrim follows the language of macOS; to set another one only for Glowrim, use System Settings › General › Language & Region › Applications.
 
 This list describes the Mac app. The Windows beta has the same garlands and light modes; the differences are [below](#windows).
 
