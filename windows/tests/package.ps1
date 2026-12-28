@@ -69,7 +69,8 @@ if ($done.Count) {
     $summary += ', архив {0:N1} МБ' -f $size
     $data = [IO.File]::ReadAllText("$inside/report.json") | ConvertFrom-Json
     if (Test-Path -LiteralPath "$inside/Glowrim-video.mp4") { $problems += 'Видео записалось без запроса' }
-    foreach ($check in 'Режим festive','Питание от батареи','Выход','Установка','Автозапуск','Обновление поверх работающей','Удаление') {
+    # Установка идет только с -Selection finish, здесь ее нет. Установщик проверяет installer/test.ps1.
+    foreach ($check in 'Режим festive','Питание от батареи','Выход') {
         if (@($data.checks | Where-Object { $_.name -eq $check -and $_.status -eq 'прошло' }).Count -ne 1) { $problems += "Нет успешной проверки: $check" }
     }
     $rows = @($data.checks | ForEach-Object { "| $($_.group) | $($_.name) | $($_.status) | $($_.detail -replace '\|', '/') |" })
