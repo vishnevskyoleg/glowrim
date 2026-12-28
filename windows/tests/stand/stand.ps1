@@ -1,6 +1,6 @@
 # Запускает НЕИЗМЕНЕННЫЙ Test.ps1 из распакованного пакета. Подменены только команды Windows и нативный слой.
 param([string]$Root, [string]$Selection = 'all')
-$env:USERNAME = 'Artem'; $env:COMPUTERNAME = 'ARTEM-PC'
+$env:USERNAME = 'Anton'; $env:COMPUTERNAME = 'ANTON-PC'
 $stub = Join-Path $PSScriptRoot 'Stub.cs'
 function global:Get-CimInstance([string]$Name) {
     switch ($Name) {

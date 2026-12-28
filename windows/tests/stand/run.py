@@ -57,7 +57,7 @@ for r in done:
     print(f"--- {c}: {r['sec']:.1f} с, код {r['code']}, прошло {s['pass']}, не прошло {s['fail']}, не проверено {s['none']}. {r['report']['stop'] or ''}")
     if c != "hang": check(r["zips"] == 1 and not [x for x in r["left"] if x.startswith(("files-", "tmp"))], f"{c}: один ZIP, временных папок не осталось")
     check({"report.html", "report.json", "journal.txt"} <= set(r["names"]), f"{c}: отчет, журнал и JSON внутри")
-    leak = sorted(set(re.findall(r"(?i)artem[\w-]*|petrov", r["raw"])))
+    leak = sorted(set(re.findall(r"(?i)anton[\w-]*|testov", r["raw"])))
     check(not leak, f"{c}: личных данных нет {leak or ''}")
     if c in ("rate", "saver"):
         for x in rows:

@@ -48,7 +48,7 @@ namespace GlowrimTest {
         public static bool Configure(string s) { Checkpoint(); foreach (var p in s.Split(';')) if (p.StartsWith("mode=")) mode = int.Parse(p.Substring(5)); return true; }
         public static bool Battery(int p) { Tick(); if (Case == "saver") return true; percent = p; return true; }
         public static bool Mode(int m) { Checkpoint(); mode = m; if (m == 4) EscAt("mode"); return true; }
-        public static bool Model(int m) { Checkpoint(); model = m; if (Case == "hang" && m == 3) Thread.Sleep(Timeout.Infinite); if (Case == "crash" && m == 3) { alive = false; throw new LostException("Glowrim не отвечает: C:\\Users\\Artem Petrov\\AppData\\Glowrim.exe, ПК ARTEM-PC, artem"); } return true; }
+        public static bool Model(int m) { Checkpoint(); model = m; if (Case == "hang" && m == 3) Thread.Sleep(Timeout.Infinite); if (Case == "crash" && m == 3) { alive = false; throw new LostException("Glowrim не отвечает: C:\\Users\\Anton Testov\\AppData\\Glowrim.exe, ПК ANTON-PC, anton"); } return true; }
         // saver: программа не слушает подставное питание и живет в настоящем режиме экономии, как в отчете 26.12.
         static double Rate { get { return Case == "saver" || percent <= 100 ? 10 : 15; } }
         static void Tick() { frames += clock.Elapsed.TotalSeconds * Rate; clock.Restart(); }
