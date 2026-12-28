@@ -147,6 +147,7 @@ int garlandPage(Builder& b, int top, int width) {
     b.check(id::Snow,x,y,checkWidth,Text::Snow,s.snow);
     y = b.bareCombo(id::Snowfall,x+checkWidth,y,w-checkWidth,
                     {b.t(Text::SnowLight),b.t(Text::SnowModerate),b.t(Text::SnowHeavy)},s.snowfall);
+    b.out.items.back().text = b.t(Text::Snow); // it has no label of its own, a screen reader says this
     return std::max(left,y);
 }
 

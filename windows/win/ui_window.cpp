@@ -3,6 +3,7 @@
 #include <cmath>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <oleacc.h>
 #include <stdexcept>
 #include <uxtheme.h>
 #include <vssym32.h>
@@ -25,6 +26,16 @@ bool painted(Kind k) { return radio(k) || k == Kind::Check; }
 bool dropped(HWND combo) { return SendMessageW(combo,CB_GETDROPPEDSTATE,0,0) != 0; }
 
 // The name for a screen reader. "&&" is the sign itself, a single one would underline a letter.
+// A list without a label in front of it: a screen reader gets the name from here.
+void nameControl(HWND control, const std::string& name) {
+    constexpr CLSID maker = {0xb5f8350b,0x0548,0x48b1,{0xa6,0xee,0x88,0xbd,0x00,0xb4,0xa5,0xe7}};    // CLSID_AccPropServices
+    constexpr IID iid = {0x6e26e776,0x04f0,0x495d,{0x80,0xe4,0x33,0x30,0x35,0x2e,0x31,0x69}};     // IID_IAccPropServices
+    constexpr MSAAPROPID what = {0x608d3df8,0x8128,0x4aa7,{0xa4,0x28,0xf5,0x5e,0x49,0x26,0x72,0x91}}; // PROPID_ACC_NAME
+    IAccPropServices* names = nullptr;
+    if (FAILED(CoCreateInstance(maker,nullptr,CLSCTX_INPROC_SERVER,iid,reinterpret_cast<void**>(&names)))) return;
+    names->SetHwndPropStr(control,DWORD(OBJID_CLIENT),CHILDID_SELF,what,wide(name).c_str());
+    names->Release();
+}
 std::wstring caption(const Item& item) {
     std::wstring s = wide(item.note.empty() ? item.text : item.text+", "+item.note);
     if (item.kind == Kind::Label) return s;
@@ -315,6 +326,7 @@ void UiWindow::update(Control& c, const Item& i, bool fresh) {
         if ((SendMessageW(c.window,BM_GETCHECK,0,0) == BST_CHECKED) != i.on) SendMessageW(c.window,BM_SETCHECK,i.on ? BST_CHECKED : BST_UNCHECKED,0);
         break;
     case Kind::Combo:
+        if (!i.text.empty() && (fresh || old.text != i.text)) nameControl(c.window,i.text);
         if (i.id == id::Snowfall) EnableWindow(c.window,host_.settings().snow);
         // Never under the hands of the person: an open list is refreshed after it closes.
         if (!fresh && dropped(c.window)) { c.item.lines = old.lines; break; }
