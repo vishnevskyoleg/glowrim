@@ -94,7 +94,7 @@ Glowrim for Windows has its own version numbers. See [windows/README.md](windows
 
 #### Known limits
 - No digital signature, so SmartScreen may warn you.
-- Tested on Windows Server in GitHub Actions, not on an ordinary Windows 11 PC yet.
+- Tested on Windows Server in GitHub Actions. We're testing it on an ordinary PC and still finishing it.
 
 <details>
 <summary>По-русски</summary>
@@ -108,7 +108,7 @@ Glowrim for Windows has its own version numbers. See [windows/README.md](windows
 - «Проверить обновления»: запрос к GitHub только по нажатию, уходит только номер версии Glowrim.
 - Автозапуск сначала выключен.
 - Установщик без прав администратора, ZIP без установки остается.
-- Цифровой подписи нет, SmartScreen может показать предупреждение. На обычном ПК с Windows 11 еще не проверяли.
+- Цифровой подписи нет, SmartScreen может показать предупреждение. Проверяем на обычном ПК и дорабатываем.
 </details>
 
 ## [1.0.1] - 2026-12-25
