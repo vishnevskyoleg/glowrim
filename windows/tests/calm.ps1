@@ -25,7 +25,7 @@ $folder = Join-Path $Out 'profile'
 $file = Join-Path $folder 'settings.json'
 # Twinkle is 3, Breathe is 1. Backdrop: 0 automatic, 1 dark.
 function Save-Settings([string]$more = '') {
-    [IO.File]::WriteAllText($file, "{`"app`":`"Glowrim`",`"format`":1,`"mode`":3,`"dimAtCursor`":false,`"hideInFullScreen`":false,`"welcomed`":true$more}")
+    [IO.File]::WriteAllText($file, "{`"app`":`"Glowrim`",`"format`":1,`"mode`":3,`"snow`":false,`"dimAtCursor`":false,`"hideInFullScreen`":false,`"welcomed`":true$more}")
 }
 Save-Settings
 $rows = @(); $script:failed = 0; $script:main = [IntPtr]::Zero

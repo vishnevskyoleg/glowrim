@@ -19,6 +19,10 @@
 {Text::Look, "Modèle"}, // Garland
 {Text::Pattern, "Animation"}, // Pattern
 {Text::Size, "Taille"}, // Size
+{Text::Snow, "Neige"}, // Snow
+{Text::SnowLight, "Légère"}, // Light
+{Text::SnowModerate, "Modérée"}, // Moderate
+{Text::SnowHeavy, "Forte"}, // Heavy
 {Text::Brightness, "Luminosité"}, // Brightness
 {Text::Speed, "Vitesse"}, // Speed
 {Text::Edges, "Bords"}, // Edges
@@ -35,7 +39,7 @@
 {Text::BackdropAuto, "Automatique"}, // Auto
 {Text::BackdropDark, "Sombre"}, // Dark
 {Text::BackdropLight, "Clair"}, // Light
-{Text::WhenToHide, "Pour ne pas gêner"}, // Staying out of the way
+{Text::WhenToHide, "Pour ne pas gêner"}, // Stay out of the way
 {Text::HideInFullScreen, "Masquer dans les apps en plein écran"}, // Hide in full-screen apps
 {Text::DimAtCursor, "Atténuer près du pointeur"}, // Dim near the pointer
 {Text::Launch, "Démarrage"}, // Launch
@@ -44,11 +48,11 @@
 {Text::LaunchTemporary, "Ce dossier est temporaire. Décompressez Glowrim dans un dossier permanent, puis lancez-le depuis cet emplacement."},
 {Text::Hotkey, "Raccourci"}, // Shortcut
 {Text::HotkeyWhat, "Masquer et afficher la guirlande"}, // Hide and show the lights
-{Text::HotkeyNone, "Aucun"}, // None
+{Text::HotkeyNone, "Aucun raccourci"}, // No shortcut
 {Text::HotkeyTaken, "Ce raccourci est déjà utilisé par une autre app. Choisissez-en un autre."},
 {Text::Language, "Langue"}, // Language
 {Text::LanguageAuto, "Langue de Windows"}, // Same as Windows
-{Text::About, "Une guirlande de Noël autour de votre écran"}, // Christmas lights around your screen
+{Text::About, "Un peu de magie de Noël sur votre bureau"},
 {Text::Network, "Glowrim ne se connecte à Internet que lorsque vous cliquez sur « Rechercher des mises à jour ». Aucune donnée vous concernant n’est collectée."},
 {Text::License, "Licence"}, // License
 {Text::LicenseLine, "Gratuit pour un usage non commercial. Code : PolyForm Noncommercial 1.0.0. Les visuels ont leurs propres conditions."},
@@ -56,10 +60,10 @@
 {Text::Source, "Code source"}, // Source code
 {Text::Author, "Auteur : Oleg Vishnevsky"}, // Author: Oleg Vishnevsky
 {Text::Reset, "Réglages par défaut"}, // Default settings
-{Text::ResetLine, "Le modèle, l’animation, la taille et le comportement reviendront à leurs valeurs par défaut."},
+{Text::ResetLine, "La guirlande, l’animation, les raccourcis, la langue et le comportement reviendront à leurs valeurs par défaut."},
 {Text::ResetButton, "Réinitialiser…"}, // Reset…
 {Text::ResetAsk, "Réinitialiser tous les réglages de Glowrim ?"}, // Reset all Glowrim settings?
-{Text::ResetDetails, "Le modèle, l’animation, la taille et le comportement reviendront à leurs valeurs par défaut. Le lancement automatique ne changera pas. Cette action est irréversible."},
+{Text::ResetDetails, "La guirlande, l’animation, les raccourcis, la langue et le comportement reviendront à leurs valeurs par défaut. Le lancement automatique ne changera pas. Cette action est irréversible."},
 {Text::Cancel, "Annuler"}, // Cancel
 {Text::LinkFailed, "Windows n’a pas ouvert le navigateur. Adresse de la page :"},
 {Text::WelcomeHead, "Votre guirlande est allumée"}, // Your lights are on
@@ -90,6 +94,10 @@
 {Text::CalmNo, "Pas maintenant"}, // Not now
 {Text::SignNote, "L’enseigne est suspendue au bord supérieur. Choisissez une option qui inclut le haut."},
 {Text::AuthorSite, "Site de l’auteur"}, // Author's site
+{Text::CalmTypingNote, "« Respiration » s’active après 3 secondes de frappe. Votre animation revient après une pause de 10 secondes."},
+{Text::SaveFailed, "Échec : réglages non enregistrés"}, // Couldn't save your settings
+{Text::WindowError, "Windows n’a pas ouvert la fenêtre de Glowrim. Fermez quelques programmes et réessayez."},
+{Text::NoAnswer, "Glowrim est déjà lancé, mais ne répond pas. Arrêtez-le dans le Gestionnaire des tâches, puis relancez-le."},
 {Text::ModelFir, "Sapin"}, // Fir
 {Text::ModelCedar, "Cèdre et eucalyptus"}, // Cedar & Eucalyptus
 {Text::ModelSpruce, "Épicéa et rosée de cuivre"}, // Spruce in Copper Dew
@@ -117,5 +125,8 @@
 {Text::Download, "Télécharger"}, // Download
 {Text::UpdateLatest, "Vous avez la dernière version"}, // You have the latest version
 {Text::UpdateFailed, "Impossible de rechercher des mises à jour"}, // Couldn't check for updates
-{Text::UpdateFailedNote, "Vérifiez votre connexion Internet. La dernière version est toujours disponible sur GitHub."},
+{Text::UpdateOffline, "Vérifiez votre connexion Internet. La dernière version est toujours disponible sur GitHub."},
+{Text::UpdateLimited, "GitHub limite le nombre de vérifications depuis un même réseau. Réessayez plus tard ou ouvrez la page de la version."},
+{Text::UpdateLimitedUntil, "GitHub limite le nombre de vérifications depuis un même réseau. Réessayez après %@ ou ouvrez la page de la version."},
+{Text::UpdateBroken, "GitHub n’a pas renvoyé de réponse exploitable. Réessayez plus tard ou ouvrez la page de la version."},
 {Text::OpenGitHub, "Ouvrir GitHub"}, // Open GitHub

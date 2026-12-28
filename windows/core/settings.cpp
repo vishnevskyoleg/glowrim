@@ -145,6 +145,7 @@ Settings validate(Settings s) {
     if (!knownMode(s.mode)) s.mode = d.mode;
     // Whole percents, so a saved value reads back exactly.
     s.brightness = s.brightness >= .295 && s.brightness <= 1.005 ? std::round(s.brightness*100)/100 : d.brightness;
+    if (s.snowfall < 0 || s.snowfall > 2) s.snowfall = 0;
     s.thickness = inRange(s.thickness,Thickness::Lush,d.thickness);
     s.speed = inRange(s.speed,Speed::Fast,d.speed);
     s.edges &= EdgeAll;
@@ -177,6 +178,8 @@ std::string serialize(const Settings& raw) {
     number("model",s.model);
     number("mode",s.mode);
     add("brightness",percent == 100 ? "1" : "0."+std::to_string(percent)); // 30 to 99, always two digits
+    flag("snow",s.snow);
+    number("snowfall",s.snowfall);
     number("thickness",s.thickness);
     number("speed",s.speed);
     number("edges",s.edges);
@@ -211,6 +214,8 @@ ParseResult parse(std::string_view text) {
         else if (key == "model") put(s.model,v,0,1e6);
         else if (key == "mode") put(s.mode,v,0,1e6);
         else if (key == "brightness") { if (v.kind == Value::Number) s.brightness = v.number; }
+        else if (key == "snow") put(s.snow,v);
+        else if (key == "snowfall") put(s.snowfall,v,0,2);
         else if (key == "thickness") put(s.thickness,v,0,1e6);
         else if (key == "speed") put(s.speed,v,0,1e6);
         else if (key == "edges") put(s.edges,v,1,EdgeAll);

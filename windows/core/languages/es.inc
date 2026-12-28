@@ -19,6 +19,10 @@
 {Text::Look, "Modelo"}, // Garland
 {Text::Pattern, "Efecto"}, // Pattern
 {Text::Size, "Tamaño"}, // Size
+{Text::Snow, "Nieve"}, // Snow
+{Text::SnowLight, "Ligera"}, // Light
+{Text::SnowModerate, "Moderada"}, // Moderate
+{Text::SnowHeavy, "Intensa"}, // Heavy
 {Text::Brightness, "Brillo"}, // Brightness
 {Text::Speed, "Velocidad"}, // Speed
 {Text::Edges, "Bordes"}, // Edges
@@ -35,7 +39,7 @@
 {Text::BackdropAuto, "Automático"}, // Auto
 {Text::BackdropDark, "Oscuro"}, // Dark
 {Text::BackdropLight, "Claro"}, // Light
-{Text::WhenToHide, "Para que no moleste"}, // Staying out of the way
+{Text::WhenToHide, "Para que no moleste"}, // Stay out of the way
 {Text::HideInFullScreen, "Ocultar en apps a pantalla completa"}, // Hide in full-screen apps
 {Text::DimAtCursor, "Atenuar cerca del puntero"}, // Dim near the pointer
 {Text::Launch, "Inicio automático"}, // Launch
@@ -44,11 +48,11 @@
 {Text::LaunchTemporary, "Esta carpeta es temporal. Descomprime Glowrim en una carpeta permanente y ábrelo desde ahí."},
 {Text::Hotkey, "Atajo"}, // Shortcut
 {Text::HotkeyWhat, "Ocultar y mostrar la guirnalda"}, // Hide and show the lights
-{Text::HotkeyNone, "Ninguno"}, // None
+{Text::HotkeyNone, "Sin atajo"}, // No shortcut
 {Text::HotkeyTaken, "Otra app ya usa este atajo. Elige uno distinto."},
 {Text::Language, "Idioma"}, // Language
 {Text::LanguageAuto, "Idioma de Windows"}, // Same as Windows
-{Text::About, "Luces de Navidad alrededor de tu pantalla"}, // Christmas lights around your screen
+{Text::About, "Un toque navideño para tu escritorio"},
 {Text::Network, "Glowrim solo se conecta a internet cuando haces clic en “Buscar actualizaciones”. No recopila ningún dato sobre ti."},
 {Text::License, "Licencia"}, // License
 {Text::LicenseLine, "Gratis para uso no comercial. Código: PolyForm Noncommercial 1.0.0. Los gráficos tienen sus propias condiciones."},
@@ -56,10 +60,10 @@
 {Text::Source, "Código fuente"}, // Source code
 {Text::Author, "Autor: Oleg Vishnevsky"}, // Author: Oleg Vishnevsky
 {Text::Reset, "Ajustes predeterminados"}, // Default settings
-{Text::ResetLine, "El modelo, el efecto, el tamaño y el comportamiento volverán a sus valores predeterminados."},
+{Text::ResetLine, "La guirnalda, el efecto, los atajos, el idioma y el comportamiento volverán a sus valores predeterminados."},
 {Text::ResetButton, "Restablecer…"}, // Reset…
 {Text::ResetAsk, "¿Restablecer todos los ajustes de Glowrim?"}, // Reset all Glowrim settings?
-{Text::ResetDetails, "El modelo, el efecto, el tamaño y el comportamiento volverán a sus valores predeterminados. El inicio automático no cambiará. Esta acción no se puede deshacer."},
+{Text::ResetDetails, "La guirnalda, el efecto, los atajos, el idioma y el comportamiento volverán a sus valores predeterminados. El inicio automático no cambiará. Esta acción no se puede deshacer."},
 {Text::Cancel, "Cancelar"}, // Cancel
 {Text::LinkFailed, "Windows no abrió el navegador. Dirección de la página:"},
 {Text::WelcomeHead, "Tu guirnalda ya está encendida"}, // Your lights are on
@@ -90,6 +94,10 @@
 {Text::CalmNo, "Ahora no"}, // Not now
 {Text::SignNote, "El letrero cuelga del borde superior. Elige una opción que incluya ese borde."},
 {Text::AuthorSite, "Sitio del autor"}, // Author's site
+{Text::CalmTypingNote, "Tras 3 segundos escribiendo se activa “Respiración”. Tu efecto vuelve después de una pausa de 10 segundos."},
+{Text::SaveFailed, "No se guardaron los ajustes"}, // Couldn't save your settings
+{Text::WindowError, "Windows no abrió la ventana de Glowrim. Cierra algunos programas e inténtalo de nuevo."},
+{Text::NoAnswer, "Glowrim ya está abierto, pero no responde. Finalízalo en el Administrador de tareas y vuelve a abrirlo."},
 {Text::ModelFir, "Abeto"}, // Fir
 {Text::ModelCedar, "Cedro y eucalipto"}, // Cedar & Eucalyptus
 {Text::ModelSpruce, "Pícea con rocío de cobre"}, // Spruce in Copper Dew
@@ -117,5 +125,8 @@
 {Text::Download, "Descargar"}, // Download
 {Text::UpdateLatest, "Tienes la última versión"}, // You have the latest version
 {Text::UpdateFailed, "No se pudieron buscar actualizaciones"}, // Couldn't check for updates
-{Text::UpdateFailedNote, "Revisa tu conexión a internet. La última versión siempre está en GitHub."},
+{Text::UpdateOffline, "Revisa tu conexión a internet. La última versión siempre está en GitHub."},
+{Text::UpdateLimited, "GitHub limita las comprobaciones que se pueden hacer desde una misma red. Inténtalo de nuevo más tarde o abre la página de la versión."},
+{Text::UpdateLimitedUntil, "GitHub limita las comprobaciones que se pueden hacer desde una misma red. Inténtalo de nuevo después de esta hora (%@) o abre la página de la versión."},
+{Text::UpdateBroken, "GitHub no dio una respuesta válida. Inténtalo de nuevo más tarde o abre la página de la versión."},
 {Text::OpenGitHub, "Abrir GitHub"}, // Open GitHub

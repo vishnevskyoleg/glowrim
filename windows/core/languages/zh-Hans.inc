@@ -19,6 +19,10 @@
 {Text::Look, "样式"}, // Garland
 {Text::Pattern, "灯效"}, // Pattern
 {Text::Size, "粗细"}, // Size
+{Text::Snow, "飘雪"}, // Snow
+{Text::SnowLight, "小雪"}, // Light
+{Text::SnowModerate, "中雪"}, // Moderate
+{Text::SnowHeavy, "大雪"}, // Heavy
 {Text::Brightness, "亮度"}, // Brightness
 {Text::Speed, "速度"}, // Speed
 {Text::Edges, "位置"}, // Edges
@@ -35,7 +39,7 @@
 {Text::BackdropAuto, "自动"}, // Auto
 {Text::BackdropDark, "深色"}, // Dark
 {Text::BackdropLight, "浅色"}, // Light
-{Text::WhenToHide, "减少打扰"}, // Staying out of the way
+{Text::WhenToHide, "减少打扰"}, // Stay out of the way
 {Text::HideInFullScreen, "使用全屏应用时隐藏"}, // Hide in full-screen apps
 {Text::DimAtCursor, "鼠标指针靠近时变暗"}, // Dim near the pointer
 {Text::Launch, "启动"}, // Launch
@@ -44,11 +48,11 @@
 {Text::LaunchTemporary, "这是临时文件夹。请把 Glowrim 解压到固定的文件夹，再从那里启动。"},
 {Text::Hotkey, "快捷键"}, // Shortcut
 {Text::HotkeyWhat, "显示或隐藏彩灯"}, // Hide and show the lights
-{Text::HotkeyNone, "不使用"}, // None
+{Text::HotkeyNone, "不使用快捷键"}, // No shortcut
 {Text::HotkeyTaken, "此快捷键已被其他应用占用，请换一个。"},
 {Text::Language, "语言"}, // Language
 {Text::LanguageAuto, "跟随 Windows"}, // Same as Windows
-{Text::About, "挂在屏幕四周的圣诞彩灯"}, // Christmas lights around your screen
+{Text::About, "给桌面添点圣诞气氛"},
 {Text::Network, "只有在你点击“检查更新”时，Glowrim 才会联网。它不收集你的任何信息。"},
 {Text::License, "许可协议"}, // License
 {Text::LicenseLine, "可免费用于非商业用途。代码：PolyForm Noncommercial 1.0.0。图像素材另有使用条款。"},
@@ -56,10 +60,10 @@
 {Text::Source, "源代码"}, // Source code
 {Text::Author, "作者：Oleg Vishnevsky"}, // Author: Oleg Vishnevsky
 {Text::Reset, "默认设置"}, // Default settings
-{Text::ResetLine, "样式、灯效、粗细和行为将恢复为默认值。"},
+{Text::ResetLine, "样式、灯效、快捷键、语言和行为将恢复为默认值。"},
 {Text::ResetButton, "重置…"}, // Reset…
 {Text::ResetAsk, "要重置 Glowrim 的所有设置吗？"}, // Reset all Glowrim settings?
-{Text::ResetDetails, "样式、灯效、粗细和行为将恢复为默认值。登录时自动启动的设置保持不变。此操作无法撤销。"},
+{Text::ResetDetails, "样式、灯效、快捷键、语言和行为将恢复为默认值。登录时自动启动的设置保持不变。此操作无法撤销。"},
 {Text::Cancel, "取消"}, // Cancel
 {Text::LinkFailed, "Windows 未能打开浏览器。网页地址："},
 {Text::WelcomeHead, "彩灯已经亮起来了"}, // Your lights are on
@@ -90,6 +94,10 @@
 {Text::CalmNo, "暂不"}, // Not now
 {Text::SignNote, "发光字挂在屏幕顶部，请选择包含顶部的位置。"},
 {Text::AuthorSite, "作者网站"}, // Author's site
+{Text::CalmTypingNote, "连续打字 3 秒后切换到“呼吸”，停顿 10 秒后恢复原来的灯效。"},
+{Text::SaveFailed, "无法保存设置"}, // Couldn't save your settings
+{Text::WindowError, "Windows 未能打开 Glowrim 窗口。请关闭几个应用后重试。"},
+{Text::NoAnswer, "Glowrim 已在运行，但没有响应。请在任务管理器中结束它，然后重新打开。"},
 {Text::ModelFir, "冷杉"}, // Fir
 {Text::ModelCedar, "雪松与尤加利"}, // Cedar & Eucalyptus
 {Text::ModelSpruce, "铜露云杉"}, // Spruce in Copper Dew
@@ -117,5 +125,8 @@
 {Text::Download, "下载"}, // Download
 {Text::UpdateLatest, "已是最新版本"}, // You have the latest version
 {Text::UpdateFailed, "无法检查更新"}, // Couldn't check for updates
-{Text::UpdateFailedNote, "请检查网络连接。最新版本始终可以在 GitHub 上找到。"},
+{Text::UpdateOffline, "请检查网络连接。最新版本始终可以在 GitHub 上找到。"},
+{Text::UpdateLimited, "GitHub 会限制同一网络的检查次数。请稍后重试，或打开发布页面。"},
+{Text::UpdateLimitedUntil, "GitHub 会限制同一网络的检查次数。请在 %@ 之后重试，或打开发布页面。"},
+{Text::UpdateBroken, "GitHub 没有返回可用的结果。请稍后重试，或打开发布页面。"},
 {Text::OpenGitHub, "打开 GitHub"}, // Open GitHub

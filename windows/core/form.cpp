@@ -108,9 +108,10 @@ void header(Builder& b, int width) {
     // The button keeps its width when Hide becomes Show.
     const int button = std::max(b.buttonWidth(b.t(Text::Show)),b.buttonWidth(b.t(Text::Hide)));
     const int left = width-margin-button;
-    const int text = b.size(b.s.status,Style::Body).h, start = x+b.px(12);
-    Item& status = b.add(Kind::Label,id::Status,{start,y+(h-text)/2,left-b.px(16)-start,text},b.s.status);
-    status.style = Style::Secondary;
+    const std::string line = b.s.saveFailed ? b.t(Text::SaveFailed) : b.s.status;
+    const int text = b.size(line,Style::Body).h, start = x+b.px(12);
+    Item& status = b.add(Kind::Label,id::Status,{start,y+(h-text)/2,left-b.px(16)-start,text},line);
+    status.style = b.s.saveFailed ? Style::Error : Style::Secondary;
     status.right = true;
     b.add(Kind::Button,id::Toggle,{left,y+b.px(2),button,b.px(32)},b.t(b.s.hidden ? Text::Show : Text::Hide));
 }
@@ -141,6 +142,11 @@ int garlandPage(Builder& b, int top, int width) {
     y = b.combo(id::Backdrop,x,y,w,Text::Backdrop,{b.t(Text::BackdropAuto),b.t(Text::BackdropDark),b.t(Text::BackdropLight)},int(s.backdrop))+gap;
     y = b.combo(id::Sign,x,y,w,Text::Sign,{b.t(Text::SignNone),b.t(Text::SignMarquee),b.t(Text::SignNeon),b.t(Text::SignWire)},int(s.sign));
     if (s.sign != Sign::None && !(s.edges & EdgeTop)) y = b.label(x,y+b.px(6),w,b.t(Text::SignNote),Style::Secondary);
+    y += gap;
+    const int checkWidth = b.px(98);
+    b.check(id::Snow,x,y,checkWidth,Text::Snow,s.snow);
+    y = b.bareCombo(id::Snowfall,x+checkWidth,y,w-checkWidth,
+                    {b.t(Text::SnowLight),b.t(Text::SnowModerate),b.t(Text::SnowHeavy)},s.snowfall);
     return std::max(left,y);
 }
 
@@ -163,6 +169,7 @@ int behaviorPage(Builder& b, int top, int width) {
     y = b.check(id::Calls,x,y,w,Text::HideOnCalls,s.hideOnCalls);
     y = b.label(x+b.px(28),y,w-b.px(28),b.t(Text::CallsNote),Style::Secondary)+b.px(4);
     y = b.check(id::CalmTyping,x,y,w,Text::CalmWhileTyping,s.calmWhileTyping);
+    y = b.label(x+b.px(28),y,w-b.px(28),b.t(Text::CalmTypingNote),Style::Secondary)+b.px(4);
     y = b.check(id::DimAtCursor,x,y,w,Text::DimAtCursor,s.dimAtCursor)+gap;
     y = b.label(x,y,w,b.t(Text::Launch),Style::Strong)+b.px(4);
     y = b.check(id::Autostart,x,y,w,Text::LaunchAtLogin,s.autostart);
@@ -206,12 +213,13 @@ void welcomePage(Builder& b) {
     if (b.s.hotkeyTaken) y = b.label(x,y,w,b.t(Text::WelcomeNoKeys))+b.px(8);
     else if (!key.empty()) y = b.label(x,y,w,text(Text::WelcomeKeys,b.s.language,key))+b.px(8);
     const int done = b.buttonWidth(b.t(Text::Done));
-    const int bottom = b.check(id::Autostart,x,y+b.px(8),w-done-b.px(16),Text::LaunchAtLogin,b.s.settings.autostart);
-    if (b.s.launchFailed) b.label(x,bottom,w-done-b.px(16),b.t(b.s.launchTemporary ? Text::LaunchTemporary : Text::LaunchFailed),Style::Error);
+    int bottom = b.check(id::Autostart,x,y+b.px(8),w-done-b.px(16),Text::LaunchAtLogin,b.s.launchOffer && !b.s.launchTemporary);
+    b.out.items.back().disabled = b.s.launchTemporary;
+    if (b.s.launchFailed || b.s.launchTemporary) bottom = b.label(x,bottom,w-done-b.px(16),b.t(b.s.launchTemporary ? Text::LaunchTemporary : Text::LaunchFailed),
+                                                                  b.s.launchTemporary ? Style::Secondary : Style::Error);
     b.button(id::Done,x+w-done,y+b.px(8),Text::Done);
     b.out.items.back().main = true;
-    const Rect last = b.out.items[b.out.items.size()-2].rect;
-    b.finish(width,std::max(bottom,last.bottom())+b.px(20));
+    b.finish(width,std::max(bottom,b.out.items.back().rect.bottom())+b.px(20));
 }
 
 // Comes by itself in the corner and never takes the focus.
@@ -258,6 +266,8 @@ bool applyItem(Settings& s, int item, int value) {
     for (Mode m : orderedModes) if (item == id::Mode+int(m)) { s.mode = m; return true; }
     if (value < 0) return false;
     switch (item) {
+    case id::Snow: s.snow = value != 0; return true;
+    case id::Snowfall: if (value > 2) return false; s.snowfall = value; return true;
     case id::Brightness: s.brightness = std::clamp(value,30,100)/100.; return true;
     case id::FullScreen: s.hideInFullScreen = value; return true;
     case id::DimAtCursor: s.dimAtCursor = value; return true;

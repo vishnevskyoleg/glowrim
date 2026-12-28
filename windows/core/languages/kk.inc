@@ -19,6 +19,10 @@
 {Text::Look, "Түрі"}, // Garland
 {Text::Pattern, "Жыпылықтауы"}, // Pattern
 {Text::Size, "Қалыңдығы"}, // Size
+{Text::Snow, "Қар"}, // Snow
+{Text::SnowLight, "Аздаған"}, // Light
+{Text::SnowModerate, "Орташа"}, // Moderate
+{Text::SnowHeavy, "Қалың"}, // Heavy
 {Text::Brightness, "Жарықтығы"}, // Brightness
 {Text::Speed, "Жылдамдығы"}, // Speed
 {Text::Edges, "Жиектері"}, // Edges
@@ -35,7 +39,7 @@
 {Text::BackdropAuto, "Авто"}, // Auto
 {Text::BackdropDark, "Қараңғы"}, // Dark
 {Text::BackdropLight, "Ашық"}, // Light
-{Text::WhenToHide, "Жұмысқа кедергі болмау"}, // Staying out of the way
+{Text::WhenToHide, "Жұмысқа кедергі болмау"}, // Stay out of the way
 {Text::HideInFullScreen, "Толық экранды қолданбаларда жасыру"}, // Hide in full-screen apps
 {Text::DimAtCursor, "Меңзер жанында күңгірттеу"}, // Dim near the pointer
 {Text::Launch, "Іске қосу"}, // Launch
@@ -44,11 +48,11 @@
 {Text::LaunchTemporary, "Бұл уақытша қалта. Glowrim-ді тұрақты қалтаға шығарып, сол жерден іске қосыңыз."},
 {Text::Hotkey, "Пернелер тіркесімі"}, // Shortcut
 {Text::HotkeyWhat, "Гирлянданы жасыру және көрсету"}, // Hide and show the lights
-{Text::HotkeyNone, "Жоқ"}, // None
+{Text::HotkeyNone, "Тіркесім жоқ"}, // No shortcut
 {Text::HotkeyTaken, "Бұл тіркесімді басқа қолданба пайдаланады. Басқасын таңдаңыз."},
 {Text::Language, "Тіл"}, // Language
 {Text::LanguageAuto, "Windows тілімен бірдей"}, // Same as Windows
-{Text::About, "Экран айналасындағы жаңажылдық гирлянда"}, // Christmas lights around your screen
+{Text::About, "Жұмыс үстеліңізге жаңажылдық көңіл күй сыйлаңыз"},
 {Text::Network, "Glowrim интернетке «Жаңартуларды тексеру» түймесін басқаныңызда ғана қосылады. Сіз туралы ешқандай дерек жинамайды."},
 {Text::License, "Лицензия"}, // License
 {Text::LicenseLine, "Коммерциялық емес мақсатта тегін. Код: PolyForm Noncommercial 1.0.0. Суреттердің өз шарттары бар."},
@@ -56,10 +60,10 @@
 {Text::Source, "Бастапқы код"}, // Source code
 {Text::Author, "Авторы: Олег Вишневский"}, // Author: Oleg Vishnevsky
 {Text::Reset, "Әдепкі параметрлер"}, // Default settings
-{Text::ResetLine, "Гирлянданың түрі, жыпылықтауы, қалыңдығы мен іс-әрекеті бастапқы күйге қайтады."},
+{Text::ResetLine, "Гирлянданың түрі, жыпылықтауы, пернелер тіркесімдері, қолданба тілі мен іс-әрекеті бастапқы күйге қайтады."},
 {Text::ResetButton, "Бастапқы күйге қайтару…"}, // Reset…
 {Text::ResetAsk, "Glowrim параметрлерінің бәрін бастапқы күйге қайтару керек пе?"}, // Reset all Glowrim settings?
-{Text::ResetDetails, "Гирлянданың түрі, жыпылықтауы, қалыңдығы мен іс-әрекеті бастапқы күйге қайтады. Автоматты іске қосу өзгермейді. Бұл әрекетті кері қайтару мүмкін емес."},
+{Text::ResetDetails, "Гирлянданың түрі, жыпылықтауы, пернелер тіркесімдері, қолданба тілі мен іс-әрекеті бастапқы күйге қайтады. Жүйеге кіргенде іске қосу өзгермейді. Бұл әрекетті кері қайтару мүмкін емес."},
 {Text::Cancel, "Бас тарту"}, // Cancel
 {Text::LinkFailed, "Windows браузерді ашпады. Бет мекенжайы:"},
 {Text::WelcomeHead, "Гирлянда жанды"}, // Your lights are on
@@ -90,6 +94,10 @@
 {Text::CalmNo, "Қазір емес"}, // Not now
 {Text::SignNote, "Жазу жоғарғы жиекте ілулі тұрады. Жоғарғы жиек кіретін жиектерді таңдаңыз."},
 {Text::AuthorSite, "Автор сайты"}, // Author's site
+{Text::CalmTypingNote, "Мәтінді 3 секунд терсеңіз, «Тыныс» қосылады. 10 секунд кідірістен кейін таңдаған режиміңіз қайта оралады."},
+{Text::SaveFailed, "Параметрлер сақталмады"}, // Couldn't save your settings
+{Text::WindowError, "Windows жүйесі Glowrim терезесін ашпады. Бірнеше бағдарламаны жауып, әрекетті қайталаңыз."},
+{Text::NoAnswer, "Glowrim іске қосылып тұр, бірақ жауап бермейді. Оны Тапсырмалар реттегішінде аяқтап, қайта іске қосыңыз."},
 {Text::ModelFir, "Майқарағай"}, // Fir
 {Text::ModelCedar, "Кедр және эвкалипт"}, // Cedar & Eucalyptus
 {Text::ModelSpruce, "Мыс шық қонған шырша"}, // Spruce in Copper Dew
@@ -117,5 +125,8 @@
 {Text::Download, "Жүктеп алу"}, // Download
 {Text::UpdateLatest, "Соңғы нұсқа орнатылған"}, // You have the latest version
 {Text::UpdateFailed, "Жаңартуларды тексеру мүмкін болмады"}, // Couldn't check for updates
-{Text::UpdateFailedNote, "Интернет байланысын тексеріңіз. Соңғы нұсқа әрқашан GitHub сайтында бар."},
+{Text::UpdateOffline, "Интернет байланысын тексеріңіз. Соңғы нұсқа әрқашан GitHub сайтында бар."},
+{Text::UpdateLimited, "GitHub бір желіден келетін тексерулер санын шектейді. Кейінірек қайталап көріңіз немесе шығарылым бетін ашыңыз."},
+{Text::UpdateLimitedUntil, "GitHub бір желіден келетін тексерулер санын шектейді. %@ уақытынан кейін қайталап көріңіз немесе шығарылым бетін ашыңыз."},
+{Text::UpdateBroken, "GitHub сайтынан жарамды жауап келмеді. Кейінірек қайталап көріңіз немесе шығарылым бетін ашыңыз."},
 {Text::OpenGitHub, "GitHub сайтын ашу"}, // Open GitHub

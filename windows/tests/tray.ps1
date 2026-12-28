@@ -9,7 +9,7 @@ $Out = (Resolve-Path -LiteralPath $Out).ProviderPath
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using System.Threading;
-public class Item { public string Text; public bool Checked, Line; public int X, Y; }
+public class Item { public string Text; public bool Checked, Line, Gray; public int X, Y; }
 public static class Tray {
     delegate bool Proc(IntPtr h, IntPtr l);
     [StructLayout(LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
@@ -32,9 +32,11 @@ public static class Tray {
     public static void Dpi() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
     public static IntPtr Owner() { return FindWindowW("Glowrim.Main", null); }
     // 1 ровно, 2 живой свет, 3 скрыто, -1 нет ответа
-    public static int State() {
+    public static int State() { return Ask(0); }
+    // 5: выбранная модель.
+    public static int Ask(int what) {
         IntPtr r; Dpi();
-        return SendMessageTimeoutW(Owner(), 0x8003, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r) == IntPtr.Zero ? -1 : (int)r;
+        return SendMessageTimeoutW(Owner(), 0x8003, new IntPtr(what), IntPtr.Zero, 2, 2000, out r) == IntPtr.Zero ? -1 : (int)r;
     }
     public static int[] IconRect() {
         IconId id = new IconId(); id.Size = Marshal.SizeOf(typeof(IconId)); id.Window = Owner(); id.Id = 1;
@@ -54,21 +56,48 @@ public static class Tray {
     public static bool BranchVisible(int pid) { return Window(pid, "Glowrim.Overlay") != IntPtr.Zero; }
     public static bool SettingsOpen(int pid) { return Window(pid, "Glowrim.Window") != IntPtr.Zero; }
     public static bool MenuOpen(int pid) { return Window(pid, "#32768") != IntPtr.Zero; }
-    public static Item[] Menu(int pid) {
+    public static Item[] Menu(int pid) { return Read(Window(pid, "#32768")); }
+    // Меню или подменю, в котором есть такая строка.
+    public static Item[] MenuWith(int pid, string text) {
+        List<IntPtr> all = new List<IntPtr>();
+        EnumWindows(delegate(IntPtr h, IntPtr l) {
+            uint p; GetWindowThreadProcessId(h, out p);
+            StringBuilder s = new StringBuilder(64); GetClassNameW(h, s, 64);
+            if (p == pid && IsWindowVisible(h) && s.ToString() == "#32768") all.Add(h);
+            return true;
+        }, IntPtr.Zero);
+        foreach (IntPtr h in all) { Item[] list = Read(h); foreach (Item i in list) if (i.Text == text) return list; }
+        return new Item[0];
+    }
+    static Item[] Read(IntPtr h) {
         Dpi();
-        IntPtr m; IntPtr h = Window(pid, "#32768");
+        IntPtr m;
         if (h == IntPtr.Zero || SendMessageTimeoutW(h, 0x1E1, IntPtr.Zero, IntPtr.Zero, 2, 2000, out m) == IntPtr.Zero) return new Item[0];
         List<Item> list = new List<Item>();
         for (uint i = 0; i < GetMenuItemCount(m); i++) {
             StringBuilder s = new StringBuilder(200); GetMenuStringW(m, i, s, 200, 0x400);
             // A submenu (0x10) has its number of lines in the high byte: eight of them look like a separator.
             uint f = GetMenuState(m, i, 0x400); Box b; GetMenuItemRect(IntPtr.Zero, m, i, out b);
-            list.Add(new Item { Text = s.ToString().Split('\t')[0], Checked = (f & 0x18) == 8, Line = (f & 0x810) == 0x800, X = (b.L + b.R) / 2, Y = (b.T + b.B) / 2 });
+            list.Add(new Item { Text = s.ToString().Split('\t')[0], Checked = (f & 0x18) == 8, Line = (f & 0x810) == 0x800, Gray = (f & 3) != 0, X = (b.L + b.R) / 2, Y = (b.T + b.B) / 2 });
         }
         return list.ToArray();
     }
+    [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point pt);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    public static long RootAt(int x, int y) {
+        Dpi();
+        return GetAncestor(WindowFromPoint(new Point { X = x, Y = y }), 2).ToInt64();
+    }
+    public static void Move(int x, int y) { Dpi(); SetCursorPos(x, y); }
     public static void Click(int x, int y, bool right) {
-        Dpi(); SetCursorPos(x, y); Thread.Sleep(150);
+        Move(x, y); Thread.Sleep(150);
+        PressAt(x, y, right);
+    }
+    public static void PressAt(int x, int y, bool right) {
+        Point p;
+        if (!GetCursorPos(out p) || p.X != x || p.Y != y) throw new InvalidOperationException("Pointer moved before click");
         mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(40); mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero);
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, string l, uint f, uint ms, out IntPtr r);
@@ -99,9 +128,40 @@ function Get-Buttons {
         foreach ($b in $w.FindAll('Descendants', $kind)) {
             $r = $b.Current.BoundingRectangle
             if ($b.Current.IsOffscreen -or $r.IsEmpty -or $r.Width -lt 1) { continue }
-            @{ window = $w.Current.ClassName; name = $b.Current.Name; id = $b.Current.AutomationId; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
+            @{ root = $w.Current.NativeWindowHandle; window = $w.Current.ClassName; name = $b.Current.Name; id = $b.Current.AutomationId; x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
         }
     }
+}
+# Explorer exposes a button before its flyout has reached the final position.
+# The XAML child at the pointer is not necessarily the UI Automation button.
+# Match its top-level HWND to the Explorer window that owns the current button bounds.
+function Test-IconPoint($button) {
+    return $button.root -ne 0 -and [Tray]::RootAt($button.x, $button.y) -eq $button.root
+}
+function Press-GlowrimIcon([bool]$right) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $last = ''; $stableAt = 0; $trace = @()
+    while ($clock.ElapsedMilliseconds -lt 4000) {
+        $buttons = @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' })
+        if ($buttons.Count -eq 1) {
+            $b = $buttons[0]
+            $key = "$($b.window) hwnd=$($b.root) $($b.x),$($b.y)"
+            if ($last -ne $key) {
+                $last = $key
+                $trace += $key
+                [Tray]::Move($b.x, $b.y)
+                $stableAt = $clock.ElapsedMilliseconds
+            } elseif ($clock.ElapsedMilliseconds - $stableAt -ge 200 -and (Test-IconPoint $b)) {
+                [Tray]::PressAt($b.x, $b.y, $right)
+                Write-Host "  Tray hit: $($trace -join ' -> '), right=$right"
+                return
+            }
+        } else { $last = '' }
+        Start-Sleep -Milliseconds 60
+    }
+    if ($b) { Write-Host "  Window at point: $([Tray]::RootAt($b.x, $b.y)), expected $($b.root)" }
+    Save-Screen 'tray-no-target'
+    throw "Нет устойчивой точки на значке Glowrim. $($trace -join ' -> ')"
 }
 $script:how = ''
 function Open-Menu([bool]$right) {
@@ -116,13 +176,9 @@ function Open-Menu([bool]$right) {
         $arrow = @(Get-Buttons | Where-Object { $_.name -match 'hidden icons|скрытые значки' -or $_.id -eq 'SystemTrayIcon' -and $_.name -match 'Show|Hidden' })
         if (-not $arrow.Count) { throw 'ни значка Glowrim, ни стрелки скрытых значков на панели задач нет' }
         [Tray]::Click($arrow[0].x, $arrow[0].y, $false)
-        [void](Wait-For { $script:icon = @(Get-Buttons | Where-Object { $_.name -like 'Glowrim*' }); $script:icon.Count } 4000)
-        $icon = $script:icon
-        if (-not $icon.Count) { Save-Screen 'tray-no-icon'; throw 'под стрелкой значка Glowrim нет' }
         $script:how = 'значок под стрелкой'
-        Start-Sleep -Milliseconds 400
     }
-    [Tray]::Click($icon[0].x, $icon[0].y, $right)
+    Press-GlowrimIcon $right
     if (-not (Wait-For { [Tray]::MenuOpen($glow.Id) })) { Save-Screen 'tray-no-menu'; throw "нажатие на значок не открыло меню, $how" }
     Start-Sleep -Milliseconds 250
     return [Tray]::Menu($glow.Id)
@@ -156,7 +212,7 @@ Set-LightTheme 1
 $rows = @(); $bad = 0
 function Step([string]$name, [scriptblock]$body) {
     try { $status = 'прошло'; $text = "$(& $body)" }
-    catch { $status = 'не прошло'; $text = $_.Exception.Message; $script:bad++; [Tray]::Esc(); Start-Sleep -Milliseconds 300 }
+    catch { $status = 'не прошло'; $text = $_.Exception.Message; $script:bad++; [Tray]::Esc(); Start-Sleep -Milliseconds 300; if ([Tray]::MenuOpen($glow.Id)) { [Tray]::Esc(); Start-Sleep -Milliseconds 300 } }
     $script:rows += "| $name | $status | $text |"
     Write-Host "[$status] $name. $text"
 }
@@ -187,6 +243,25 @@ try {
         Assert-State 2 $true; 'гирлянда на месте'
     }
     Step 'Спрятать' { Select-Item 'Hide lights'; Assert-State 3 $false; 'гирлянда исчезла' }
+    Step 'Гирлянда выключена: прятать на время нечего, выбор вида ее не зажигает' {
+        $m = Open-Menu $true
+        $gray = @($m | Where-Object { $_.Gray -and $_.Text -like 'Hide *' })
+        if ($gray.Count -ne 2) { throw "серых пунктов «спрятать» $($gray.Count) вместо двух" }
+        $sub = @($m | Where-Object { $_.Text -eq 'Garland' }); if (-not $sub.Count) { throw 'нет подменю Garland' }
+        [Tray]::Click($sub[0].X, $sub[0].Y, $false)
+        if (-not (Wait-For { ($script:fir = @([Tray]::MenuWith($glow.Id, 'Fir') | Where-Object { $_.Text -eq 'Fir' })).Count })) { throw 'подменю не открылось' }
+        [Tray]::Click($script:fir[0].X, $script:fir[0].Y, $false)
+        if (-not (Wait-For { [Tray]::Ask(5) -eq 0 })) { throw "модель $([Tray]::Ask(5)) вместо 0" }
+        Start-Sleep -Milliseconds 700; Assert-State 3 $false
+        'оба пункта серые, модель сменилась, гирлянда осталась выключенной'
+    }
+    Step 'Гирлянда горит: прятать на время можно' {
+        Select-Item 'Show lights' $true; Assert-State 2 $true
+        $gray = @(Open-Menu $true | Where-Object { $_.Gray -and $_.Text -like 'Hide *' })
+        [Tray]::Esc(); [void](Wait-For { -not [Tray]::MenuOpen($glow.Id) })
+        if ($gray.Count) { throw 'пункты остались серыми' }
+        Select-Item 'Hide lights'; Assert-State 3 $false; 'пункты доступны'
+    }
     Step 'Показать' { Select-Item 'Show lights' $true; Assert-State 2 $true; 'гирлянда вернулась' }
     Step 'Настройки' {
         Select-Item 'Settings…'

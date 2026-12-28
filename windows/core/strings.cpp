@@ -39,6 +39,10 @@ constexpr const char* table[][2] = {
     {"Garland", "Вид"}, // Look
     {"Pattern", "Мигание"}, // Pattern
     {"Size", "Размер"}, // Size
+    {"Snow", "Снег"}, // Snow
+    {"Light", "Слабый"}, // SnowLight
+    {"Moderate", "Умеренный"}, // SnowModerate
+    {"Heavy", "Сильный"}, // SnowHeavy
     {"Brightness", "Яркость"}, // Brightness
     {"Speed", "Скорость"}, // Speed
     {"Edges", "Края"}, // Edges
@@ -55,7 +59,7 @@ constexpr const char* table[][2] = {
     {"Auto", "Авто"}, // BackdropAuto
     {"Dark", "Темный"}, // BackdropDark
     {"Light", "Светлый"}, // BackdropLight
-    {"Staying out of the way", "Чтобы не мешала"}, // WhenToHide
+    {"Stay out of the way", "Не мешать работе"}, // WhenToHide
     {"Hide in full-screen apps", "Прятать в полноэкранных приложениях"}, // HideInFullScreen
     {"Dim near the pointer", "Приглушать рядом с курсором"}, // DimAtCursor
     {"Launch", "Запуск"}, // Launch
@@ -66,12 +70,12 @@ constexpr const char* table[][2] = {
      "Это временная папка. Распакуйте Glowrim в постоянную и запустите оттуда."}, // LaunchTemporary
     {"Shortcut", "Клавиши"}, // Hotkey
     {"Hide and show the lights", "Спрятать и показать гирлянду"}, // HotkeyWhat
-    {"None", "Не использовать"}, // HotkeyNone
+    {"No shortcut", "Без клавиш"}, // HotkeyNone
     {"Another app uses this shortcut. Choose a different one.",
      "Эти клавиши заняты другой программой. Выберите другое сочетание."},
     {"Language", "Язык"}, // Language
     {"Same as Windows", "Как в Windows"}, // LanguageAuto
-    {"Christmas lights around your screen", "Новогодняя гирлянда вокруг экрана"}, // About
+    {"Add some Christmas spirit to your desktop", "Добавь себе новогоднего настроения"}, // About
     {"Glowrim goes online only when you click Check for updates. It collects nothing about you.",
      "Программа выходит в сеть, только когда вы нажимаете «Проверить обновления». Данных о вас не собирает."},
     {"License", "Лицензия"}, // License
@@ -81,17 +85,17 @@ constexpr const char* table[][2] = {
     {"Source code", "Исходный код"}, // Source
     {"Author: Oleg Vishnevsky", "Автор: Олег Вишневский"}, // Author
     {"Default settings", "Настройки по умолчанию"}, // Reset
-    {"Garland, pattern, size and behavior go back to their defaults.",
-     "Вид, мигание, размер и поведение вернутся к исходным."},
+    {"Lights, pattern, shortcuts, language and behavior go back to their defaults.",
+     "Вид, мигание, клавиши, язык и поведение вернутся к исходным."},
     {"Reset…", "Сбросить…"}, // ResetButton
     {"Reset all Glowrim settings?", "Сбросить все настройки Glowrim?"}, // ResetAsk
-    {"Garland, pattern, size and behavior go back to their defaults. Launch at sign-in stays as it is. This can't be undone.",
-     "Вид, мигание, размер и поведение вернутся к исходным. Автозапуск останется как есть. Отменить сброс нельзя."},
+    {"Lights, pattern, shortcuts, language and behavior go back to their defaults. Launch at sign-in stays as it is. This can't be undone.",
+     "Вид, мигание, клавиши, язык и поведение вернутся к исходным. Запуск при входе не изменится. Отменить сброс нельзя."},
     {"Cancel", "Отмена"}, // Cancel
     {"Windows did not open the browser. The page address:", "Windows не открыла браузер. Адрес страницы:"}, // LinkFailed
     {"Your lights are on", "Гирлянда уже горит"}, // WelcomeHead
-    {"Pick your lights. Pattern and size are in Settings.",
-     "Выберите вид. Мигание и размер можно поменять в настройках."},
+    {"Pick your garland. Pattern and size are in Settings.",
+     "Выберите вид. Мигание и размер меняются в настройках."},
     {"The Glowrim icon is next to the clock. If you don't see it, click the Hidden icons arrow to the left of the clock. You can drag the icon from there to the taskbar.",
      "Значок Glowrim стоит у часов. Если его не видно, нажмите стрелку «Скрытые значки» слева от часов. Значок можно перетащить оттуда на панель задач."},
     {"Hide and show the lights:", "Спрятать и показать гирлянду:"}, // WelcomeKeys
@@ -122,6 +126,13 @@ constexpr const char* table[][2] = {
     {"The sign hangs on the top edge. Choose edges that include it.",
      "Надпись висит на верхнем крае. Выберите края вместе с ним."}, // SignNote
     {"Author's site", "Сайт автора"}, // AuthorSite
+    {"Switches to Breathe after 3 seconds of typing. Your pattern returns after a pause of 10 seconds.",
+     "Через 3 секунды набора включается «Дыхание», после паузы в 10 секунд возвращается ваш режим."}, // CalmTypingNote
+    {"Couldn't save your settings", "Не удалось сохранить настройки"}, // SaveFailed
+    {"Windows did not open the Glowrim window. Close a few programs and try again.",
+     "Windows не открыла окно Glowrim. Закройте несколько программ и попробуйте еще раз."}, // WindowError
+    {"Glowrim is already running but does not answer. End it in Task Manager and start it again.",
+     "Glowrim уже запущен, но не отвечает. Завершите его в Диспетчере задач и запустите снова."}, // NoAnswer
     {"Fir", "Пихта"}, // ModelFir, the same names as in assets.json
     {"Cedar & Eucalyptus", "Кедр и эвкалипт"},
     {"Spruce in Copper Dew", "Ель в медной росе"},
@@ -151,7 +162,13 @@ constexpr const char* table[][2] = {
     {"You have the latest version", "Установлена последняя версия"}, // UpdateLatest
     {"Couldn't check for updates", "Не удалось проверить обновления"}, // UpdateFailed
     {"Check your internet connection. The latest version is always on GitHub.",
-     "Проверьте подключение к интернету. Последняя версия всегда есть на GitHub."}, // UpdateFailedNote
+     "Проверьте подключение к интернету. Последняя версия всегда есть на GitHub."}, // UpdateOffline
+    {"GitHub limits how many checks one network can make. Try again later or open the release page.",
+     "GitHub ограничивает число проверок из одной сети. Повторите позже или откройте страницу выпуска."}, // UpdateLimited
+    {"GitHub limits how many checks one network can make. Try again after %@ or open the release page.",
+     "GitHub ограничивает число проверок из одной сети. Повторите после %@ или откройте страницу выпуска."}, // UpdateLimitedUntil
+    {"No usable answer from GitHub. Try again later or open the release page.",
+     "От GitHub не пришло нужного ответа. Повторите позже или откройте страницу выпуска."}, // UpdateBroken
     {"Open GitHub", "Открыть GitHub"}, // OpenGitHub
 };
 static_assert(std::size(table) == std::size_t(Text::Count));

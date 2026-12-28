@@ -125,7 +125,7 @@ extension Loc {
         "Это сочетание занято в macOS, выберите другое": "macOS usa già questa abbreviazione. Scegline una diversa",
         "Выбрано": "Selezionato",
         "Раздел настроек": "Sezione delle impostazioni",
-        "Без клавиш": "Nessuna abbreviazione",
+        "Без клавиш": "Nessuna combinazione",
         "запятая": "virgola",
         "Вид, мигание, клавиши и поведение вернутся к исходным. Запуск при входе не изменится.": "Stile, effetto, abbreviazioni e comportamento tornano ai valori predefiniti. L’apertura al login resta com’è.",
         "Выберите вид. Мигание и размер меняются в настройках.": "Scegli lo stile. Effetto e spessore si cambiano nelle impostazioni.",

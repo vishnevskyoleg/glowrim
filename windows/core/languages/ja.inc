@@ -19,6 +19,10 @@
 {Text::Look, "デザイン"}, // Garland
 {Text::Pattern, "点滅"}, // Pattern
 {Text::Size, "サイズ"}, // Size
+{Text::Snow, "雪"}, // Snow
+{Text::SnowLight, "弱め"}, // Light
+{Text::SnowModerate, "ふつう"}, // Moderate
+{Text::SnowHeavy, "強め"}, // Heavy
 {Text::Brightness, "明るさ"}, // Brightness
 {Text::Speed, "速度"}, // Speed
 {Text::Edges, "表示位置"}, // Edges
@@ -35,7 +39,7 @@
 {Text::BackdropAuto, "自動"}, // Auto
 {Text::BackdropDark, "ダーク"}, // Dark
 {Text::BackdropLight, "ライト"}, // Light
-{Text::WhenToHide, "作業のじゃまをしない"}, // Staying out of the way
+{Text::WhenToHide, "作業のじゃまをしない"}, // Stay out of the way
 {Text::HideInFullScreen, "全画面アプリの使用中は隠す"}, // Hide in full-screen apps
 {Text::DimAtCursor, "ポインターの近くを暗くする"}, // Dim near the pointer
 {Text::Launch, "起動"}, // Launch
@@ -44,11 +48,11 @@
 {Text::LaunchTemporary, "ここは一時フォルダーです。Glowrimを通常のフォルダーに展開し、そこから起動してください。"},
 {Text::Hotkey, "ショートカットキー"}, // Shortcut
 {Text::HotkeyWhat, "ガーランドの表示／非表示"}, // Hide and show the lights
-{Text::HotkeyNone, "使用しない"}, // None
+{Text::HotkeyNone, "未設定"}, // No shortcut
 {Text::HotkeyTaken, "このショートカットキーはほかのアプリで使われています。別のキーを選んでください。"},
 {Text::Language, "言語"}, // Language
 {Text::LanguageAuto, "Windowsと同じ"}, // Same as Windows
-{Text::About, "画面のふちを飾るクリスマスガーランド"}, // Christmas lights around your screen
+{Text::About, "デスクトップをクリスマス気分に"},
 {Text::Network, "Glowrimがインターネットに接続するのは、「アップデートを確認」をクリックしたときだけです。お使いの方の情報は一切収集しません。"},
 {Text::License, "ライセンス"}, // License
 {Text::LicenseLine, "非営利目的なら無料で使えます。コード：PolyForm Noncommercial 1.0.0。画像には別の条件が適用されます。"},
@@ -56,10 +60,10 @@
 {Text::Source, "ソースコード"}, // Source code
 {Text::Author, "作者：Oleg Vishnevsky"}, // Author: Oleg Vishnevsky
 {Text::Reset, "初期設定に戻す"}, // Default settings
-{Text::ResetLine, "デザイン、点滅、サイズ、動作が初期設定に戻ります。"},
+{Text::ResetLine, "デザイン、点滅、ショートカット、言語、動作が初期設定に戻ります。"},
 {Text::ResetButton, "リセット…"}, // Reset…
 {Text::ResetAsk, "Glowrimの設定をすべてリセットしますか？"}, // Reset all Glowrim settings?
-{Text::ResetDetails, "デザイン、点滅、サイズ、動作が初期設定に戻ります。サインイン時の起動は変わりません。この操作は取り消せません。"},
+{Text::ResetDetails, "デザイン、点滅、ショートカット、言語、動作が初期設定に戻ります。サインイン時の起動は変わりません。この操作は取り消せません。"},
 {Text::Cancel, "キャンセル"}, // Cancel
 {Text::LinkFailed, "ブラウザーを開けませんでした。ページのアドレス："},
 {Text::WelcomeHead, "ガーランドが点灯しました"}, // Your lights are on
@@ -90,6 +94,10 @@
 {Text::CalmNo, "今はしない"}, // Not now
 {Text::SignNote, "光る文字は画面の上側に表示されます。上を含む表示位置を選んでください。"},
 {Text::AuthorSite, "作者のサイト"}, // Author's site
+{Text::CalmTypingNote, "入力が3秒続くと「呼吸」に切り替わり、10秒間止まると元の点滅に戻ります。"},
+{Text::SaveFailed, "設定を保存できませんでした"}, // Couldn't save your settings
+{Text::WindowError, "Glowrimのウィンドウを開けませんでした。ほかのアプリをいくつか閉じて、もう一度お試しください。"},
+{Text::NoAnswer, "Glowrimはすでに起動していますが、応答していません。タスク マネージャーで終了してから、もう一度起動してください。"},
 {Text::ModelFir, "モミ"}, // Fir
 {Text::ModelCedar, "シダーとユーカリ"}, // Cedar & Eucalyptus
 {Text::ModelSpruce, "銅色の露をまとうスプルース"}, // Spruce in Copper Dew
@@ -117,5 +125,8 @@
 {Text::Download, "ダウンロード"}, // Download
 {Text::UpdateLatest, "最新バージョンです"}, // You have the latest version
 {Text::UpdateFailed, "アップデートを確認できませんでした"}, // Couldn't check for updates
-{Text::UpdateFailedNote, "インターネット接続を確認してください。最新バージョンはいつでもGitHubにあります。"},
+{Text::UpdateOffline, "インターネット接続を確認してください。最新バージョンはいつでもGitHubにあります。"},
+{Text::UpdateLimited, "GitHubでは、1つのネットワークから確認できる回数に制限があります。しばらくしてからもう一度試すか、リリースページを開いてください。"},
+{Text::UpdateLimitedUntil, "GitHubでは、1つのネットワークから確認できる回数に制限があります。%@以降にもう一度試すか、リリースページを開いてください。"},
+{Text::UpdateBroken, "GitHubから正しい応答がありませんでした。しばらくしてからもう一度試すか、リリースページを開いてください。"},
 {Text::OpenGitHub, "GitHubを開く"}, // Open GitHub

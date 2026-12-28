@@ -1,6 +1,4 @@
 #include "core/update.hpp"
-#include <cstdint>
-#include <optional>
 #include <vector>
 
 namespace glow {
@@ -111,30 +109,46 @@ bool newer(std::string_view a, std::string_view b) {
     return *x > *y;
 }
 
-Update findUpdate(int status, std::string_view answer, std::string_view current) {
-    if (status != 200) return {};
+Update findUpdate(const Answer& answer, std::string_view current, std::int64_t now) {
+    Update failed;
+    if (answer.offline) {
+        failed.kind = Update::Offline;
+        return failed;
+    }
+    // 403 also means "forbidden", so there it takes a header to call it a limit.
+    if (answer.status == 429 || (answer.status == 403 && (answer.remaining == 0 || answer.retryAfter))) {
+        constexpr std::int64_t day = 86400;
+        failed.kind = Update::Limited;
+        std::int64_t until = answer.reset.value_or(0);
+        if (answer.retryAfter) until = *answer.retryAfter > 0 && *answer.retryAfter < day ? now+*answer.retryAfter : 0;
+        if (until > now && until < now+day) failed.until = until;
+        return failed;
+    }
+    if (answer.status != 200) return failed;
     std::string best;
-    const bool good = Releases(answer).read([&](std::string_view tag) {
+    const bool good = Releases(answer.text).read([&](std::string_view tag) {
         constexpr std::string_view prefix = "windows-v";
         if (!tag.starts_with(prefix)) return;
         tag.remove_prefix(prefix.size());
         if (newer(tag,best.empty() ? "0" : std::string_view(best))) best = tag;
     });
-    if (!good) return {};
-    if (!newer(best,current)) return {Update::Latest,std::string(current),{}};
+    if (!good) return failed;
+    if (!newer(best,current)) return {Update::Latest,std::string(current),{},0};
     // The address is made here, not taken from the answer: only digits and dots come from outside.
-    return {Update::Available,best,std::string(releasesPage)+"/tag/windows-v"+best};
+    return {Update::Available,best,std::string(releasesPage)+"/tag/windows-v"+best,0};
 }
 
-UpdateText updateText(const Update& u, std::string_view current, Language l) {
+UpdateText updateText(const Update& u, std::string_view current, Language l, const std::string& time) {
     const std::string own(current);
+    const auto failed = [l](std::string why) { return UpdateText{text(Text::UpdateFailed,l),std::move(why),text(Text::OpenGitHub,l)}; };
     switch (u.kind) {
     case Update::Available:
         return {text(Text::UpdateAvailable,l,u.version),text(Text::UpdateOwn,l,own),text(Text::Download,l)};
     case Update::Latest:
         return {text(Text::UpdateLatest,l),"Glowrim "+own,{}};
-    default:
-        return {text(Text::UpdateFailed,l),text(Text::UpdateFailedNote,l),text(Text::OpenGitHub,l)};
+    case Update::Offline: return failed(text(Text::UpdateOffline,l));
+    case Update::Limited: return failed(time.empty() ? text(Text::UpdateLimited,l) : text(Text::UpdateLimitedUntil,l,time));
+    default: return failed(text(Text::UpdateBroken,l));
     }
 }
 }

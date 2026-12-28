@@ -22,6 +22,9 @@ enum : UINT {
     // displays: wParam 1 to 3 cuts the display into so many, 4 is one 4K display at 200%, 0 the real ones.
     // Answer 1. Only with --profile.
     TestDisplays = WM_APP + 31,
+    // app: how the snow goes to Windows on 4K. wParam 0 whole, 1 in parts, 2 the program decides.
+    // 3: the frame rate believes that a frame costs lParam microseconds, 0 the real cost. Answer 1. Only with --profile.
+    TestSnow = WM_APP + 33,
 };
 }
 // Timer ids of the owner window. A module uses only its own range.
@@ -35,7 +38,9 @@ enum class Command : UINT { None = 0, Steady, Twinkle, Hide, Exit, Show, Setting
 // Show, Hide: lParam 1 lights the lamps one after another or puts them out so. For the switch in the window.
 // Answers for tests. State: 1 steady, 2 any animated mode, 3 all displays hidden.
 enum class Status : UINT { State = 0, Frames, Skipped, Overlays, Lamps, Model, Mode, Reason, Screens, Ticking,
-                           ShownMode, LightBackdrop };
+                           ShownMode, LightBackdrop, Eco,
+                           SnowFrames, SnowRate, // Frames counts the lights, the snow has its own number
+                           SnowSent, SnowParts, SnowCost }; // KB given to Windows in all, rectangles and microseconds of the last frame
 
 // Implemented by App. Modules get a reference and never see each other.
 struct Host {
@@ -48,6 +53,10 @@ struct Host {
     virtual void command(Command c, LPARAM number = 0) = 0;
     virtual const Decision& decision() const = 0;
     virtual Language language() const = 0; // never Auto
+    // False after the settings file refused a write twice. Glowrim keeps trying.
+    virtual bool saved() const { return true; }
+    // The work area of a display where the garland is lit, the main one if possible. Empty: nowhere.
+    virtual Rect litDisplay() const { return {}; }
 
     // Shows a model or a mode without saving it, stronger than the calm light. Nothing: back to the settings.
     virtual void preview(std::optional<Model> model, std::optional<Mode> mode) = 0;
@@ -62,4 +71,5 @@ struct Module {
 };
 double seconds(); // monotonic clock
 std::wstring wide(std::string_view utf8);
+std::string clockTime(std::int64_t unix); // "16:30" the way the person set it in Windows
 }

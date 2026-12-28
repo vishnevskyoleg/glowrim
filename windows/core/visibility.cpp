@@ -60,6 +60,12 @@ std::vector<bool> fullScreens(std::span<const Rect> screens, std::span<const Rec
     return full;
 }
 
+int snowLevel(const Settings& s, const Decision& d, std::size_t display, std::int64_t now, bool typing) {
+    if (!s.snow || d.reduceMotion || display >= d.visible.size() || !d.visible[display]
+        || s.calmUntil > now || (s.calmWhileTyping && typing)) return -1;
+    return s.snowfall;
+}
+
 Decision decide(const Settings& s, const SystemState& st) {
     Decision d;
     d.eco = st.energySaver || st.onBattery;

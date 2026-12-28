@@ -155,6 +155,57 @@ int main(int argc, char** argv) {
         CHECK(notes() == 1);
         for (double scale : {1.,1.5,2.}) checkForm(low,scale);
     }
+    // The same words as in Strings.swift. A change on Mac has to come here too.
+    const struct { Text id; const char *en, *ru; } mac[] = {
+        {Text::About,"Add some Christmas spirit to your desktop","Добавь себе новогоднего настроения"},
+        {Text::WhenToHide,"Stay out of the way","Не мешать работе"},
+        {Text::HotkeyNone,"No shortcut","Без клавиш"},
+        {Text::WelcomeLine,"Pick your garland. Pattern and size are in Settings.","Выберите вид. Мигание и размер меняются в настройках."},
+    };
+    for (const auto& m : mac) CHECK(!std::strcmp(text(m.id,Language::English),m.en) && !std::strcmp(text(m.id,Language::Russian),m.ru));
+    // The reset also takes back the shortcuts and the language, so both texts say so.
+    for (Text id : {Text::ResetLine,Text::ResetDetails}) {
+        const std::string en = text(id,Language::English), ru = text(id,Language::Russian);
+        CHECK(en.find("shortcuts, language") != en.npos && ru.find("клавиши, язык") != ru.npos);
+    }
+    const auto items = [](const FormState& s) {
+        return form(s,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); }).items;
+    };
+    const auto shows = [&](const FormState& s, Text id) {
+        return std::ranges::any_of(items(s),[&](const Item& i) { return i.text == text(id,s.language); });
+    };
+    for (const LanguageInfo& l : languages()) {
+        FormState s;
+        s.language = l.id;
+        s.page = Page::Behavior;
+        CHECK(shows(s,Text::CalmTypingNote) && shows(s,Text::WhenToHide));
+        s.page = Page::About;
+        CHECK(shows(s,Text::About) && shows(s,Text::ResetLine));
+        // Welcome: the box is ticked before anything is written, and follows the person, not the settings.
+        s.page = Page::Welcome;
+        const auto box = [&] { const auto all = items(s); return *std::ranges::find(all,int(id::Autostart),&Item::id); };
+        CHECK(!s.settings.autostart && box().on && !box().disabled && !shows(s,Text::LaunchTemporary));
+        s.launchOffer = false;
+        CHECK(!box().on && !box().disabled);
+        s.launchOffer = s.launchTemporary = true; // it cannot work from a temporary folder and says why
+        CHECK(!box().on && box().disabled && shows(s,Text::LaunchTemporary) && !shows(s,Text::LaunchFailed));
+        s.launchTemporary = false;
+        s.launchFailed = true;
+        CHECK(!box().disabled && shows(s,Text::LaunchFailed));
+    }
+    // A settings file that cannot be written is said on every page, in the place of the status, and fits there.
+    for (const LanguageInfo& l : languages()) for (Page page : {Page::Garland,Page::Behavior,Page::About}) for (double scale : {1.,1.5,2.}) {
+        FormState s;
+        s.language = l.id;
+        s.page = page;
+        s.status = text(Text::LightsOn,l.id);
+        CHECK(!shows(s,Text::SaveFailed));
+        s.saveFailed = true;
+        checkForm(s,scale);
+        const auto all = items(s);
+        const Item& line = *std::ranges::find(all,int(id::Status),&Item::id);
+        CHECK(line.text == text(Text::SaveFailed,l.id) && line.style == Style::Error);
+    }
     FormState own;
     own.page = Page::Behavior;
     own.settings.hotkey = {2,'Q'};
@@ -187,6 +238,9 @@ int main(int argc, char** argv) {
     CHECK(applyItem(s,id::Autostart,1) && s.autostart && applyItem(s,id::FullScreen,0) && !s.hideInFullScreen);
     CHECK(applyItem(s,id::Calls,0) && !s.hideOnCalls && applyItem(s,id::CalmTyping,0) && !s.calmWhileTyping);
     CHECK(!applyItem(s,id::CalmHour,1));
+    s.enabled = false; // another look from the menu does not light a garland that is off or hidden, as on Mac
+    s.hiddenUntil = 1798750800;
+    CHECK(applyItem(s,id::Model+1,1) && applyItem(s,id::Mode+2,1) && !s.enabled && s.hiddenUntil == 1798750800);
 
     Image canvas(40,30);
     for (Pixel& p : canvas.px) p = {10,20,30,255};

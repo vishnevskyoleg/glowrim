@@ -1,24 +1,43 @@
-# Glowrim for Windows, beta
+# Glowrim for Windows
 
 A photoreal garland along the edges of every display on Windows 11. Clicks, drags and scrolling go through it to the window underneath. [По-русски](#по-русски)
 
-**Not tested on an ordinary Windows 11 PC yet.** [GitHub Actions](../.github/workflows/windows.yml) builds and tests it on Windows Server with a virtual display.
+The current version is 0.2.1. What we checked and what we did not is in [Tested](#tested).
 
 ## What it does
 
 - Six garlands and eight light modes from the Mac app. Three sizes, three speeds, brightness, a choice of edges.
+- Falling snow: light, moderate or heavy. Light snow is on at first, also after an update from 0.2.0. The switch is in Settings › Lights.
 - One garland on every display, at the scale set in Windows. The settings are shared, and the garland appears on a new display by itself.
 - An optional New Year sign at the top: marquee letters, neon or wire.
-- Hides on the display where an app is full screen, and while Zoom or Teams is in front. A call in a browser is not detected. Dims near the pointer.
+- Hides on the display where an app is full screen, and while Zoom, Teams or Webex is in front. A call in a browser is not detected. Dims near the pointer.
 - Calmer light while you type. Glowrim sees only the time of the last input and whether the pointer moves, never the keys. So a few seconds of scrolling or clicking in one place count as typing too.
 - Fewer frames on battery, and an offer to switch to a calm pattern when it is below 20%.
 - A tray icon next to the clock: garland, light mode, calmer for an hour, hide for an hour or until morning, settings, exit. Windows 11 may keep the icon under the arrow.
 - **Ctrl+Alt+G** hides and shows the lights, **Ctrl+Alt+,** opens the settings. You can change both or turn them off.
 - 12 languages: English, Russian, Kazakh, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Japanese, Simplified and Traditional Chinese. Glowrim follows the language of Windows, or pick one in Settings › Behavior.
-- Start at sign-in is off until you turn it on in Settings.
+- Start at sign-in: the box in the welcome window is ticked, and nothing is set until you click Done. Clear the box to leave it off, or change it later in Settings.
 - No administrator rights. It goes online only when you choose Check for updates, see [Privacy](#privacy).
 
 Lights around a camera notch exist only on Mac. Windows 10 and Windows on Arm are not supported.
+
+## Tested
+
+We checked the app on a Windows 11 laptop with an NVIDIA graphics card, one 1920×1080 display at 100% scale, plugged in. It passed: start, clicks through the garland and the snow, all eight light modes, hiding behind a full-screen test window, 18 garland changes without a memory leak, exit. The build we checked differs from 0.2.1 only in its version number.
+
+**Not tested:**
+
+- version 0.2.1 itself on a Windows PC, and its installer there: installing, updating and removing were checked only in Wine;
+- processor load with the lights alone, without snow;
+- what SmartScreen and antivirus programs do with the downloaded file;
+- two real monitors, a 4K display, 200% scale;
+- real calls in Zoom and Teams;
+- real sleep and real work on battery: on the laptop both were only simulated;
+- full-screen games, a whole day of work.
+
+**Known issue in 0.2.1:** in Settings › Lights a screen reader does not say the name of the snow level list.
+
+[GitHub Actions](../.github/workflows/windows.yml) builds this code with MSVC and tests it on Windows Server. The files on the release page are a separate build of the same code, made with LLVM-MinGW.
 
 ## Privacy
 
@@ -26,7 +45,7 @@ Glowrim collects nothing and has no analytics. **Check for updates** asks GitHub
 
 ## Install
 
-You need 64-bit Windows 11 on an Intel or AMD processor. Pick one of the two files. These links always give the newest beta; on the [releases page](https://github.com/vishnevskyoleg/glowrim/releases) the same files have the version in the name.
+You need 64-bit Windows 11 on an Intel or AMD processor. Pick one of the two files. These links always give the newest version; on the [releases page](https://github.com/vishnevskyoleg/glowrim/releases) the same files have the version in the name.
 
 - [Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe) installs Glowrim for your account and adds it to the Start menu. No administrator password.
 - [Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip) runs without installation: unpack it into a folder of its own, then start `Glowrim.exe`. Don't start it from inside the ZIP.
@@ -55,7 +74,7 @@ Choose Check for updates in the tray menu or in Settings › About. Then run the
 2. Run the installer of the earlier version over the new one, or unpack its ZIP over the files in your folder.
 3. Your settings stay. If the earlier version doesn't know a new setting, it ignores it, and the newer file is kept next to it as `settings.newer-1.json`.
 
-Betas 0.1.x were ZIP only and kept no settings. To return to one, remove 0.2.0 and unpack the old ZIP into a new folder.
+Versions 0.1.x were ZIP only and kept no settings. To return to one, remove 0.2.1 and unpack the old ZIP into a new folder.
 
 ## Remove
 
@@ -98,7 +117,29 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 
 ## По-русски
 
-Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. На обычном ПК с Windows 11 программу еще не проверяли, только на Windows Server в GitHub Actions.
+Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. Сейчас версия 0.2.1.
+
+В 0.2.1 падает снег, три уровня. Сначала включен слабый, в том числе после обновления с 0.2.0. Выключается в «Настройки › Гирлянда».
+
+Языков 12, Glowrim берет язык Windows. Другой выбирается в «Настройки › Поведение».
+
+### Проверено
+
+Программу проверили на ноутбуке с Windows 11, видеокартой NVIDIA и одним экраном 1920×1080, масштаб 100%, от сети. Прошли запуск, клики сквозь гирлянду и снег, все восемь режимов света, скрытие за тестовым полноэкранным окном, 18 смен гирлянды без утечки памяти, выход. Та сборка отличается от 0.2.1 только номером версии.
+
+**Не проверено:**
+
+- сама 0.2.1 на ПК с Windows и ее установщик там: установку, обновление и удаление проверяли только в Wine;
+- нагрузка на процессор «только свет», без снега;
+- реакция SmartScreen и антивирусов на скачанный файл;
+- два настоящих монитора, экран 4K, масштаб 200%;
+- настоящие звонки в Zoom и Teams;
+- настоящий сон и работа от батареи: на ноутбуке их только имитировали;
+- игры во весь экран, работа целый день.
+
+**Известная ошибка 0.2.1:** в «Настройки › Гирлянда» экранный диктор не называет список уровней снега.
+
+GitHub Actions собирает этот код в MSVC и проверяет на Windows Server. Файлы на странице выпуска собраны из того же кода отдельно, в LLVM-MinGW.
 
 **Установка.** Скачайте [Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe), пароль администратора не нужен. Или распакуйте [Glowrim-Portable.zip](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Portable.zip) в отдельную папку и запустите `Glowrim.exe`.
 
@@ -120,6 +161,6 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 
 **Обновление.** Нажмите «Проверить обновления» в меню у часов, затем запустите новый установщик поверх старой версии. Настройки и автозапуск сохранятся.
 
-**Откат.** Нажмите «Выход» в меню у часов и запустите установщик прошлой версии поверх новой. Настройки останутся, незнакомые прошлая версия пропустит. Беты 0.1.x были только в ZIP: удалите 0.2.0 и распакуйте старый архив в новую папку.
+**Откат.** Нажмите «Выход» в меню у часов и запустите установщик прошлой версии поверх новой. Настройки останутся, незнакомые прошлая версия пропустит. Версии 0.1.x были только в ZIP: удалите 0.2.1 и распакуйте старый архив в новую папку.
 
 **Удаление.** «Параметры › Приложения › Установленные приложения › Glowrim › Удалить». Программа закроется сама, автозапуск уберется, про настройки будет вопрос. Для ZIP: выключите автозапуск в настройках, нажмите «Выход» и удалите папку.
