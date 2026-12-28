@@ -7,6 +7,15 @@ constexpr LanguageInfo known[] = {
     {Language::Russian,"ru","Русский","Segoe UI"},
     {Language::English,"en","English","Segoe UI"},
     {Language::Kazakh,"kk","Қазақша","Segoe UI"},
+    {Language::German,"de","Deutsch","Segoe UI"},
+    {Language::Spanish,"es","Español","Segoe UI"},
+    {Language::French,"fr","Français","Segoe UI"},
+    {Language::Italian,"it","Italiano","Segoe UI"},
+    {Language::Polish,"pl","Polski","Segoe UI"},
+    {Language::Portuguese,"pt-BR","Português (Brasil)","Segoe UI"},
+    {Language::Japanese,"ja","日本語","Yu Gothic UI"},
+    {Language::ChineseSimplified,"zh-Hans","简体中文","Microsoft YaHei UI"},
+    {Language::ChineseTraditional,"zh-Hant","繁體中文","Microsoft JhengHei UI"},
 };
 
 constexpr const char* table[][2] = {
@@ -164,7 +173,34 @@ template<std::size_t N> consteval Lines sorted(const Line (&lines)[N]) {
 constexpr Line kazakh[] = {
 #include "core/languages/kk.inc"
 };
-constexpr Lines more[] = {sorted(kazakh)};
+constexpr Line german[] = {
+#include "core/languages/de.inc"
+};
+constexpr Line spanish[] = {
+#include "core/languages/es.inc"
+};
+constexpr Line french[] = {
+#include "core/languages/fr.inc"
+};
+constexpr Line italian[] = {
+#include "core/languages/it.inc"
+};
+constexpr Line polish[] = {
+#include "core/languages/pl.inc"
+};
+constexpr Line portuguese[] = {
+#include "core/languages/pt-BR.inc"
+};
+constexpr Line japanese[] = {
+#include "core/languages/ja.inc"
+};
+constexpr Line chineseSimplified[] = {
+#include "core/languages/zh-Hans.inc"
+};
+constexpr Line chineseTraditional[] = {
+#include "core/languages/zh-Hant.inc"
+};
+constexpr Lines more[] = {sorted(kazakh), sorted(german), sorted(spanish), sorted(french), sorted(italian), sorted(polish), sorted(portuguese), sorted(japanese), sorted(chineseSimplified), sorted(chineseTraditional)};
 // end of more languages
 
 constexpr Text plus(Text first, int n) { return Text(int(first)+n); }
@@ -179,6 +215,11 @@ const LanguageInfo& languageInfo(Language l) {
 }
 Language languageOf(std::string_view tag) {
     const auto base = [](std::string_view s) { return s.substr(0,s.find_first_of("-_")); };
+    if (base(tag) == "zh") { // two scripts: by name, or by the place that uses the traditional one
+        for (const char* part : {"Hant","TW","HK","MO"})
+            if (tag.find("Hans") == tag.npos && tag.find(part) != tag.npos) return Language::ChineseTraditional;
+        return Language::ChineseSimplified;
+    }
     for (const auto& i : known) if (base(tag) == base(i.tag)) return i.id;
     return Language::English;
 }

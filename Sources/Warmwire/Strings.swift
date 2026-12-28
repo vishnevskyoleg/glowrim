@@ -7,13 +7,21 @@ import Foundation
 
 /// Языки программы. Те же коды стоят в CFBundleLocalizations (build.sh).
 enum Language: String, CaseIterable {
-    case russian = "ru", english = "en", kazakh = "kk"
+    case russian = "ru", english = "en", kazakh = "kk", german = "de", spanish = "es", french = "fr", italian = "it",
+         polish = "pl", portuguese = "pt-BR", japanese = "ja", chineseSimplified = "zh-Hans", chineseTraditional = "zh-Hant"
 
     /// Язык по коду системы: «ru-RU», «zh-Hant-TW». nil — такого языка нет.
     init?(tag: String) {
         let base = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map { $0.lowercased() } ?? ""
-        guard let l = Language(rawValue: base) else { return nil }
-        self = l
+        switch base {
+        case "zh":      // два письма: по названию или по месту, где принято традиционное
+            let parts = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+            self = !parts.contains("Hans") && parts.contains(where: ["Hant", "TW", "HK", "MO"].contains) ? .chineseTraditional : .chineseSimplified
+        case "pt": self = .portuguese
+        default:
+            guard let l = Language(rawValue: base) else { return nil }
+            self = l
+        }
     }
 
     /// Переводы по русским строкам. У русского их нет: ключ и есть строка.
@@ -22,6 +30,15 @@ enum Language: String, CaseIterable {
         case .russian: return [:]
         case .english: return Loc.en
         case .kazakh: return Loc.kk
+        case .german: return Loc.de
+        case .spanish: return Loc.es
+        case .french: return Loc.fr
+        case .italian: return Loc.it
+        case .polish: return Loc.pl
+        case .portuguese: return Loc.ptBR
+        case .japanese: return Loc.ja
+        case .chineseSimplified: return Loc.zhHans
+        case .chineseTraditional: return Loc.zhHant
         }
     }
 }

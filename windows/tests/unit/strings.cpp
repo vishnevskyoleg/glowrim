@@ -53,7 +53,10 @@ void checkForm(const FormState& state, double scale) {
         if (i.kind == Kind::Combo) CHECK(i.value >= 0 && i.value < int(i.lines.size()));
     }
     // Full HD at 150% leaves 1280 x 672 for a window with a 32 px title: no scrolling there.
-    if (scale == 1) CHECK(f.width <= 960 && f.height <= 636);
+    if (scale == 1 && (f.width > 960 || f.height > 636)) {
+        std::fprintf(stderr,"page %d is %d x %d, %s\n",int(state.page),f.width,f.height,languageInfo(state.language).tag);
+        ++failures;
+    }
 }
 
 // Writes the form for a sketch of the window.
@@ -87,7 +90,8 @@ int main(int argc, char** argv) {
             const auto value = [](const std::string& t) { return t.find("%@") != t.npos; };
             CHECK(!s.empty() && s.front() != ' ' && s.back() != ' ');
             // A value has its place everywhere, or it comes after the text; there a language may still want it inside.
-            const bool timed = Text(i) == Text::HiddenUntil || Text(i) == Text::CalmUntil || Text(i) == Text::UntilTime || Text(i) == Text::UpdateAvailable;
+            const bool timed = Text(i) == Text::HiddenUntil || Text(i) == Text::CalmUntil || Text(i) == Text::UntilTime || Text(i) == Text::UpdateAvailable
+                || Text(i) == Text::WelcomeKeys;
             CHECK(value(s) == value(en) || (timed && !value(en)));
             if (l.id != Language::English && s.size() > 40) CHECK(s != en); // a sentence was not translated
         }
@@ -105,6 +109,9 @@ int main(int argc, char** argv) {
     }
     CHECK(languageOf("ru-RU") == Language::Russian && languageOf("en-GB") == Language::English && languageOf("ru") == Language::Russian);
     CHECK(languageOf("kk-KZ") == Language::Kazakh && text(Text::UntilTime,Language::Kazakh,"16:30") == "16:30 уақытына дейін");
+    CHECK(languageOf("pt-BR") == Language::Portuguese && languageOf("pt-PT") == Language::Portuguese && languageOf("es-419") == Language::Spanish);
+    for (const char* tag : {"zh","zh-CN","zh-SG","zh-Hans-CN","zh-Hans-HK"}) CHECK(languageOf(tag) == Language::ChineseSimplified);
+    for (const char* tag : {"zh-TW","zh-HK","zh-MO","zh-Hant","zh-Hant-TW"}) CHECK(languageOf(tag) == Language::ChineseTraditional);
     CHECK(languageOf("") == Language::English && languageOf("fi-FI") == Language::English && languageOf("rus") == Language::English);
     CHECK(text(Text::HiddenUntil,Language::English,"16:30") == "Hidden until 16:30");
     CHECK(text(Text::UpdateOwn,Language::English,"0.2.0").starts_with("You have 0.2.0. "));
