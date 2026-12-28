@@ -7,16 +7,35 @@
 using namespace glow;
 
 namespace {
-// Rough widths, a bit wider than Segoe UI on average.
+// Rough widths, a bit wider than Segoe UI on average. Three bytes in UTF-8 from U+2E80 on: a Chinese
+// character or kana, a full square.
 Extent rough(const std::string& s, Style style, int maxWidth, double scale) {
-    int letters = 0;
-    for (unsigned char c : s) letters += (c & 0xC0) != 0x80;
+    double letters = 0;
+    for (unsigned char c : s) letters += (c & 0xC0) == 0x80 ? 0 : c >= 0xE3 ? 1/.56 : 1;
     const double size = (style == Style::Title ? 20 : style == Style::Small ? 12 : 14)*scale;
     const int w = int(std::ceil(letters*size*.56)), line = int(std::ceil(size*1.34));
     if (!maxWidth || w <= maxWidth) return {w,line};
     return {maxWidth,line*int(std::ceil(double(w)/(maxWidth*.9)))};
 }
 bool overlap(Rect a, Rect b) { return !intersect(a,b).empty(); }
+// What stays inside one line in win/ui_window.cpp must fit there: nothing wraps it.
+void checkWidth(const Item& i, double scale) {
+    auto fits = [&](const std::string& s, Style style, double room) {
+        if (rough(s,style,0,scale).w <= room) return;
+        std::fprintf(stderr,"too long, %d of %d px: %s\n",rough(s,style,0,scale).w,int(room),s.c_str());
+        ++failures;
+    };
+    const double w = i.rect.w;
+    switch (i.kind) {
+    case Kind::Tab: fits(i.text,Style::Strong,w); break;
+    case Kind::Tile: fits(i.text,Style::Body,w-8*scale); fits(i.note,Style::Small,w); break; // the estimate is generous for small text
+    case Kind::Check: fits(i.text,Style::Body,w-28*scale); break;
+    case Kind::Button: fits(i.text,Style::Body,w-16*scale); break;
+    case Kind::Combo: for (const auto& s : i.lines) fits(s,Style::Body,w-28*scale); break;
+    case Kind::Label: if (i.id == id::Status) fits(i.text,i.style,w); break;
+    default: break;
+    }
+}
 
 void checkForm(const FormState& state, double scale) {
     const Form f = form(state,scale,[=](const std::string& s, Style st, int w) { return rough(s,st,w,scale); });
@@ -25,6 +44,7 @@ void checkForm(const FormState& state, double scale) {
         CHECK(ids.insert(i.id).second);
         CHECK(i.rect.x >= 0 && i.rect.y >= 0 && i.rect.right() <= f.width && i.rect.bottom() <= f.height);
         CHECK(!i.rect.empty());
+        checkWidth(i,scale);
         if (i.kind != Kind::Label) CHECK(i.rect.h >= int(31*scale) && i.rect.w >= int(40*scale));
         for (const Item& j : f.items) if (&i != &j && overlap(i.rect,j.rect)) {
             std::fprintf(stderr,"overlap: %s / %s\n",i.text.c_str(),j.text.c_str());
@@ -40,8 +60,8 @@ void checkForm(const FormState& state, double scale) {
 int dump(int argc, char** argv) {
     FormState s;
     s.page = Page(std::atoi(argv[2]));
-    s.russian = argc > 3 && !std::strcmp(argv[3],"ru");
-    s.status = text(Text::LightsOn,s.russian);
+    s.language = languageOf(argc > 3 ? argv[3] : "en");
+    s.status = text(Text::LightsOn,s.language);
     s.version = "0.2.0";
     s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = argc > 4;
     if (argc > 4) {
@@ -59,43 +79,67 @@ int dump(int argc, char** argv) {
 int main(int argc, char** argv) {
     if (argc > 2 && !std::strcmp(argv[1],"--dump")) return dump(argc,argv);
     for (int i = 0; i < int(Text::Count); ++i) {
-        const std::string en = text(Text(i),false), ru = text(Text(i),true);
-        CHECK(!en.empty() && !ru.empty());
+        const std::string en = text(Text(i),Language::English), ru = text(Text(i),Language::Russian);
         CHECK(ru.find("ё") == ru.npos && ru.find("Ё") == ru.npos);
         for (unsigned char c : en) CHECK(c != 0xD0 && c != 0xD1); // no Cyrillic in English
+        for (const LanguageInfo& l : languages()) {
+            const std::string s = text(Text(i),l.id);
+            const auto value = [](const std::string& t) { return t.find("%@") != t.npos; };
+            CHECK(!s.empty() && s.front() != ' ' && s.back() != ' ');
+            // A value has its place everywhere, or it comes after the text; there a language may still want it inside.
+            const bool timed = Text(i) == Text::HiddenUntil || Text(i) == Text::CalmUntil || Text(i) == Text::UntilTime || Text(i) == Text::UpdateAvailable;
+            CHECK(value(s) == value(en) || (timed && !value(en)));
+            if (l.id != Language::English && s.size() > 40) CHECK(s != en); // a sentence was not translated
+        }
     }
     for (const Hotkey& k : offeredKeys) CHECK(usable(k));
     for (const Hotkey& k : offeredSettingsKeys) CHECK(usable(k) && std::ranges::find(offeredKeys,k) == std::end(offeredKeys));
-    for (Mode m : orderedModes) for (bool ru : {false,true}) CHECK(*title(m,ru) && *caption(m,ru));
-    CHECK(!std::strcmp(title(Mode::Festive,true),"Новогодняя") && !std::strcmp(title(Model::Spruce,false),"Spruce in Copper Dew"));
-    CHECK(russian(Language::Auto,true) && !russian(Language::Auto,false) && russian(Language::Russian,false) && !russian(Language::English,true));
+    for (Mode m : orderedModes) for (const LanguageInfo& l : languages()) CHECK(*title(m,l.id) && *caption(m,l.id));
+    CHECK(!std::strcmp(title(Mode::Festive,Language::Russian),"Новогодняя") && !std::strcmp(title(Model::Spruce,Language::English),"Spruce in Copper Dew"));
+    CHECK(!std::strcmp(caption(Mode::Candle,Language::English),"living flame") && !std::strcmp(title(Mode::Candle,Language::Russian),"Свеча"));
+    CHECK(resolved(Language::Auto,Language::Russian) == Language::Russian && resolved(Language::English,Language::Russian) == Language::English);
+    CHECK(int(languages().size()) == int(lastLanguage));
+    for (int i = 0; i < int(languages().size()); ++i) { // the combo box counts on this order
+        const LanguageInfo& l = languages()[std::size_t(i)];
+        CHECK(int(l.id) == i+1 && &languageInfo(l.id) == &l && languageOf(l.tag) == l.id && *l.name && *l.font);
+    }
+    CHECK(languageOf("ru-RU") == Language::Russian && languageOf("en-GB") == Language::English && languageOf("ru") == Language::Russian);
+    CHECK(languageOf("") == Language::English && languageOf("fi-FI") == Language::English && languageOf("rus") == Language::English);
+    CHECK(text(Text::HiddenUntil,Language::English,"16:30") == "Hidden until 16:30");
+    CHECK(text(Text::UpdateOwn,Language::English,"0.2.0").starts_with("You have 0.2.0. "));
 
     CHECK(keyName({}) == "Ctrl+Alt+G" && keyName({7,'5'}) == "Ctrl+Alt+Shift+5" && keyName({3,0x79}) == "Ctrl+Alt+F10");
     CHECK(keyName({3,0}).empty() && keyName({3,0xBC}) == "Ctrl+Alt+," && keyName({8,0xBB}) == "Win+#187");
     CHECK(hotkeyChoices(offeredKeys,{}).size() == 5 && !hotkeyChoices(offeredKeys,{}).back().key);
     CHECK(hotkeyChoices(offeredKeys,{2,'Q'}).size() == 6 && hotkeyChoices(offeredKeys,{2,'Q'}).front() == (Hotkey{2,'Q'}));
 
-    for (double scale : {1.,1.25,1.5,1.75,2.}) for (int page = 0; page < 5; ++page) for (int bits = 0; bits < 16; ++bits) {
+    for (double scale : {1.,1.25,1.5,1.75,2.}) for (int page = 0; page < 5; ++page) for (int bits = 0; bits < 8; ++bits) for (const LanguageInfo& l : languages()) {
         FormState s;
         s.page = Page(page);
-        s.russian = bits & 1;
-        s.hidden = bits & 2;
-        s.status = text(s.hidden ? Text::HiddenFullScreen : Text::LightsOn,s.russian);
+        s.language = l.id;
+        s.hidden = bits & 1;
+        s.status = s.hidden ? text(Text::HiddenUntil,l.id,"10:30 PM") : text(Text::LightsOn,l.id);
         s.version = "0.2.0";
-        s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = bits & 4;
-        s.launchTemporary = bits & 8;
-        if (bits & 2) {
+        s.hotkeyTaken = s.settingsHotkeyTaken = s.launchFailed = bits & 2;
+        s.launchTemporary = bits & 4;
+        if (bits & 1) {
             s.calmUntil = "10:30 PM";
         }
         checkForm(s,scale);
     }
-    for (bool ru : {false,true}) { // a sign without the top edge explains itself
+    for (const LanguageInfo& l : languages()) for (Text reason : {Text::LightsOff,Text::HiddenLocked,Text::HiddenFullScreen,Text::HiddenCall}) {
+        FormState s; // the line between the tabs and the button
+        s.language = l.id;
+        s.status = text(reason,l.id);
+        checkForm(s,1);
+    }
+    for (const LanguageInfo& l : languages()) { // a sign without the top edge explains itself
         FormState low;
-        low.russian = ru;
+        low.language = l.id;
         low.settings.sign = Sign::Neon;
         const auto notes = [&] {
             int n = 0;
-            for (const Item& i : form(low,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); }).items) n += i.text == text(Text::SignNote,ru);
+            for (const Item& i : form(low,1,[](const std::string& t, Style st, int w) { return rough(t,st,w,1); }).items) n += i.text == text(Text::SignNote,l.id);
             return n;
         };
         CHECK(notes() == 0);
@@ -112,7 +156,7 @@ int main(int argc, char** argv) {
 
     // Every line of every combo box is a different setting and comes back selected.
     for (int item : {id::Size,id::Speed,id::Edges,id::Backdrop,id::Sign,id::Hotkey,id::SettingsHotkey,id::Language}) {
-        const int lines = item == id::Sign ? 4 : item == id::Hotkey || item == id::SettingsHotkey ? 5 : 3;
+        const int lines = item == id::Sign ? 4 : item == id::Hotkey || item == id::SettingsHotkey ? 5 : item == id::Language ? 1+int(languages().size()) : 3;
         for (int v = 0; v < lines; ++v) {
             FormState s;
             CHECK(applyItem(s.settings,item,v) && validate(s.settings) == s.settings);
@@ -125,7 +169,7 @@ int main(int argc, char** argv) {
             CHECK(found);
         }
         Settings s;
-        CHECK(!applyItem(s,item,-1) && !applyItem(s,item,9) && s == Settings{});
+        CHECK(!applyItem(s,item,-1) && !applyItem(s,item,99) && s == Settings{});
     }
     Settings s;
     CHECK(applyItem(s,id::Model+5,0) && s.model == Model::SpruceCluster);

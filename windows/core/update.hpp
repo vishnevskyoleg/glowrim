@@ -1,7 +1,6 @@
 #pragma once
 // "Check for updates": what GitHub answered and what to tell the person. No network here.
-#include <string>
-#include <string_view>
+#include "core/strings.hpp"
 
 namespace glow {
 // "0.10.0" is newer than "0.9". Only digits and dots count: "1.0.2-rc1" is never offered.
@@ -17,8 +16,7 @@ struct Update {
 Update findUpdate(int status, std::string_view answer, std::string_view current);
 
 struct UpdateText { std::string title, details, open; }; // open is empty: nothing to open
-UpdateText updateText(const Update& u, std::string_view current, bool russian);
-extern const char* const notNow[2]; // English, Russian
+UpdateText updateText(const Update& u, std::string_view current, Language language);
 
 inline constexpr char releasesPage[] = "https://github.com/vishnevskyoleg/glowrim/releases";
 }

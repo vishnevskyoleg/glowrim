@@ -141,13 +141,15 @@ void UiWindow::deleteFonts() {
         *f = nullptr;
     }
 }
-void UiWindow::fonts(double scale) {
-    if (scale == scale_) return;
+void UiWindow::fonts(double scale, const char* face) {
+    if (scale == scale_ && face_ == face) return;
     scale_ = scale;
+    face_ = face;
     deleteFonts();
+    const std::wstring name = wide(face_);
     auto make = [&](double size, int weight) {
         return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,
-                           CLEARTYPE_QUALITY,DEFAULT_PITCH|FF_DONTCARE,L"Segoe UI");
+                           CLEARTYPE_QUALITY,DEFAULT_PITCH|FF_DONTCARE,name.c_str());
     };
     body_ = make(14,FW_NORMAL);
     strong_ = make(14,FW_SEMIBOLD);
@@ -166,7 +168,7 @@ void UiWindow::arrange() {
     const int roomW = work.right-work.left-(frame.right-frame.left)-bar, roomH = work.bottom-work.top-(frame.bottom-frame.top);
     // Windows text size enlarges the whole window. A narrow display limits it: nothing may stick out sideways.
     const double width = hint() ? 380 : page_ == Page::Welcome ? 640 : 880;
-    fonts(std::max(.5,std::min(dpi/96.*textScale(),roomW/width)));
+    fonts(std::max(.5,std::min(dpi/96.*textScale(),roomW/width)),languageInfo(state.language).font);
 
     const HDC dc = GetDC(window_);
     const Measure measure = [&](const std::string& text, Style style, int maxWidth) {
@@ -179,7 +181,7 @@ void UiWindow::arrange() {
     };
     const Form next = form(state,scale_,measure);
     ReleaseDC(window_,dc);
-    setText(window_,wide(text(hint() ? Text::LowBattery : page_ == Page::Welcome ? Text::WelcomeTitle : Text::SettingsTitle,state.russian)));
+    setText(window_,wide(text(hint() ? Text::LowBattery : page_ == Page::Welcome ? Text::WelcomeTitle : Text::SettingsTitle,state.language)));
     sync(next);
 
     view_ = std::min(form_.height,std::max(roomH,px(200)));
@@ -421,11 +423,11 @@ LRESULT UiWindow::draw(const NMCUSTOMDRAW& d) {
 }
 
 void UiWindow::askReset() {
-    const bool ru = host_.russian();
-    const std::wstring ask = wide(text(Text::ResetAsk,ru)), details = wide(text(Text::ResetDetails,ru));
-    std::wstring yes = wide(text(Text::ResetButton,ru));
+    const Language l = host_.language();
+    const std::wstring ask = wide(text(Text::ResetAsk,l)), details = wide(text(Text::ResetDetails,l));
+    std::wstring yes = wide(text(Text::ResetButton,l));
     if (!yes.empty() && yes.back() == L'\u2026') yes.pop_back();
-    const std::wstring no = wide(text(Text::Cancel,ru));
+    const std::wstring no = wide(text(Text::Cancel,l));
     const TASKDIALOG_BUTTON buttons[] = {{100,yes.c_str()},{IDCANCEL,no.c_str()}};
     TASKDIALOGCONFIG c{};
     c.cbSize = sizeof(c);

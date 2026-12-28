@@ -87,7 +87,7 @@ static void wrongValues() {
     for (const char* field : {"\"model\":99","\"model\":-1","\"model\":\"spruce\"","\"mode\":7","\"mode\":9",
             "\"mode\":3.5","\"mode\":null","\"brightness\":0","\"brightness\":7","\"brightness\":1e999",
             "\"brightness\":\"max\"","\"thickness\":3","\"speed\":-2","\"edges\":0","\"edges\":16",
-            "\"backdrop\":1e30","\"language\":5","\"enabled\":0","\"autostart\":\"yes\"","\"hiddenUntil\":-5",
+            "\"backdrop\":1e30","\"language\":99","\"enabled\":0","\"autostart\":\"yes\"","\"hiddenUntil\":-5",
             "\"hiddenUntil\":1e300","\"calmUntil\":-1","\"calmWhileTyping\":1","\"settingsHotkeyKey\":27","\"hotkeyKey\":27","\"hotkeyModifiers\":4","\"hotkeyModifiers\":0"}) {
         const auto r = parse(with(field));
         CHECK(r.ok);

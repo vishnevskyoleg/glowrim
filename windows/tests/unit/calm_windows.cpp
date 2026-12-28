@@ -27,7 +27,7 @@ struct Fake : Host {
     void change(const Settings& next) override { s = next; }
     void command(Command, LPARAM) override {}
     const Decision& decision() const override { return d; }
-    bool russian() const override { return false; }
+    Language language() const override { return Language::English; }
     void preview(std::optional<Model>, std::optional<Mode>) override {}
 };
 static int asked(HWND owner) { // how many times App was told to look at the light again

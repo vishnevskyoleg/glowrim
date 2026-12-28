@@ -45,8 +45,9 @@ int main() {
         CHECK(u.kind != Update::Available || u.page.starts_with("https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-v"));
     }
 
-    for (const bool ru : {false,true}) for (const Update& u : {Update{},found,Update{Update::Latest,"0.2.0",{}}}) {
-        const UpdateText t = updateText(u,"0.2.0",ru);
+    for (const LanguageInfo& i : languages()) for (const Update& u : {Update{},found,Update{Update::Latest,"0.2.0",{}}}) {
+        const UpdateText t = updateText(u,"0.2.0",i.id);
+        CHECK(t.title.find("%@") == t.title.npos && t.details.find("%@") == t.details.npos);
         CHECK(!t.title.empty() && !t.details.empty() && t.open.empty() == (u.kind == Update::Latest));
         for (const std::string& s : {t.title,t.details,t.open})
             CHECK(s.find("\xD1\x91") == s.npos && s.find("\xD0\x81") == s.npos);

@@ -151,7 +151,7 @@ Settings validate(Settings s) {
     if (!s.edges) s.edges = d.edges;
     s.sign = inRange(s.sign,Sign::Wire,d.sign);
     s.backdrop = inRange(s.backdrop,Backdrop::Light,d.backdrop);
-    s.language = inRange(s.language,Language::English,d.language);
+    s.language = inRange(s.language,lastLanguage,d.language);
     if (!usable(s.hotkey)) s.hotkey = d.hotkey;
     if (!usable(s.settingsHotkey)) s.settingsHotkey = d.settingsHotkey;
     if (s.hotkey.key && s.hotkey == s.settingsHotkey) s.settingsHotkey.key = 0; // Windows gives a shortcut once

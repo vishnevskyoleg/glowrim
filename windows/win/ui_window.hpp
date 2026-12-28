@@ -39,7 +39,7 @@ private:
     void click(int item, HWND control);
     void askReset();
     void arrange();
-    void fonts(double scale);
+    void fonts(double scale, const char* face);
     void deleteFonts();
     void sync(const Form& next);
     void create(const Item& item, HWND after);
@@ -66,6 +66,7 @@ private:
     HBRUSH back_{};
     HFONT body_{}, strong_{}, title_{}, small_{};
     double scale_ = 0;
+    std::string face_;
     Form form_;
     std::map<int,Control> controls_;
     int scroll_ = 0, view_ = 0, hover_ = 0;

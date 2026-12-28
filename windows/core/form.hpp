@@ -38,7 +38,7 @@ struct Form {
 struct FormState {
     Page page = Page::Garland;
     Settings settings;
-    bool russian = false;
+    Language language = Language::English; // never Auto
     bool hidden = false;              // nothing is lit now: the button offers to show
     std::string status;               // "Hidden until 16:30"
     std::string version;

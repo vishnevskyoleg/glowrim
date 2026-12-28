@@ -84,15 +84,15 @@ struct Ui::State : UiActions {
     bool calm() const { return host.settings().calmUntil > std::time(nullptr); }
     bool paused() const { return host.settings().hiddenUntil > std::time(nullptr); }
     std::string status() const {
-        const bool ru = host.russian();
+        const Language l = host.language();
         const Settings& s = host.settings();
-        if (!s.enabled) return text(Text::LightsOff,ru);
-        if (paused()) return text(Text::HiddenUntil,ru)+std::string(" ")+clock(s.hiddenUntil);
+        if (!s.enabled) return text(Text::LightsOff,l);
+        if (paused()) return text(Text::HiddenUntil,l,clock(s.hiddenUntil));
         switch (host.decision().reason) {
-        case Reason::None: return text(Text::LightsOn,ru);
-        case Reason::Call: return text(Text::HiddenCall,ru);
-        case Reason::FullScreen: return text(Text::HiddenFullScreen,ru);
-        default: return text(Text::HiddenLocked,ru);
+        case Reason::None: return text(Text::LightsOn,l);
+        case Reason::Call: return text(Text::HiddenCall,l);
+        case Reason::FullScreen: return text(Text::HiddenFullScreen,l);
+        default: return text(Text::HiddenLocked,l);
         }
     }
 
@@ -100,7 +100,7 @@ struct Ui::State : UiActions {
         FormState f;
         f.page = page;
         f.settings = host.settings();
-        f.russian = host.russian();
+        f.language = host.language();
         f.hidden = !f.settings.enabled || paused();
         f.status = status();
         f.version = number;
@@ -125,7 +125,7 @@ struct Ui::State : UiActions {
         s.calmUntil = std::time(nullptr)+glow::calmOnBattery;
         changeSettings(s);
     }
-    void checkUpdates(HWND from) override { glow::checkUpdates(from,host.russian()); }
+    void checkUpdates(HWND from) override { glow::checkUpdates(from,host.language()); }
     void tryOut(int item) override {
         std::optional<Model> model;
         std::optional<Mode> mode;
@@ -137,7 +137,7 @@ struct Ui::State : UiActions {
         const int i = link == id::AuthorSite ? 3 : link-id::Releases;
         if (i < 0 || i >= int(std::size(links))) return;
         if (reinterpret_cast<INT_PTR>(ShellExecuteW(from,L"open",links[i],nullptr,nullptr,SW_SHOWNORMAL)) > 32) return;
-        const std::wstring message = wide(text(Text::LinkFailed,host.russian()))+L"\n"+links[i];
+        const std::wstring message = wide(text(Text::LinkFailed,host.language()))+L"\n"+links[i];
         MessageBoxW(from,message.c_str(),L"Glowrim",MB_OK|MB_ICONWARNING);
     }
     const Image& picture(Model m) override {
@@ -220,13 +220,14 @@ struct Ui::State : UiActions {
 
 void Ui::State::menu(POINT at) {
     if (menuOpen) return;
-    const bool ru = host.russian(), hidden = !host.settings().enabled || paused();
+    const Language l = host.language();
+    const bool hidden = !host.settings().enabled || paused();
     const Settings& s = host.settings();
     const std::int64_t now = std::time(nullptr);
     Menu m, look, pattern;
     if (!m.handle || !look.handle || !pattern.handle) return;
-    auto t = [ru](Text id) { return std::string(text(id,ru)); };
-    auto until = [&](Text name, std::int64_t time) { return t(name)+" ("+t(Text::UntilTime)+" "+clock(time)+")"; };
+    auto t = [l](Text id) { return std::string(text(id,l)); };
+    auto until = [&](Text name, std::int64_t time) { return t(name)+" ("+text(Text::UntilTime,l,clock(time))+")"; };
 
     m.add(0,status(),false,MF_GRAYED);
     m.line();
@@ -235,12 +236,12 @@ void Ui::State::menu(POINT at) {
     m.add(UINT(hidden ? Command::Show : Command::Hide),main);
     m.add(UINT(Command::PauseHour),until(Text::HideHour,now+3600));
     m.add(UINT(Command::PauseMorning),until(Text::HideMorning,nextMorning(now)));
-    m.add(UINT(id::CalmHour),calm() ? t(Text::CalmUntil)+" "+clock(s.calmUntil) : t(Text::CalmHour),calm());
+    m.add(UINT(id::CalmHour),calm() ? text(Text::CalmUntil,l,clock(s.calmUntil)) : t(Text::CalmHour),calm());
     m.line();
     const UINT dpi = GetDpiForSystem();
     for (const ModelInfo& info : models()) {
         const int i = int(info.model);
-        look.add(UINT(id::Model+i),title(info.model,ru),s.model == info.model);
+        look.add(UINT(id::Model+i),title(info.model,l),s.model == info.model);
         MENUITEMINFOW item{};
         item.cbSize = sizeof(item);
         item.fMask = MIIM_BITMAP;
@@ -249,7 +250,7 @@ void Ui::State::menu(POINT at) {
     }
     // The preview takes the place of the check mark, so the chosen one is bold. Screen readers still hear it as checked.
     SetMenuDefaultItem(look.handle,UINT(id::Model+int(s.model)),FALSE);
-    for (Mode mode : orderedModes) pattern.add(UINT(id::Mode+int(mode)),title(mode,ru),s.mode == mode);
+    for (Mode mode : orderedModes) pattern.add(UINT(id::Mode+int(mode)),title(mode,l),s.mode == mode);
     CheckMenuRadioItem(pattern.handle,id::Mode,id::Mode+8,UINT(id::Mode+int(s.mode)),MF_BYCOMMAND);
     m.sub(look,t(Text::Look));
     m.sub(pattern,t(Text::Pattern));

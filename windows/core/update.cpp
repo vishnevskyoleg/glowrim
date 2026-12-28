@@ -126,23 +126,15 @@ Update findUpdate(int status, std::string_view answer, std::string_view current)
     return {Update::Available,best,std::string(releasesPage)+"/tag/windows-v"+best};
 }
 
-const char* const notNow[2] = {"Not now","Не сейчас"};
-
-UpdateText updateText(const Update& u, std::string_view current, bool ru) {
+UpdateText updateText(const Update& u, std::string_view current, Language l) {
     const std::string own(current);
     switch (u.kind) {
     case Update::Available:
-        return {(ru ? "Доступна версия " : "Version available: ")+u.version,
-                ru ? "У вас "+own+". Страница загрузки откроется в браузере."
-                   : "You have "+own+". The download page opens in your browser.",
-                ru ? "Скачать" : "Download"};
+        return {text(Text::UpdateAvailable,l,u.version),text(Text::UpdateOwn,l,own),text(Text::Download,l)};
     case Update::Latest:
-        return {ru ? "Установлена последняя версия" : "You have the latest version","Glowrim "+own,{}};
+        return {text(Text::UpdateLatest,l),"Glowrim "+own,{}};
     default:
-        return {ru ? "Не удалось проверить обновления" : "Couldn't check for updates",
-                ru ? "Проверьте подключение к интернету. Последняя версия всегда есть на GitHub."
-                   : "Check your internet connection. The latest version is always on GitHub.",
-                ru ? "Открыть GitHub" : "Open GitHub"};
+        return {text(Text::UpdateFailed,l),text(Text::UpdateFailedNote,l),text(Text::OpenGitHub,l)};
     }
 }
 }

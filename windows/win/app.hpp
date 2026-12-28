@@ -15,6 +15,9 @@ struct Start {
 };
 std::wstring windowTitle(const std::filesystem::path& profile); // tells test copies from the real one
 
+// The language of Windows, or English if Glowrim does not have it.
+Language systemLanguage();
+
 class App : public Host {
 public:
     App(HINSTANCE instance, Start start);
@@ -27,7 +30,7 @@ private:
     void change(const Settings& next) override;
     void command(Command c, LPARAM number = 0) override;
     const Decision& decision() const override { return decision_; }
-    bool russian() const override;
+    Language language() const override;
     void preview(std::optional<Model> model, std::optional<Mode> mode) override;
 
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM) noexcept;

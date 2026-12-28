@@ -39,14 +39,15 @@ HRESULT CALLBACK opened(HWND hwnd, UINT what, WPARAM, LPARAM, LONG_PTR) noexcept
 // Lives on the UI thread. One check at a time: a second click waits for the first answer.
 struct Check {
     HWND window = nullptr, from = nullptr;
-    bool russian = false, busy = false;
+    Language language = Language::English;
+    bool busy = false;
 
     void show(const Answer& answer) {
         const std::string own = ownVersion();
         const Update u = findUpdate(answer.status,answer.text,own);
-        const UpdateText t = updateText(u,own,russian);
+        const UpdateText t = updateText(u,own,language);
         const std::wstring title = wideText(t.title), details = wideText(t.details),
-                           open = wideText(t.open), later = wideText(notNow[russian]);
+                           open = wideText(t.open), later = wideText(text(Text::CalmNo,language));
         const TASKDIALOG_BUTTON buttons[] = {{IDYES,open.c_str()},{IDCANCEL,later.c_str()}};
         TASKDIALOGCONFIG c{};
         c.cbSize = sizeof(c);
@@ -65,8 +66,7 @@ struct Check {
         if (FAILED(TaskDialogIndirect(&c,&pressed,nullptr,nullptr)) || pressed != IDYES) return;
         const std::wstring page = wideText(u.kind == Update::Available ? std::string_view(u.page) : releasesPage);
         if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr,L"open",page.c_str(),nullptr,nullptr,SW_SHOWNORMAL)) > 32) return;
-        const std::wstring sorry = (russian ? L"Windows не открыла браузер. Адрес страницы:\n"
-                                            : L"Windows did not open the browser. The page address:\n")+page;
+        const std::wstring sorry = wideText(text(Text::LinkFailed,language))+L"\n"+page;
         MessageBoxW(c.hwndParent,sorry.c_str(),L"Glowrim",MB_OK|MB_ICONWARNING);
     }
 };
@@ -81,7 +81,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT m, WPARAM w, LPARAM l) noexcept {
 }
 }
 
-void checkUpdates(HWND from, bool russian) {
+void checkUpdates(HWND from, Language language) {
     if (check.busy) return;
     if (!check.window) {
         WNDCLASSW c{};
@@ -93,7 +93,7 @@ void checkUpdates(HWND from, bool russian) {
         if (!check.window) return;
     }
     check.from = from;
-    check.russian = russian;
+    check.language = language;
     check.busy = true;
     const auto finish = [window = check.window](std::unique_ptr<Answer> a) noexcept {
         if (PostMessageW(window,ready,0,reinterpret_cast<LPARAM>(a.get()))) a.release();

@@ -47,7 +47,7 @@ struct Host {
     virtual void change(const Settings& next) = 0;
     virtual void command(Command c, LPARAM number = 0) = 0;
     virtual const Decision& decision() const = 0;
-    virtual bool russian() const = 0;
+    virtual Language language() const = 0; // never Auto
 
     // Shows a model or a mode without saving it, stronger than the calm light. Nothing: back to the settings.
     virtual void preview(std::optional<Model> model, std::optional<Mode> mode) = 0;

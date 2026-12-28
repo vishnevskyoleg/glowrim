@@ -15,7 +15,7 @@ class Builder {
 public:
     Builder(const FormState& state, double scale, const Measure& measure) : s(state), scale_(scale), measure_(measure) {}
     int px(double dip) const { return int(std::lround(dip*scale_)); }
-    std::string t(Text id) const { return text(id,s.russian); }
+    std::string t(Text id) const { return text(id,s.language); }
     Extent size(const std::string& text, Style style, int width = 0) const { return measure_(text,style,width); }
 
     Item& add(Kind kind, int id, Rect r, std::string text) {
@@ -62,10 +62,10 @@ public:
     int cards(int x, int y, int width) {
         const int gap = px(12), pad = px(4), w = (width-2*gap)/3;
         int name = 0;
-        for (int m = 0; m < modelCount; ++m) name = std::max(name,size(title(Model(m),s.russian),Style::Small,w-2*pad).h);
+        for (int m = 0; m < modelCount; ++m) name = std::max(name,size(title(Model(m),s.language),Style::Small,w-2*pad).h);
         const int picture = (w-2*pad)*202/360, h = picture+2*pad+px(4)+name+px(4);
         for (int m = 0; m < modelCount; ++m) {
-            Item& i = add(Kind::Card,id::Model+m,{x+(m%3)*(w+gap),y+(m/3)*(h+px(8)),w,h},title(Model(m),s.russian));
+            Item& i = add(Kind::Card,id::Model+m,{x+(m%3)*(w+gap),y+(m/3)*(h+px(8)),w,h},title(Model(m),s.language));
             i.style = Style::Small;
             i.on = int(s.settings.model) == m;
             i.first = !m;
@@ -76,8 +76,8 @@ public:
         const int gap = px(8), w = (width-3*gap)/4, h = px(56);
         int n = 0;
         for (Mode m : orderedModes) {
-            Item& i = add(Kind::Tile,id::Mode+int(m),{x+(n%4)*(w+gap),y+(n/4)*(h+gap),w,h},title(m,s.russian));
-            i.note = caption(m,s.russian);
+            Item& i = add(Kind::Tile,id::Mode+int(m),{x+(n%4)*(w+gap),y+(n/4)*(h+gap),w,h},title(m,s.language));
+            i.note = caption(m,s.language);
             i.on = s.settings.mode == m;
             i.first = !n++;
         }
@@ -121,7 +121,7 @@ int garlandPage(Builder& b, int top, int width) {
     int y = b.label(margin,top,main,b.t(Text::Look),Style::Strong)+b.px(6);
     y = b.cards(margin,y,main)+b.px(16);
     // "Calmer for an hour" sits at the right end of the heading, as on Mac.
-    const std::string calm = b.s.calmUntil.empty() ? b.t(Text::CalmHour) : b.t(Text::CalmUntil)+" "+b.s.calmUntil;
+    const std::string calm = b.s.calmUntil.empty() ? b.t(Text::CalmHour) : text(Text::CalmUntil,b.s.language,b.s.calmUntil);
     const int calmWidth = b.size(calm,Style::Body).w+b.px(36);
     y = b.label(margin,y,main-calmWidth-b.px(16),b.t(Text::Pattern),Style::Strong)+b.px(6);
     b.add(Kind::Check,id::CalmHour,{margin+main-calmWidth,y-b.px(32),calmWidth,b.px(32)},calm).on = !b.s.calmUntil.empty();
@@ -172,7 +172,9 @@ int behaviorPage(Builder& b, int top, int width) {
     const int right = x+w+between;
     y = shortcut(b,id::Hotkey,right,top,w,Text::HotkeyWhat,offeredKeys,s.hotkey,b.s.hotkeyTaken)+gap;
     y = shortcut(b,id::SettingsHotkey,right,y,w,Text::HotkeySettings,offeredSettingsKeys,s.settingsHotkey,b.s.settingsHotkeyTaken)+gap;
-    y = b.combo(id::Language,right,y,w,Text::Language,{b.t(Text::LanguageAuto),"Русский","English"},int(s.language));
+    std::vector<std::string> names{b.t(Text::LanguageAuto)};
+    for (const LanguageInfo& i : languages()) names.push_back(i.name);
+    y = b.combo(id::Language,right,y,w,Text::Language,std::move(names),int(s.language));
     return std::max(left,y);
 }
 
@@ -202,7 +204,7 @@ void welcomePage(Builder& b) {
     y = b.label(x,y,w,b.t(Text::WelcomeWhere))+b.px(8);
     const std::string key = keyName(b.s.settings.hotkey);
     if (b.s.hotkeyTaken) y = b.label(x,y,w,b.t(Text::WelcomeNoKeys))+b.px(8);
-    else if (!key.empty()) y = b.label(x,y,w,b.t(Text::WelcomeKeys)+" "+key)+b.px(8);
+    else if (!key.empty()) y = b.label(x,y,w,text(Text::WelcomeKeys,b.s.language,key))+b.px(8);
     const int done = b.buttonWidth(b.t(Text::Done));
     const int bottom = b.check(id::Autostart,x,y+b.px(8),w-done-b.px(16),Text::LaunchAtLogin,b.s.settings.autostart);
     if (b.s.launchFailed) b.label(x,bottom,w-done-b.px(16),b.t(b.s.launchTemporary ? Text::LaunchTemporary : Text::LaunchFailed),Style::Error);
@@ -263,6 +265,7 @@ bool applyItem(Settings& s, int item, int value) {
     case id::Calls: s.hideOnCalls = value; return true;
     case id::CalmTyping: s.calmWhileTyping = value; return true;
     case id::Sign: if (value > 3) return false; s.sign = Sign(value); return true;
+    case id::Language: if (value > int(languages().size())) return false; s.language = Language(value); return true;
     case id::Hotkey: case id::SettingsHotkey: {
         Hotkey& key = item == id::Hotkey ? s.hotkey : s.settingsHotkey;
         const auto list = hotkeyChoices(item == id::Hotkey ? std::span<const Hotkey>(offeredKeys) : offeredSettingsKeys,key);
@@ -277,7 +280,6 @@ bool applyItem(Settings& s, int item, int value) {
     case id::Speed: s.speed = Speed(value); return true;
     case id::Edges: s.edges = edgeChoices[value]; return true;
     case id::Backdrop: s.backdrop = Backdrop(value); return true;
-    case id::Language: s.language = Language(value); return true;
     }
     return false;
 }

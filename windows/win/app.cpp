@@ -49,11 +49,16 @@ App::~App() {
     if (timer_) CloseHandle(timer_);
 }
 
-bool App::russian() const {
-    return glow::russian(settings_.language,PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN);
+Language systemLanguage() {
+    wchar_t name[LOCALE_NAME_MAX_LENGTH]{};
+    std::string tag;
+    if (LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(),SORT_DEFAULT),name,LOCALE_NAME_MAX_LENGTH,0))
+        for (const wchar_t* c = name; *c; ++c) tag += char(*c); // only Latin letters and dashes
+    return languageOf(tag);
 }
+Language App::language() const { return resolved(settings_.language,systemLanguage()); }
 Look App::look() const {
-    return {previewModel_.value_or(settings_.model),settings_.thickness,settings_.edges,lightBackdrop(settings_.backdrop),signResource(settings_.sign,russian())};
+    return {previewModel_.value_or(settings_.model),settings_.thickness,settings_.edges,lightBackdrop(settings_.backdrop),signResource(settings_.sign,language() == Language::Russian)};
 }
 LightStyle App::style() const { return {previewMode_.value_or(calm_ ? calm_->shown() : settings_.mode),settings_.speed,decision_.eco,decision_.reduceMotion}; }
 

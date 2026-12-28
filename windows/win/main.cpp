@@ -116,8 +116,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     }
     if (single) CloseHandle(single);
     if (result && !test) {
-        const bool ru = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN;
-        MessageBoxW(nullptr,wide(text(Text::DrawError,ru)).c_str(),L"Glowrim",MB_OK|MB_ICONERROR);
+        MessageBoxW(nullptr,wide(text(Text::DrawError,systemLanguage())).c_str(),L"Glowrim",MB_OK|MB_ICONERROR);
     }
     return result;
 }
