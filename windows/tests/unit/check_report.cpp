@@ -5,7 +5,7 @@ using namespace check;
 int main() {
     const std::vector<std::wstring> names{L"Anton",L"Li",L"ANTON-PC",L"Антон"};
     CHECK(scrub(L"anton-pc\\anton",names) == L"[имя]\\[имя]");
-    CHECK(scrub(L"ANTON и aRtEm",names) == L"[имя] и [имя]");
+    CHECK(scrub(L"ANTON и aNtOn",names) == L"[имя] и [имя]");
     CHECK(scrub(L"LI-PC, li. Limit",names) == L"[имя]-PC, [имя]. Limit"); // a short name only as a word
     CHECK(scrub(L"АНТОН, антон",names) == L"[имя], [имя]");
     CHECK(scrub(L"нет C:\\Users\\Someone Else\\Рабочий стол\\a.txt\nдальше",{}) == L"нет [путь]\nдальше");
