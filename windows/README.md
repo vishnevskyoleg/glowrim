@@ -2,7 +2,7 @@
 
 A photoreal garland along the edges of every display on Windows 11. Clicks, drags and scrolling go through it to the window underneath. [По-русски](#по-русски)
 
-The current version is 0.2.1. What we checked and what we did not is in [Tested](#tested).
+The current version is 0.3.0. What we checked and what we did not is in [Tested](#tested).
 
 ## What it does
 
@@ -23,19 +23,17 @@ Lights around a camera notch exist only on Mac. Windows 10 and Windows on Arm ar
 
 ## Tested
 
-We checked the app on a Windows 11 laptop with an NVIDIA graphics card, one 1920×1080 display at 100% scale, plugged in. It passed: start, clicks through the garland and the snow, all eight light modes, hiding behind a full-screen test window, 18 garland changes without a memory leak, exit. The build we checked differs from 0.2.1 only in its version number.
+We checked the app on a Windows 11 laptop with an NVIDIA graphics card, one 1920×1080 display at 100% scale, plugged in. It passed: start, clicks through the garland and the snow, all eight light modes, hiding behind a full-screen test window, 18 garland changes without a memory leak, exit. That was the code of 0.2.1. Version 0.3.0 adds ten languages and a name for the snow level list; we tested it in GitHub Actions and Wine.
 
 **Not tested:**
 
-- version 0.2.1 itself on a Windows PC, and its installer there: installing, updating and removing were checked only in Wine;
+- version 0.3.0 itself on a Windows PC, and its installer there: installing, updating and removing were checked only in Wine;
 - processor load with the lights alone, without snow;
 - what SmartScreen and antivirus programs do with the downloaded file;
 - two real monitors, a 4K display, 200% scale;
 - real calls in Zoom and Teams;
 - real sleep and real work on battery: on the laptop both were only simulated;
 - full-screen games, a whole day of work.
-
-**Known issue in 0.2.1:** in Settings › Lights a screen reader does not say the name of the snow level list.
 
 [GitHub Actions](../.github/workflows/windows.yml) builds this code with MSVC and tests it on Windows Server. The files on the release page are a separate build of the same code, made with LLVM-MinGW.
 
@@ -74,7 +72,7 @@ Choose Check for updates in the tray menu or in Settings › About. Then run the
 2. Run the installer of the earlier version over the new one, or unpack its ZIP over the files in your folder.
 3. Your settings stay. If the earlier version doesn't know a new setting, it ignores it, and the newer file is kept next to it as `settings.newer-1.json`.
 
-Versions 0.1.x were ZIP only and kept no settings. To return to one, remove 0.2.1 and unpack the old ZIP into a new folder.
+Versions 0.1.x were ZIP only and kept no settings. To return to one, remove 0.3.0 and unpack the old ZIP into a new folder.
 
 ## Remove
 
@@ -117,27 +115,25 @@ Source available, free for noncommercial use. Everything in `windows/` is under 
 
 ## По-русски
 
-Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. Сейчас версия 0.2.1.
+Гирлянда по краям всех экранов на Windows 11. Клики проходят сквозь нее. Сейчас версия 0.3.0.
 
-В 0.2.1 падает снег, три уровня. Сначала включен слабый, в том числе после обновления с 0.2.0. Выключается в «Настройки › Гирлянда».
+С версии 0.2.1 падает снег, три уровня. Сначала включен слабый, в том числе после обновления с 0.2.0. Выключается в «Настройки › Гирлянда».
 
 Языков 12, Glowrim берет язык Windows. Другой выбирается в «Настройки › Поведение».
 
 ### Проверено
 
-Программу проверили на ноутбуке с Windows 11, видеокартой NVIDIA и одним экраном 1920×1080, масштаб 100%, от сети. Прошли запуск, клики сквозь гирлянду и снег, все восемь режимов света, скрытие за тестовым полноэкранным окном, 18 смен гирлянды без утечки памяти, выход. Та сборка отличается от 0.2.1 только номером версии.
+Программу проверили на ноутбуке с Windows 11, видеокартой NVIDIA и одним экраном 1920×1080, масштаб 100%, от сети. Прошли запуск, клики сквозь гирлянду и снег, все восемь режимов света, скрытие за тестовым полноэкранным окном, 18 смен гирлянды без утечки памяти, выход. Это был код 0.2.1. В 0.3.0 добавились десять языков и имя у списка уровней снега, ее проверили в GitHub Actions и в Wine.
 
 **Не проверено:**
 
-- сама 0.2.1 на ПК с Windows и ее установщик там: установку, обновление и удаление проверяли только в Wine;
+- сама 0.3.0 на ПК с Windows и ее установщик там: установку, обновление и удаление проверяли только в Wine;
 - нагрузка на процессор «только свет», без снега;
 - реакция SmartScreen и антивирусов на скачанный файл;
 - два настоящих монитора, экран 4K, масштаб 200%;
 - настоящие звонки в Zoom и Teams;
 - настоящий сон и работа от батареи: на ноутбуке их только имитировали;
 - игры во весь экран, работа целый день.
-
-**Известная ошибка 0.2.1:** в «Настройки › Гирлянда» экранный диктор не называет список уровней снега.
 
 GitHub Actions собирает этот код в MSVC и проверяет на Windows Server. Файлы на странице выпуска собраны из того же кода отдельно, в LLVM-MinGW.
 
@@ -161,6 +157,6 @@ GitHub Actions собирает этот код в MSVC и проверяет н
 
 **Обновление.** Нажмите «Проверить обновления» в меню у часов, затем запустите новый установщик поверх старой версии. Настройки и автозапуск сохранятся.
 
-**Откат.** Нажмите «Выход» в меню у часов и запустите установщик прошлой версии поверх новой. Настройки останутся, незнакомые прошлая версия пропустит. Версии 0.1.x были только в ZIP: удалите 0.2.1 и распакуйте старый архив в новую папку.
+**Откат.** Нажмите «Выход» в меню у часов и запустите установщик прошлой версии поверх новой. Настройки останутся, незнакомые прошлая версия пропустит. Версии 0.1.x были только в ZIP: удалите 0.3.0 и распакуйте старый архив в новую папку.
 
 **Удаление.** «Параметры › Приложения › Установленные приложения › Glowrim › Удалить». Программа закроется сама, автозапуск уберется, про настройки будет вопрос. Для ZIP: выключите автозапуск в настройках, нажмите «Выход» и удалите папку.

@@ -2,15 +2,19 @@
 
 All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] and [Windows 0.3.0] - 2026-12-28
 
 ### Added
 - Ten more languages on Mac and Windows: Kazakh, German, Spanish, French, Italian, Polish, Brazilian Portuguese, Japanese, Simplified and Traditional Chinese. Glowrim follows the language of the system and shows English if it does not have it. On Mac you can set the language only for Glowrim in System Settings › General › Language & Region › Applications, on Windows in Settings › Behavior. The translations were made and checked by machine: if something sounds wrong in your language, open an issue.
+
+### Fixed
+- On Windows a screen reader says the name of the snow level list in Settings › Lights.
 
 <details>
 <summary>По-русски</summary>
 
 - Еще десять языков на Mac и Windows: казахский, немецкий, испанский, французский, итальянский, польский, португальский (Бразилия), японский, китайский упрощенный и традиционный. Glowrim берет язык системы, а если его нет, показывает английский. Язык только для Glowrim на Mac выбирается в «Системных настройках» › «Основные» › «Язык и регион» › «Приложения», на Windows в настройках программы, «Поведение». Переводы сделаны и проверены машиной: если что-то звучит неправильно, напишите нам.
+- На Windows экранный диктор называет список уровней снега в «Настройки › Гирлянда».
 
 </details>
 
@@ -243,6 +247,7 @@ First public release.
 - English and Russian interface.
 - Universal app (Apple silicon and Intel), macOS 13 or later.
 
+[1.2.0]: https://github.com/vishnevskyoleg/glowrim/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/vishnevskyoleg/glowrim/compare/v1.0.1...mac-next
 [1.0.1]: https://github.com/vishnevskyoleg/glowrim/compare/v1.0...v1.0.1
 [1.0]: https://github.com/vishnevskyoleg/glowrim/releases/tag/v1.0

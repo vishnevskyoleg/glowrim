@@ -4,16 +4,16 @@
 
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac.png" alt="Download Glowrim for Mac" width="390"></a><br>
-  <b>Glowrim.dmg, version 1.1.0</b><br>macOS 13+, Apple silicon and Intel
+  <b>Glowrim.dmg, version 1.2.0</b><br>macOS 13+, Apple silicon and Intel
 </td></tr></table>
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows.png" alt="Download Glowrim for Windows" width="390"></a><br>
-  <b>Glowrim-Setup.exe, version 0.2.1</b><br>Windows 11, Intel and AMD 64-bit
+  <b>Glowrim-Setup.exe, version 0.3.0</b><br>Windows 11, Intel and AMD 64-bit
 </td></tr></table>
 <br clear="both">
 
 <p align="center">
-  <b>New in Glowrim for Windows:</b> falling snow. <a href="#windows">What is tested and what is not</a><br>
+  <b>New:</b> 12 languages on Mac and Windows, falling snow on Windows. <a href="#windows">What is tested and what is not</a><br>
   <a href="https://glowrim.lovelyfriendly.com/">Website</a> · Code: <a href="Sources/Warmwire">Mac</a>, <a href="windows">Windows</a>
 </p>
 
@@ -158,7 +158,7 @@ Then open Glowrim again.
 
 ## Windows
 
-You need 64-bit Windows 11 on an Intel or AMD processor. We checked Glowrim on a Windows 11 laptop with an NVIDIA graphics card and one 1920×1080 display at 100% scale. The build we checked differs from 0.2.1 only in its version number. What is not tested yet is in the [Windows README](windows/README.md#tested).
+You need 64-bit Windows 11 on an Intel or AMD processor. We checked Glowrim on a Windows 11 laptop with an NVIDIA graphics card and one 1920×1080 display at 100% scale. That was the code of 0.2.1; version 0.3.0 adds languages and was tested in GitHub Actions and Wine. What is not tested yet is in the [Windows README](windows/README.md#tested).
 
 1. Download **[Glowrim-Setup.exe](https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe)**. If the browser holds the file back, open its list of downloads and choose Keep.
 2. Glowrim has no digital signature, so check the file before you run it. Open PowerShell from the Start menu, paste `Get-FileHash "$HOME\Downloads\Glowrim-Setup.exe"` and compare the result with the SHA-256 on the [release page](https://github.com/vishnevskyoleg/glowrim/releases/tag/windows-latest). If the sums differ, delete the file.
@@ -270,15 +270,15 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac-ru.png" alt="Скачать Glowrim для Mac" width="390"></a><br>
-  <b>Glowrim.dmg, версия 1.1.0</b><br>macOS 13 и новее, Apple silicon и Intel
+  <b>Glowrim.dmg, версия 1.2.0</b><br>macOS 13 и новее, Apple silicon и Intel
 </td></tr></table>
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows-ru.png" alt="Скачать Glowrim для Windows" width="390"></a><br>
-  <b>Glowrim-Setup.exe, версия 0.2.1</b><br>Windows 11, Intel и AMD 64-bit
+  <b>Glowrim-Setup.exe, версия 0.3.0</b><br>Windows 11, Intel и AMD 64-bit
 </td></tr></table>
 <br clear="both">
 
-**Новое в версии для Windows:** падает снег. [Что проверено и что нет](windows/README.md#проверено)
+**Новое:** 12 языков на Mac и Windows, на Windows еще падает снег. [Что проверено и что нет](windows/README.md#проверено)
 
 [Сайт](https://glowrim.lovelyfriendly.com/ru/) · код [для Mac](Sources/Warmwire) и [для Windows](windows)
 

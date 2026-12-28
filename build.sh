@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="Glowrim"                        # в коде — AppName.value (бывший Warmwire)
 BUNDLE_ID="com.glowrim.app"               # настройки из com.warmwire.prototype переносятся при первом запуске
-VERSION="1.1.0"; BUILD="12"
+VERSION="1.2.0"; BUILD="13"
 ICON="Sources/Warmwire/Resources/AppIcon.icns"
 
 MIN_MACOS="13.0"
