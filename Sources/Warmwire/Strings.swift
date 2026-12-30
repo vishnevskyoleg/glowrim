@@ -124,7 +124,7 @@ enum Loc {
         "Окно": "Window",
         "Свернуть": "Minimize",
         "Закрыть": "Close",
-        "Новогодняя гирлянда вокруг экрана": "Christmas lights around your screen",
+        "Добавь себе новогоднего настроения": "Add some Christmas spirit to your desktop",
         "Потише на час": "Calmer for an hour",
         "Надпись": "Sign",
         "Гирлянда уже горит": "Your lights are on",

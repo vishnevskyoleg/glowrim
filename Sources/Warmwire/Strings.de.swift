@@ -34,7 +34,7 @@ extension Loc {
         "Темный": "Dunkel",
         "Светлый": "Hell",
         "Прятать в полноэкранных приложениях": "Bei Vollbild-Apps ausblenden",
-        "Новогодняя гирлянда вокруг экрана": "Weihnachtslichter rund um deinen Bildschirm",
+        "Добавь себе новогоднего настроения": "Weihnachtslichter rund um deinen Bildschirm",
         "Исходный код": "Quellcode",
         "Сбросить все настройки Glowrim?": "Alle Glowrim-Einstellungen zurücksetzen?",
         "Отмена": "Abbrechen",

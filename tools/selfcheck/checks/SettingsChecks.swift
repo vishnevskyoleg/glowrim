@@ -178,6 +178,15 @@ private func placementChecks() {
 /// Каждая русская строка интерфейса есть в словаре каждого языка, «ё» нет. Исходники читаются из текущей папки.
 private func wordChecks() {
     let dir = "Sources/Warmwire/"
+    // Check the actual header key. An unused dictionary entry must not pass.
+    let ui = (try? String(contentsOfFile: dir + "UI.swift", encoding: .utf8)) ?? ""
+    let header = ui.components(separatedBy: "private var header: some View {").dropFirst().first?
+        .components(separatedBy: "\n    }").first ?? ""
+    let caption = header.firstMatch(of: #/^\s*Text\(L\("([^"]+)"\)\)/#.anchorsMatchLineEndings())?.1
+        .description ?? ""
+    Check.ok("settings header uses localized caption", !caption.isEmpty)
+    Check.equal("settings caption RU", Loc.word(caption, .russian), "Добавь себе новогоднего настроения")
+    Check.equal("settings caption EN", Loc.word(caption, .english), "Add some Christmas spirit to your desktop")
     guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir) else { Check.ok("исходники найдены", false); return }
     let literal = try! NSRegularExpression(pattern: "\\bL[FV]?\\(\"((?:[^\"\\\\]|\\\\.)*)\"")
     let list = try! NSRegularExpression(pattern: "\\bL\\(\\[([^\\]]*)\\]"), quoted = try! NSRegularExpression(pattern: "\"([^\"]*)\"")

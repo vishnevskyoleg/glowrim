@@ -102,7 +102,7 @@ struct SettingsView: View {
             Image(nsImage: Icons.appIcon(size: 44)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(AppName.value).font(.title2.weight(.semibold))
-                Text(L("Новогодняя гирлянда вокруг экрана")).foregroundStyle(Brand.quiet).fixedSize()
+                Text(L("Добавь себе новогоднего настроения")).foregroundStyle(Brand.quiet).fixedSize()
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
