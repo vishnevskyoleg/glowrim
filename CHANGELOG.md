@@ -2,6 +2,18 @@
 
 All notable changes to Glowrim. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions: [SemVer](https://semver.org/).
 
+## 1.2.1 - Unreleased
+
+### Mac
+- The caption under Glowrim in Settings now reads “Add some Christmas spirit to your desktop”. With larger text, the caption wraps so the status and switch stay visible.
+
+<details>
+<summary>По-русски</summary>
+
+- Под названием Glowrim в настройках теперь написано «Добавь себе новогоднего настроения». При крупном шрифте подпись переносится на вторую строку, а статус и переключатель остаются видны.
+
+</details>
+
 ## [1.2.0] and [Windows 0.3.0] - 2026-12-28
 
 ### Added

@@ -4,7 +4,8 @@
 
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac.png" alt="Download Glowrim for Mac" width="390"></a><br>
-  <b>Glowrim.dmg, version 1.2.0</b><br>macOS 13+, Apple silicon and Intel
+  <b>Glowrim.dmg, latest release</b><br>macOS 13+, Apple silicon and Intel<br>
+  <a href="CHANGELOG.md#121---unreleased">Coming in Mac 1.2.1</a>
 </td></tr></table>
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows.png" alt="Download Glowrim for Windows" width="390"></a><br>
@@ -270,7 +271,8 @@ Glowrim is source available: you can read, change and share it for noncommercial
 
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/latest/download/Glowrim.dmg"><img src="docs/images/button-mac-ru.png" alt="Скачать Glowrim для Mac" width="390"></a><br>
-  <b>Glowrim.dmg, версия 1.2.0</b><br>macOS 13 и новее, Apple silicon и Intel
+  <b>Glowrim.dmg, последний выпуск</b><br>macOS 13 и новее, Apple silicon и Intel<br>
+  <a href="CHANGELOG.md#121---unreleased">Что изменится в версии 1.2.1 для Mac</a>
 </td></tr></table>
 <table align="left"><tr><td align="center">
   <a href="https://github.com/vishnevskyoleg/glowrim/releases/download/windows-latest/Glowrim-Setup.exe"><img src="docs/images/button-windows-ru.png" alt="Скачать Glowrim для Windows" width="390"></a><br>
