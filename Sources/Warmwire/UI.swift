@@ -74,7 +74,7 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header.padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 12)
+            settingsHeader
             Picker("", selection: $status.settingsTab) {
                 ForEach(SettingsTab.allCases) { Text($0.title).tag($0) }
             }
@@ -97,12 +97,23 @@ struct SettingsView: View {
         .onChange(of: status.settingsTab) { _ in hover.stop() }
     }
 
+    var settingsHeader: some View {
+        // Keep the standard spacing for one line. Reuse the vertical margins for a second line.
+        ViewThatFits(in: .horizontal) {
+            header.padding(.top, 18).padding(.bottom, 12)
+            header.padding(.vertical, 6)
+        }
+        .padding(.horizontal, 22)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var header: some View {
         HStack(spacing: 12) {
             Image(nsImage: Icons.appIcon(size: 44)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(AppName.value).font(.title2.weight(.semibold))
-                Text(L("Добавь себе новогоднего настроения")).foregroundStyle(Brand.quiet).fixedSize()
+                Text(L("Добавь себе новогоднего настроения")).foregroundStyle(Brand.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {

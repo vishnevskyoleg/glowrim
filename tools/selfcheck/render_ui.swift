@@ -111,7 +111,31 @@ struct MenuMock: View {
     let r = ImageRenderer(content: all); r.scale = 2
     if let img = r.nsImage, let t = img.tiffRepresentation, let rep = NSBitmapImageRep(data: t) { save(rep, "\(out)/menu.png") }
 }
+@MainActor func checkHeader() {
+    let settings = Settings()
+    settings.enabled = true
+    let view = SettingsView(settings: settings, models: Assets().models)
+    let available = SettingsView.idealSize
+    var failed = false
+    for points in [0] + Array(16...22) {
+        for calling in [false, true] {
+            GarlandStatus.shared.reasonText = calling ? L("Спрятана: впереди программа для звонков") : nil
+            let font: Font? = points == 0 ? nil : .system(size: CGFloat(points))
+            let host = NSHostingController(rootView: view.settingsHeader.font(font))
+            let size = host.sizeThatFits(in: available)
+            // A 90 pt header leaves room for the last picker in the 764 pt window.
+            // At 21 pt the Russian call status must force a second line, not truncate the caption.
+            let needsWrap = Loc.language == .russian && points == 21 && calling
+            let fits = size.width == available.width && (74...90).contains(size.height)
+                && (!needsWrap || size.height > 78)
+            print(fits ? "ok" : "СБОЙ", "header", Loc.language.rawValue, points, calling, size)
+            if !fits { failed = true }
+        }
+    }
+    if failed { exit(1) }
+}
+
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.prohibited)
-    run()
+    if CommandLine.arguments.contains("--check-header") { checkHeader() } else { run() }
 }
