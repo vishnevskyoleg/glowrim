@@ -46,7 +46,10 @@ import AppKit
     let g = stand(Fake.display("A", 1000, 640, scale: 1, main: true)), s = g.screens[0]
     let twice = s.panels.filter { p in s.hoverRects.filter { $0.0 === p }.count == 2 }
     Check.equal("у четырех углов по две полосы", twice.count, 4)
-    s.suppressed = false
+    // При смене параметров экрана контроллер заново читает настройки видимости.
+    g.settings.autoHideFullScreen = false; g.settings.hideOnCalls = false; g.settings.enabled = true
+    g.sync()
+    Check.ok("гирлянда включена, угол виден", !s.suppressed)
     for p in twice.prefix(1) {
         let arms = s.hoverRects.filter { $0.0 === p }.map(\.1)
         for (n, arm) in arms.enumerated() {
@@ -57,9 +60,13 @@ import AppKit
             // место указателя задаем сами: иначе настоящая мышь за эти доли секунды уведет его с угла
             g.pointerLocation = { at }
             g.refreshHover()
+            if n == 1 {
+                NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+            }
             waitDelivered(0.1)
             g.refreshHover()
             waitDelivered(0.7)
+            Check.ok("полоса \(n + 1): экран остался видимым", !s.suppressed && g.screens.first === s)
             Check.ok("указатель стоит на углу, полоса \(n + 1): угол прозрачный", mask.active)
             g.pointerLocation = { CGPoint(x: 500, y: 320) }
             g.refreshHover()
@@ -69,14 +76,25 @@ import AppKit
     }
     // гирлянду спрятали под указателем, вернули, когда он уже в другом месте и не двигается
     if let p = twice.first, let arm = s.hoverRects.first(where: { $0.0 === p })?.1, let mask = s.hoverMasks[p] {
-        g.mouseMoved(CGPoint(x: arm.midX, y: arm.midY))
-        s.suppressed = true
-        g.pointerLocation = { CGPoint(x: 500, y: 320) }
-        g.settings.autoHideFullScreen = false; g.settings.edges = .all; g.settings.hideOnCalls = false; g.settings.enabled = true
-        g.sync()
-        let end = Date().addingTimeInterval(3)
-        while Date() < end, mask.active { waitDelivered(0.05) }
-        Check.ok("гирлянда вернулась, указателя рядом нет: прозрачного места не осталось", !s.suppressed && !mask.active)
+        for notify in [false, true] {
+            g.pointerLocation = { CGPoint(x: arm.midX, y: arm.midY) }
+            g.refreshHover()
+            Check.ok("до выключения угол прозрачный", mask.active)
+            g.settings.enabled = false
+            g.sync()
+            if notify {
+                NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+            }
+            g.pointerLocation = { CGPoint(x: 500, y: 320) }
+            g.refreshHover()
+            waitDelivered(0.8)
+            Check.ok("выключенная гирлянда пропускает движение мыши", s.suppressed && mask.active)
+            g.settings.enabled = true
+            g.sync()
+            let end = Date().addingTimeInterval(3)
+            while Date() < end, mask.active { waitDelivered(0.05) }
+            Check.ok("гирлянда вернулась, указателя рядом нет: прозрачного места не осталось", !s.suppressed && !mask.active)
+        }
         g.settings.enabled = false; g.settings.autoHideFullScreen = true; g.settings.hideOnCalls = true; g.sync()
     }
     g.readDisplays = { [] }; g.rebuild()
